@@ -27,6 +27,7 @@ public final class CarpetClientCommandResult implements CommandSource {
 
     /** Invoked after Paper's preprocess event so cancellation and redirection work as in chat. */
     public boolean runCarpet(String command) {
+        if (command.startsWith("carpet:")) command = command.substring("carpet:".length());
         if (!command.equals("carpet") && !command.startsWith("carpet ")) return false;
         this.value = CarpetCompatCommand.runClient(this.player, command.substring(6).strip(), this::message, this.legacyRule);
         return true;

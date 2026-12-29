@@ -127,7 +127,9 @@ public final class CarpetOrgCommandSettings {
         var aliases = new LinkedHashSet<String>();
         for (String original : roots.keySet()) {
             for (String alias : settings.names(original)) {
-                if (!aliases.add(alias) || dispatcher.getRoot().getChild(alias) != null && !roots.containsKey(alias)) {
+                // Paper registers these Leaves roots after the native command dispatcher is built.
+                if (alias.equals("carpet") || alias.equals("leaves") || alias.equals("bot") || !aliases.add(alias)
+                        || dispatcher.getRoot().getChild(alias) != null && !roots.containsKey(alias)) {
                     LogUtils.getLogger().warn("Ignoring conflicting Carpet Org command aliases at {}", alias);
                     return new Settings(settings.sortingItems(), Map.of());
                 }

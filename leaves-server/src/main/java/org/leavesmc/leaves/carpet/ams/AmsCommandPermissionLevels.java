@@ -29,7 +29,8 @@ public final class AmsCommandPermissionLevels {
     public static synchronized void apply(CommandDispatcher<CommandSourceStack> dispatcher) {
         for (var node : dispatcher.getRoot().getChildren()) {
             String raw = node.getName();
-            String name = raw.startsWith("minecraft:") ? raw.substring("minecraft:".length()) : raw;
+            String name = raw.startsWith("minecraft:") ? raw.substring("minecraft:".length())
+                    : raw.startsWith("carpet:") ? raw.substring("carpet:".length()) : raw;
             Requirement previous = DEFAULTS.get(node);
             // The installed predicate reads live settings. Replacing it on every
             // global tick only races the asynchronous per-player command builders.

@@ -1,11 +1,12 @@
 package org.leavesmc.leaves.carpet;
 
+import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
-import io.papermc.paper.command.brigadier.Commands;
 import org.bukkit.command.CommandSender;
 import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Player;
@@ -36,9 +37,18 @@ public final class CarpetCompatCommand extends RootNode {
     @Override
     protected LiteralArgumentBuilder<CommandSourceStack> compile() {
         CommandUtils.registerPermissions(List.of(PERMISSION));
-        return Commands.literal("carpet").requires(source -> canUse(source.getSender()))
+        return command("carpet");
+    }
+
+    /** Keep Leaves' Paper command and expose the same implementation to the native dispatcher. */
+    public static void registerNamespaced(CommandDispatcher<net.minecraft.commands.CommandSourceStack> dispatcher) {
+        dispatcher.register(command("carpet:carpet"));
+    }
+
+    private static <S extends CommandSourceStack> LiteralArgumentBuilder<S> command(String name) {
+        return LiteralArgumentBuilder.<S>literal(name).requires(source -> canUse(source.getSender()))
             .executes(ctx -> execute(ctx.getSource(), ""))
-            .then(Commands.argument("arguments", StringArgumentType.greedyString())
+            .then(RequiredArgumentBuilder.<S, String>argument("arguments", StringArgumentType.greedyString())
                 .suggests((ctx, builder) -> suggest(builder))
                 .executes(ctx -> execute(ctx.getSource(), StringArgumentType.getString(ctx, "arguments"))));
     }
