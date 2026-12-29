@@ -5,10 +5,13 @@ import carpet.script.Expression;
 import carpet.script.argument.FunctionArgument;
 import carpet.script.exception.ExitStatement;
 import carpet.script.exception.InternalExpressionException;
+import carpet.script.external.ScarpetRuntime;
 import carpet.script.value.BooleanValue;
 import carpet.script.value.NumericValue;
 import carpet.script.value.ThreadValue;
 import carpet.script.value.Value;
+
+import java.util.concurrent.TimeUnit;
 
 public class Threading {
     public static void apply(Expression expression) {
@@ -90,18 +93,9 @@ public class Threading {
         expression.addLazyFunction("sleep", (c, t, lv) ->
         {
             long time = lv.isEmpty() ? 0L : NumericValue.asNumber(lv.get(0).evalValue(c)).getLong();
-            boolean interrupted = false;
-            try {
-                if (Thread.interrupted()) {
-                    interrupted = true;
-                }
-                if (time > 0) {
-                    Thread.sleep(time);
-                }
-                Thread.yield();
-            } catch (InterruptedException ignored) {
-                interrupted = true;
-            }
+            boolean interrupted = Thread.interrupted()
+                    || time > 0 && ScarpetRuntime.sleepInterrupted(time, TimeUnit.MILLISECONDS);
+            if (time <= 0) Thread.yield();
             if (interrupted) {
                 Value exceptionally = Value.NULL;
                 if (lv.size() > 1) {

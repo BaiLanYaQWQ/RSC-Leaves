@@ -20,6 +20,7 @@ chat, utf = mc["chat"], mc["utf"]
 def check(expression, expected):
     message = chat("script run " + expression, " = ")
     assert b"\x08" + utf("text") + utf(expected) in message, (expression, expected, message[-320:])
+    assert b"Thread failed" not in message and b"Error while evaluating" not in message, message[-320:]
 
 
 def lookups(name):
@@ -28,10 +29,34 @@ def lookups(name):
     check(f"query(entity_selector('@a[name={name}]'):0,'name')", name)
 
 
+def inventory_snapshot():
+    # Only change the inventory of a disposable bot created by this test.
+    name = f"SCInv{time.monotonic_ns() & 0xffffffff:08x}"
+    check(f"player('{name}')", "null")
+    try:
+        chat(f"player {name} spawn", name)
+        lookups(name)
+        check(f"query(entity_id(query(player('{name}'),'uuid')),'name')", name)
+        check(f"inventory_get('{name}',0)", "null")
+        try:
+            check(f"inventory_set('{name}',0,4,'stone')", "null")
+            check(f"i=inventory_get('{name}',0); inventory_remove('{name}','stone',1); "
+                  f"[i:1,get(i:2,'count'),inventory_get('{name}',0):1]", "[4, 4, 3]")
+        finally:
+            chat(f"script run inventory_set('{name}',0,0)", " = ")
+            check(f"inventory_get('{name}',0)", "null")
+    finally:
+        mc["send"](mc["ids"]["SERVERBOUND_CHAT_COMMAND"], mc["string"](f"player {name} kill"))
+        check(f"game_tick(); player('{name}')", "null")
+    print("PASS temporary Carpet player identity, item count and delayed NBT snapshots, cleanup")
+
+
 try:
     lookups("CarpetTester")
     if bot:
         lookups(bot)
+    if os.environ.get("SCARPET_TEST_SPAWN") == "1":
+        inventory_snapshot()
     check("query(entity_selector('@s'):0,'name')", "CarpetTester")
     check("query(entity_id(query(player(),'id')),'name')", "CarpetTester")
     check("task_join(task(_() -> query(entity_id(query(player(),'uuid')),'name')))", "CarpetTester")
@@ -69,6 +94,18 @@ try:
     check(f"game_tick(); [loaded({pos}),loaded_status({pos}),generation_status({pos}),length(chunk_tickets({pos}))]",
           "[false, 0, null, 0]")
     print("PASS block and biome access, no generated chunks or residual tickets after observation")
+
+    check("a=nbt('{n:1}'); put(a,'n',7); b=copy(a); put(a,'n',9); [get(a,'n'),get(b,'n')]", "[9, 7]")
+    check("length(filter(map(range(24), task(_() -> get(nbt('{leaf:{v:9}}'),'leaf.v'))), task_join(_)==9))", "24")
+    check("t0=time(); game_tick(160); time()-t0>=150", "true")
+    check("length(filter(map(range(24), task(_() -> game_tick(180))), task_join(_)))", "24")
+    print("PASS NBT copy isolation, parallel path queries and independent concurrent game_tick waits")
+
+    # One task should dock during sleep while the other still needs the owner's named lock.
+    check("r=synchronize('actor_sleep',(a=task(_() -> task_dock(41)); "
+          "b=task(_() -> task_dock(synchronize('actor_sleep',42))); sleep(500); "
+          "[task_completed(a),task_completed(b)])); [r,task_join(a),task_join(b)]", "[[true, false], 41, 42]")
+    print("PASS sleep releases the interpreter and retains the script's named lock")
 finally:
     mc["raw"].close()
     mc["conn"].close()

@@ -9,7 +9,7 @@ import carpet.script.exception.ExitStatement;
 import carpet.script.exception.InternalExpressionException;
 import carpet.script.external.ActorFunctions;
 import carpet.script.external.Carpet;
-import carpet.script.external.Vanilla;
+import carpet.script.external.ScarpetRuntime;
 import carpet.script.utils.*;
 import carpet.script.value.*;
 import com.google.common.collect.Lists;
@@ -60,6 +60,7 @@ import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -634,34 +635,14 @@ public class Auxiliary {
             if (scriptServer == null) {
                 return Value.NULL;
             }
-            if (!server.isSameThread()) {
-                // Scripts await the actual global tick; they never invoke a region tick from a worker.
-            }
-            if (scriptServer.tickDepth > 16) {
-                throw new InternalExpressionException("'game_tick' function caused other 'game_tick' functions to run. You should not allow that.");
-            }
-            try {
-                scriptServer.tickDepth++;
-                Vanilla.MinecraftServer_forceTick(server, () -> System.nanoTime() - scriptServer.tickStart < 50000000L);
-                if (!lv.isEmpty()) {
-                    long msTotal = NumericValue.asNumber(lv.get(0)).getLong();
-                    long endExpected = scriptServer.tickStart + msTotal * 1000000L;
-                    long wait = endExpected - System.nanoTime();
-                    if (wait > 0L) {
-                        try {
-                            carpet.script.external.ScarpetRuntime.await(java.util.concurrent.CompletableFuture.runAsync(() -> {
-                            }, java.util.concurrent.CompletableFuture.delayedExecutor(wait, java.util.concurrent.TimeUnit.NANOSECONDS)));
-                        } catch (java.util.concurrent.CancellationException interrupted) {
-                            throw new InternalExpressionException("Scarpet game_tick interrupted");
-                        }
-                    }
-                }
-                scriptServer.tickStart = System.nanoTime(); // for the next tick
-                Thread.yield();
-            } finally {
-                if (!scriptServer.stopAll) {
-                    scriptServer.tickDepth--;
-                }
+            // Each caller awaits a real tick. Parallel tasks do not recursively tick the server.
+            long minimum = lv.isEmpty() ? 0L : TimeUnit.MILLISECONDS.toNanos(Math.max(0L, NumericValue.asNumber(lv.getFirst()).getLong()));
+            long start = System.nanoTime();
+            ScarpetRuntime.awaitNextTick(server);
+            long remaining = minimum - (System.nanoTime() - start);
+            if (!scriptServer.stopAll && remaining > 0L && ScarpetRuntime.sleepInterrupted(remaining, TimeUnit.NANOSECONDS)) {
+                Thread.currentThread().interrupt();
+                throw new InternalExpressionException("Scarpet game_tick interrupted");
             }
             if (scriptServer.stopAll) {
                 throw new ExitStatement(Value.NULL);

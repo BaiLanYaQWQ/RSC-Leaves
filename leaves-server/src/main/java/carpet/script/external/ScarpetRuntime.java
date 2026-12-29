@@ -818,19 +818,39 @@ public final class ScarpetRuntime {
     }
 
     public static <T> T await(CompletableFuture<T> future) {
+        return withoutInterpreterLock(() -> {
+            try {
+                return future.get();
+            } catch (InterruptedException interrupted) {
+                future.cancel(false);
+                Thread.currentThread().interrupt();
+                throw new InternalExpressionException("Scarpet thread interrupted");
+            } catch (ExecutionException failure) {
+                if (failure.getCause() instanceof RuntimeException cause) throw cause;
+                throw new InternalExpressionException(failure.getCause().toString());
+            }
+        });
+    }
+
+    /** Return interruption to the script so sleep(ms, fallback) can evaluate its fallback. */
+    public static boolean sleepInterrupted(long duration, TimeUnit unit) {
+        return withoutInterpreterLock(() -> {
+            try {
+                unit.sleep(duration);
+                return false;
+            } catch (InterruptedException interrupted) {
+                return true;
+            }
+        });
+    }
+
+    private static <T> T withoutInterpreterLock(Supplier<T> wait) {
         assertMayWait();
         ScarpetRuntime runtime = CURRENT.get();
         int held = runtime == null ? 0 : runtime.interpreterLock.getHoldCount();
         for (int i = 0; i < held; ++i) runtime.interpreterLock.unlock();
         try {
-            return future.get();
-        } catch (InterruptedException interrupted) {
-            future.cancel(false);
-            Thread.currentThread().interrupt();
-            throw new InternalExpressionException("Scarpet thread interrupted");
-        } catch (java.util.concurrent.ExecutionException failure) {
-            if (failure.getCause() instanceof RuntimeException cause) throw cause;
-            throw new InternalExpressionException(failure.getCause().toString());
+            return wait.get();
         } finally {
             for (int i = 0; i < held; ++i) runtime.interpreterLock.lock();
             GuestFrame frame = CONTEXT.get();

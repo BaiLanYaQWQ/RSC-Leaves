@@ -79,7 +79,9 @@ public class NBTSerializableValue extends Value implements ContainerValueInterfa
 
     public static Value fromStack(ItemStack stack, RegistryAccess regs) {
         NBTSerializableValue value = new NBTSerializableValue();
-        value.nbtSupplier = () -> ItemStack.CODEC.encodeStart(regs.createSerializationContext(NbtOps.INSTANCE), stack).getOrThrow(s -> new InternalExpressionException("Failed to parse item stack data: " + s));
+        // The lazy codec may run after the inventory changes or on a script worker.
+        ItemStack snapshot = stack.copy();
+        value.nbtSupplier = () -> ItemStack.CODEC.encodeStart(regs.createSerializationContext(NbtOps.INSTANCE), snapshot).getOrThrow(s -> new InternalExpressionException("Failed to parse item stack data: " + s));
         return value;
     }
 
@@ -123,10 +125,8 @@ public class NBTSerializableValue extends Value implements ContainerValueInterfa
 
     @Override
     public Value deepcopy() {
-        NBTSerializableValue copy = (NBTSerializableValue) clone();
-        copy.owned = false;
-        ensureOwnership();
-        return copy;
+        // A caller may mutate either side immediately. Never share a mutable tag or its supplier.
+        return new NBTSerializableValue(getTag().copy());
     }
 
     @Override
@@ -565,7 +565,7 @@ public class NBTSerializableValue extends Value implements ContainerValueInterfa
         }
     }
 
-    private static final Map<String, NbtPathArgument.NbtPath> pathCache = new HashMap<>();
+    private static final Map<String, NbtPathArgument.NbtPath> pathCache = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static NbtPathArgument.NbtPath cachePath(String arg) {
         NbtPathArgument.NbtPath res = pathCache.get(arg);
