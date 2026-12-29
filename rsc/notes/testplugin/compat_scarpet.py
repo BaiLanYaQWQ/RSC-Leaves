@@ -164,3 +164,72 @@ __on_player_clicks_block(p, pos, face) -> (global_click += 1; if(global_click ==
 __on_player_breaks_block(p, pos) -> (global_break += 1; if(global_break == 1, 'cancel'));
 __on_player_command(p, command) -> if(command ~ 'rsc-command-probe', (global_commands += 1; 'cancel'));
 """, decisions)
+
+
+def entity_id(tag):
+    import re
+    message = chat("script run query(entity_selector('@e[tag=" + tag + ",limit=1]'):0,'id')", ' = ')
+    matches = re.findall(b'\x08\x00\x04text..([0-9]+)\x00', message)
+    assert matches, message[-470:]
+    return int(matches[-1])
+
+
+def interact(entity):
+    # The low-precision encoding of Vec3.ZERO takes one byte.
+    send(ids['SERVERBOUND_INTERACT'], vi(entity) + vi(0) + bytes([0, 0]))
+
+
+def interactions():
+    require('if block 8 219 10 air unless entity @e[tag=rsc_sc_cow]')
+    try:
+        issue('setblock 8 219 10 stone')
+        issue('gamemode survival')
+        issue('item replace entity @s weapon.mainhand with glass 2')
+        time.sleep(.25)
+        for seq, expected, count, events in [(14, 'air', 2, '[1, 1, 0]'), (15, 'glass', 1, '[2, 2, 1]')]:
+            place(219, seq)
+            time.sleep(.55)
+            require(f'if block 8 220 8 {expected} if items entity @s weapon.mainhand glass[count={count}]')
+            value('[global_right, global_attempt, global_post]', events)
+        value('global_hand', 'mainhand')
+        value('global_pos', '[8, 220, 8]')
+        issue('setblock 8 220 8 air')
+        time.sleep(.22)
+        place(219, 16)
+        issue('item replace entity @s weapon.mainhand with bucket')
+        time.sleep(.75)
+        value('[global_right, global_attempt, global_post]', '[3, 3, 1]')
+        require('if block 8 220 8 air if items entity @s weapon.mainhand bucket')
+        print('PASS placement cancel/allow, survival consumption, post-event count and stale hand rejection')
+        issue('summon cow 8.5 220 8.5 {NoAI:1b,Silent:1b,Tags:["rsc_sc_cow"]}')
+        time.sleep(.4)
+        require('if entity @e[tag=rsc_sc_cow]')
+        target = entity_id('rsc_sc_cow')
+        for count, expected in [(1, 'bucket'), (2, 'milk_bucket')]:
+            interact(target)
+            time.sleep(.5)
+            value('global_interactions', str(count))
+            value('global_interact_hand', 'mainhand')
+            require('if items entity @s weapon.mainhand ' + expected)
+        print('PASS player_interacts_with_entity cancel/allow and cow milking without duplicate interaction')
+    finally:
+        issue('kill @e[type=cow,tag=rsc_sc_cow]')
+        issue('gamemode creative')
+        issue('setblock 8 219 10 air')
+
+
+if mode == 'interactions':
+    fixture("""
+global_right = 0; global_attempt = 0; global_post = 0; global_hand = null; global_pos = null;
+global_interactions = 0; global_interact_hand = null;
+__on_player_right_clicks_block(p, it, hand, block, face, hit) -> global_right += 1;
+__on_player_placing_block(p, item, hand, block) -> (
+    global_attempt += 1; global_hand = hand; global_pos = pos(block);
+    if(global_attempt == 1, 'cancel', global_attempt == 3, sleep(500))
+);
+__on_player_places_block(p, item, hand, block) -> global_post += 1;
+__on_player_interacts_with_entity(p, target, hand) -> (
+    global_interactions += 1; global_interact_hand = hand;
+    if(global_interactions == 1, 'cancel')
+);
+""", interactions)
