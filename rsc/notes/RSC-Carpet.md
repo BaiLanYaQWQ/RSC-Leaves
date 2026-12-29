@@ -2,6 +2,15 @@
 
 这份记录对应 Minecraft 26.3，供 RSC 服升级和回退时核对。原始工作保存在 `carpet-156`，后续在 `port/carpet-26.3` 集成。可用 `/carpet list implemented` 或[规则索引](Carpet规则索引.md)区分已经影响游戏的规则和仅支持保存、同步的规则。
 
+## 2026-12-29 暂停交接
+
+开发分支 `port/carpet-26.3` 已保存到阶段 32（代码至 `a350fb9`）。此时保留 `main` 的 `carpet-267` 版本，尚未更新正式服。当前规则索引包含 492 项行为实现，另有 2 项只保存和同步。数量按源码核对，尚未逐项实测。
+
+- 上一轮 `ff762a9` 的隔离服全流程和冷重启通过。Gradle 的 API 测试有 1 项失败，服务端有 3 项失败、7 项跳过。
+- 本次补齐 API 空值声明后，独立执行同一组 API 测试 479 项均通过。离线背包、邮件草稿和物品影子的独立重启、冲突恢复测试通过。假人视线、Minecraft 补丁 0612 和 Paper 补丁 0235 仍待合并构建验证。
+- 恢复工作后先排查 `MinecraftCommandPermissionsTest`，核对 Carpet 命令、命名空间和自定义别名的权限注册。用 JDK 25 重新运行 `./gradlew applyAllPatches`、`./gradlew :leaves-api:test :leaves-server:test --continue` 和 `./gradlew :leaves-server:createBundlerJar`。重点复核 `AnnotationTest`、`PlayerInventoryTest`、`MaterialReroutingTest` 和上述命令权限测试。
+- 在仓库根目录用 `python3 -B rsc/verify.py --mode all --eula-file <已接受协议的测试服文件路径>` 回归。物品影子四轮测试尚需接入该脚本。离线菜单投掷在存档成功后、实体创建前若突然中断，物品仍可能丢失，后续需要验证恢复方案。
+
 ## 对照基线
 
 本轮使用 [Lophine 26.3 的 211e647](https://github.com/LophineLabs/Lophine/tree/211e64763776447a794098c6ab215ff399785b6b)。上游重排过补丁，以下按这次核对的源码命名。
