@@ -66,7 +66,7 @@ public class EntityEventsGroup {
     public void addEvent(Event type, ScriptHost host, FunctionValue fun, List<Value> extraargs) {
         EventKey key = new EventKey(host.getName(), host.user);
         if (fun != null) {
-            CarpetEventServer.Callback call = type.create(key, fun, extraargs, (CarpetScriptServer) host.scriptServer());
+            CarpetEventServer.Callback call = type.create(host, fun, extraargs);
             if (call == null) {
                 throw new InternalExpressionException("wrong number of arguments for callback, required " + type.argcount);
             }
@@ -127,11 +127,11 @@ public class EntityEventsGroup {
             byName.put(identifier, this);
         }
 
-        public CarpetEventServer.Callback create(EventKey key, FunctionValue function, List<Value> extraArgs, CarpetScriptServer scriptServer) {
+        public CarpetEventServer.Callback create(ScriptHost host, FunctionValue function, List<Value> extraArgs) {
             if ((function.getArguments().size() - (extraArgs == null ? 0 : extraArgs.size())) != argcount) {
                 return null;
             }
-            return new CarpetEventServer.Callback(key.host(), key.user(), function, extraArgs, scriptServer);
+            return new CarpetEventServer.Callback(host, host.user, function, extraArgs);
         }
 
         public CarpetEventServer.CallbackResult call(CarpetEventServer.Callback tickCall, Entity entity, Object... args) {

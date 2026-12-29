@@ -42,6 +42,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
+import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -61,6 +62,10 @@ public class CarpetEventServer {
         SUCCESS, PASS, FAIL, CANCEL
     }
 
+    private static CarpetScriptHost appOwner(ScriptHost host) {
+        return (CarpetScriptHost) (host.parent == null ? host : host.parent);
+    }
+
     public static class Callback {
         public final String host;
         public final @Nullable String optionalTarget;
@@ -68,12 +73,22 @@ public class CarpetEventServer {
         public final List<Value> parametrizedArgs;
         public final CarpetScriptServer scriptServer;
 
-        public Callback(String host, @Nullable String target, FunctionValue function, List<Value> parametrizedArgs, CarpetScriptServer scriptServer) {
-            this.host = host;
+        // A module registers callbacks before it enters the server's map. Entity callbacks
+        // may also outlive that registration, so keep the exact app without retaining it.
+        private final WeakReference<CarpetScriptHost> owner;
+
+        public Callback(ScriptHost host, @Nullable String target, FunctionValue function, List<Value> parametrizedArgs) {
+            this.host = host.getName();
+            this.owner = new WeakReference<>(appOwner(host));
             this.function = function;
             this.optionalTarget = target;
             this.parametrizedArgs = parametrizedArgs == null ? NOARGS : parametrizedArgs;
-            this.scriptServer = scriptServer;
+            this.scriptServer = (CarpetScriptServer) host.scriptServer();
+        }
+
+        private double priority() {
+            CarpetScriptHost app = owner.get();
+            return app == null ? 0 : app.eventPriority;
         }
 
         /**
@@ -87,7 +102,8 @@ public class CarpetEventServer {
                 runtimeArgs = new ArrayList<>(runtimeArgs);
                 runtimeArgs.addAll(this.parametrizedArgs);
             }
-            if (scriptServer.stopAll) {
+            CarpetScriptHost app = owner.get();
+            if (scriptServer.stopAll || app == null || app.isTerminating() || app != scriptServer.getAppHostByName(host)) {
                 return CallbackResult.FAIL; // already stopped
             }
             return scriptServer.events.runEventCall(
@@ -133,7 +149,7 @@ public class CarpetEventServer {
 
         public ScheduledCall(CarpetContext context, FunctionValue function, List<Value> args, long dueTime) {
             // ignoring target as we will be always calling self
-            super(context.host.getName(), null, function, args, (CarpetScriptServer) context.scriptServer());
+            super(context.host, null, function, args);
             this.ctx = context.duplicate();
             this.dueTime = Math.max(1L, dueTime);
         }
@@ -316,7 +332,8 @@ public class CarpetEventServer {
 
             synchronized (dispatchLock) {
                 removeEventCall(hostName, target, udf.getString());
-                callList.add(new Callback(hostName, target, udf, null, scriptServer));
+                callList.add(new Callback(host, target, udf, null));
+                sortByPriority();
             }
             return true;
         }
@@ -328,7 +345,8 @@ public class CarpetEventServer {
             //removing duplicates
             synchronized (dispatchLock) {
                 removeEventCall(host.getName(), host.user, function.getString());
-                callList.add(new Callback(host.getName(), host.user, function, args, (CarpetScriptServer) host.scriptServer()));
+                callList.add(new Callback(host, host.user, function, args));
+                sortByPriority();
             }
             return true;
         }
@@ -341,7 +359,7 @@ public class CarpetEventServer {
         }
 
         public void removeAllCalls(CarpetScriptHost host) {
-            removeCallsIf((c) -> Objects.equals(c.host, host.getName())
+            removeCallsIf((c) -> c.owner.refersTo(appOwner(host))
                     && Objects.equals(c.optionalTarget, host.user));
         }
 
@@ -349,12 +367,17 @@ public class CarpetEventServer {
             List<Callback> copyCalls = new ArrayList<>();
             callList.forEach((c) ->
             {
-                if (Objects.equals(c.host, host.getName()) // TODO fix me
+                if (c.owner.refersTo(appOwner(host))
                         && c.optionalTarget == null) {
-                    copyCalls.add(new Callback(c.host, host.user, c.function, c.parametrizedArgs, host.scriptServer()));
+                    copyCalls.add(new Callback(host, host.user, c.function, c.parametrizedArgs));
                 }
             });
-            callList.addAll(copyCalls);
+            if (!copyCalls.isEmpty()) {
+                synchronized (dispatchLock) {
+                    callList.addAll(copyCalls);
+                    sortByPriority();
+                }
+            }
         }
 
         public void clearEverything() {
@@ -367,8 +390,16 @@ public class CarpetEventServer {
             }
         }
 
-        public void sortByPriority(CarpetScriptServer scriptServer) {
-            callList.sort(Comparator.comparingDouble(c -> -scriptServer.getAppHostByName(c.host).eventPriority));
+        private void sortByPriority() {
+            callList.sort(Comparator.comparingDouble(Callback::priority).reversed());
+        }
+
+        void priorityChanged(CarpetScriptHost app) {
+            synchronized (dispatchLock) {
+                if (callList.stream().anyMatch(callback -> callback.owner.refersTo(app))) {
+                    sortByPriority();
+                }
+            }
         }
     }
 
@@ -1174,7 +1205,7 @@ public class CarpetEventServer {
     }
 
     public void runScheduledCall(BlockPos origin, CommandSourceStack source, String hostname, CarpetScriptHost host, FunctionValue udf, List<Value> argv) {
-        if (hostname != null && !scriptServer.modules.containsKey(hostname)) {
+        if (host.isTerminating() || scriptServer.getAppHostByName(hostname) != appOwner(host)) {
             return;
         }
         try {
@@ -1251,7 +1282,6 @@ public class CarpetEventServer {
         if (event.deprecated()) {
             host.issueDeprecation(event.name + " event");
         }
-        event.handler.sortByPriority(this.scriptServer);
     }
 
     public boolean removeEventFromCommand(CommandSourceStack source, String event, String funName) {
@@ -1292,6 +1322,6 @@ public class CarpetEventServer {
             }
         }
         // remove scheduled calls
-        scheduledCalls.removeIf(sc -> sc.host != null && sc.host.equals(host.getName()));
+        scheduledCalls.removeIf(sc -> sc.ctx.host == host || sc.ctx.host.parent == host);
     }
 }

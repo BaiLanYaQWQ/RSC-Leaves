@@ -142,13 +142,25 @@ public class CarpetScriptHost extends ScriptHost {
                 throw new LoadException();
             } catch (StackOverflowError soe) {
                 host.handleErrorWithStack(source, "Your thoughts are too deep", soe);
+                throw new LoadException();
             } finally {
                 host.storeSource = null;
+                // Definitions register handlers while the module is still being evaluated.
+                // A failed host never enters the module registry or the normal unload path.
+                if (host.root == null) {
+                    host.abortLoad();
+                }
             }
         } else {
             host.root = Expression.ExpressionNode.ofConstant(Value.NULL, new Token());
         }
         return host;
+    }
+
+    private void abortLoad() {
+        scriptServer().events.removeAllHostEvents(this);
+        super.onClose();
+        closeScreens();
     }
 
     private static int execute(CommandContext<CommandSourceStack> ctx, String hostName, FunctionArgument funcSpec, List<String> paramNames) throws CommandSyntaxException {
@@ -326,7 +338,12 @@ public class CarpetScriptHost extends ScriptHost {
             setPerPlayer(config.getOrDefault(new StringValue("scope"), new StringValue("player")).getString().equalsIgnoreCase("player"));
             persistenceRequired = config.getOrDefault(new StringValue("stay_loaded"), Value.TRUE).getBoolean();
             strict = config.getOrDefault(StringValue.of("strict"), Value.FALSE).getBoolean();
-            eventPriority = config.getOrDefault(new StringValue("event_priority"), Value.ZERO).readDoubleNumber();
+            double priority = config.getOrDefault(new StringValue("event_priority"), Value.ZERO).readDoubleNumber();
+            if (eventPriority != priority) {
+                eventPriority = priority;
+                // Handlers may be defined before __config in the same script.
+                CarpetEventServer.Event.getAllEvents(scriptServer(), null).forEach(event -> event.handler.priorityChanged(this));
+            }
             // check requires
             Value loadRequirements = config.get(new StringValue("requires"));
             if (loadRequirements instanceof final FunctionValue functionValue) {
