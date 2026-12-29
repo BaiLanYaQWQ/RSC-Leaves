@@ -41,7 +41,7 @@ index c6209c14a77767243822a6ef87bbf31057d94e14..5509e20d05fd1117258eebf86c64f3b1
  
      public boolean isFriendly() {
 diff --git a/net/minecraft/world/level/NaturalSpawner.java b/net/minecraft/world/level/NaturalSpawner.java
-index 629228e280be8be1c2f35c06f071b0c9fcb0ce24..308aa73195b6bc4b51b31f458152d627ea4dffe3 100644
+index 629228e280be8be1c2f35c06f071b0c9fcb0ce24..339f7bd21b5f540f029859e8f66a777ef72d282f 100644
 --- a/net/minecraft/world/level/NaturalSpawner.java
 +++ b/net/minecraft/world/level/NaturalSpawner.java
 @@ -53,6 +53,9 @@ import net.minecraft.world.phys.Vec3;
@@ -54,7 +54,14 @@ index 629228e280be8be1c2f35c06f071b0c9fcb0ce24..308aa73195b6bc4b51b31f458152d627
  
  public final class NaturalSpawner {
      private static final Logger LOGGER = LogUtils.getLogger();
-@@ -135,14 +138,14 @@ public final class NaturalSpawner {
+@@ -129,20 +132,21 @@ public final class NaturalSpawner {
+         List<MobCategory> spawningCategories = new ArrayList<>(SPAWNING_CATEGORIES.length);
+ 
+         for (MobCategory mobCategory : SPAWNING_CATEGORIES) {
++            if (mobCategory == MobCategory.MONSTER && CarpetSpawnReporter.fakePeace(level)) continue; // Leaves - Carpet AMS
+             // CraftBukkit start - Use per-world spawn limits
+             boolean spawnThisTick = true;
+             int limit = mobCategory.getMaxInstancesPerChunk();
              org.bukkit.entity.SpawnCategory spawnCategory = org.bukkit.craftbukkit.util.CraftSpawnCategory.toBukkit(mobCategory);
              if (org.bukkit.craftbukkit.util.CraftSpawnCategory.isValidForLimits(spawnCategory)) {
                  spawnThisTick = level.ticksPerSpawnCategory.getLong(spawnCategory) != 0 && worlddata.getGameTime() % level.ticksPerSpawnCategory.getLong(spawnCategory) == 0;
@@ -71,7 +78,7 @@ index 629228e280be8be1c2f35c06f071b0c9fcb0ce24..308aa73195b6bc4b51b31f458152d627
                  // CraftBukkit end
                  spawningCategories.add(mobCategory);
              }
-@@ -166,7 +169,7 @@ public final class NaturalSpawner {
+@@ -166,7 +170,7 @@ public final class NaturalSpawner {
                  int limit = mobCategory.getMaxInstancesPerChunk();
                  org.bukkit.entity.SpawnCategory spawnCategory = org.bukkit.craftbukkit.util.CraftSpawnCategory.toBukkit(mobCategory);
                  if (org.bukkit.craftbukkit.util.CraftSpawnCategory.isValidForLimits(spawnCategory)) {
@@ -80,7 +87,7 @@ index 629228e280be8be1c2f35c06f071b0c9fcb0ce24..308aa73195b6bc4b51b31f458152d627
                  }
  
                  // Apply per-player limit
-@@ -185,9 +188,20 @@ public final class NaturalSpawner {
+@@ -185,9 +189,20 @@ public final class NaturalSpawner {
              } else {
                  canSpawn = state.canSpawnForCategoryLocal(mobCategory, chunk.getPos());
              }
@@ -104,7 +111,7 @@ index 629228e280be8be1c2f35c06f071b0c9fcb0ce24..308aa73195b6bc4b51b31f458152d627
                  // Paper end - Optional per player mob spawns
              }
          }
-@@ -197,11 +211,11 @@ public final class NaturalSpawner {
+@@ -197,11 +212,11 @@ public final class NaturalSpawner {
  
      // Paper start - Add mobcaps commands
      public static int globalLimitForCategory(final ServerLevel level, final MobCategory category, final int spawnableChunkCount) {
@@ -118,7 +125,7 @@ index 629228e280be8be1c2f35c06f071b0c9fcb0ce24..308aa73195b6bc4b51b31f458152d627
      }
      // Paper end - Add mobcaps commands
  
-@@ -323,13 +337,17 @@ public final class NaturalSpawner {
+@@ -323,13 +338,17 @@ public final class NaturalSpawner {
  
                                  mob.snapTo(xx, yStart, zz, level.random.nextFloat() * 360.0F, 0.0F);
                                  if (isValidPositionForMob(level, mob, nearestPlayerDistanceSqr)) {
@@ -142,7 +149,7 @@ index 629228e280be8be1c2f35c06f071b0c9fcb0ce24..308aa73195b6bc4b51b31f458152d627
                                          clusterSize++;
                                          groupSize++;
                                          spawnCallback.run(mob, chunk);
-@@ -491,11 +509,42 @@ public final class NaturalSpawner {
+@@ -491,11 +510,42 @@ public final class NaturalSpawner {
          ChunkPos pos = chunk.getPos();
          int x = pos.getMinBlockX() + level.random.nextInt(16);
          int z = pos.getMinBlockZ() + level.random.nextInt(16);
@@ -186,7 +193,7 @@ index 629228e280be8be1c2f35c06f071b0c9fcb0ce24..308aa73195b6bc4b51b31f458152d627
      public static boolean isValidEmptySpawnBlock(
          final BlockGetter level, final BlockPos pos, final BlockState blockState, final FluidState fluidState, final EntityType<?> type
      ) {
-@@ -690,9 +739,15 @@ public final class NaturalSpawner {
+@@ -690,9 +740,15 @@ public final class NaturalSpawner {
              return this.unmodifiableMobCategoryCounts;
          }
  

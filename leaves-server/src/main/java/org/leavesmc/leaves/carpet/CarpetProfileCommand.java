@@ -17,6 +17,10 @@ public final class CarpetProfileCommand {
         return CarpetCommandPermissions.canUse(source, GeneralCompatConfig.commandProfile);
     }
 
+    public static int tickProfile(CommandSourceStack source, int ticks, boolean entities) {
+        return allowed(source) ? CarpetProfiler.request(source, ticks, entities) : 0;
+    }
+
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         var root = literal("profile").requires(CarpetProfileCommand::allowed)
             .executes(ctx -> CarpetProfiler.request(ctx.getSource(), 100, false));

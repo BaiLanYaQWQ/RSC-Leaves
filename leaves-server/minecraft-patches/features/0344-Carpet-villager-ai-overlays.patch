@@ -25,10 +25,20 @@ index 31fba3ecc334998224e9993fede062f8cb8778e4..6f970f2549d671226e517ce841e076ca
          this.entityData.set(DATA_CUSTOM_NAME_VISIBLE, visible);
      }
 diff --git a/net/minecraft/world/entity/npc/villager/Villager.java b/net/minecraft/world/entity/npc/villager/Villager.java
-index eb91f33763640764e78efa805764e194bd0ff021..9c3fb4b586232c99ae5071c8be79709648e54d71 100644
+index eb91f33763640764e78efa805764e194bd0ff021..a7f720ea84765d7182282e2708271c419dde4d0b 100644
 --- a/net/minecraft/world/entity/npc/villager/Villager.java
 +++ b/net/minecraft/world/entity/npc/villager/Villager.java
-@@ -281,6 +281,7 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+@@ -249,6 +249,9 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+ 
+     @Override
+     protected void customServerAiStep(final ServerLevel level) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.villagerHeal && level.getGameTime() % 80L == 0L) {
++            this.heal(1.0F); // Leaves - Carpet Org villagerHeal, respecting EntityRegainHealthEvent
++        }
+         // Paper start - EAR 2
+         this.customServerAiStep(level, false);
+     }
+@@ -281,6 +284,7 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
  
      @Override
      public void tick() {
@@ -36,7 +46,7 @@ index eb91f33763640764e78efa805764e194bd0ff021..9c3fb4b586232c99ae5071c8be797096
          super.tick();
          if (this.getUnhappyCounter() > 0) {
              this.setUnhappyCounter(this.getUnhappyCounter() - 1);
-@@ -291,6 +292,7 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+@@ -291,6 +295,7 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
  
      @Override
      public InteractionResult mobInteract(final Player player, final InteractionHand hand) {
@@ -44,7 +54,7 @@ index eb91f33763640764e78efa805764e194bd0ff021..9c3fb4b586232c99ae5071c8be797096
          InteractionResult carpetInventory = org.leavesmc.leaves.carpet.CarpetFakeMenus.villager(player, this); // Leaves - Carpet Org
          if (carpetInventory != InteractionResult.PASS) return carpetInventory;
          ItemStack itemStack = player.getItemInHand(hand);
-@@ -855,7 +857,7 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+@@ -855,7 +860,7 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
          return this.countFoodPointsInInventory() < 12;
      }
  
@@ -53,7 +63,7 @@ index eb91f33763640764e78efa805764e194bd0ff021..9c3fb4b586232c99ae5071c8be797096
          SimpleContainer inventory = this.getInventory();
          int points = 0;
  
-@@ -925,6 +927,7 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+@@ -925,6 +930,7 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
  
      public void spawnGolemIfNeeded(final ServerLevel level, final long timestamp, final int villagersNeededToAgree) {
          if (this.wantsToSpawnGolem(timestamp)) {

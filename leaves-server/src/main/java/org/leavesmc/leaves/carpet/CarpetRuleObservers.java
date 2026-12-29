@@ -20,6 +20,9 @@ final class CarpetRuleObservers {
         if (previous.containsKey("defaultLoggers")) {
             org.leavesmc.leaves.protocol.CarpetLoggerProtocol.refreshConfiguredDefaults(false);
         }
+        if (previous.containsKey("tiscmNetworkProtocol") && !GeneralCompatConfig.tiscmNetworkProtocol) {
+            org.leavesmc.leaves.protocol.tiscm.TISCMProtocol.reset();
+        }
         if (previous.containsKey("microTiming")) org.leavesmc.leaves.carpet.tis.TisMicroTiming.ruleChanged();
         if (previous.containsKey("commandTrackAI") && GeneralCompatConfig.commandTrackAI.equals("false")) {
             CarpetMobAI.resetTrackers();
@@ -44,7 +47,7 @@ final class CarpetRuleObservers {
                 || name.startsWith("tick") || name.endsWith("Permission") || name.endsWith("PermissionLevel")
                 || name.equals("fakePlayerRemoteSpawning") || name.equals("opPlayerNoCheat")
                 || name.equals("preventAdministratorCheat") || name.equals("ultraSecretSetting")
-                || name.equals("hopperCounters") || name.equals("hopperXpCounters"))) {
+                || name.equals("fillCommandModeEnhance") || name.equals("hopperCounters") || name.equals("hopperXpCounters"))) {
             Bukkit.getOnlinePlayers().forEach(org.bukkit.entity.Player::updateCommands);
         }
         previous.forEach((name, old) -> new CarpetRuleChangeEvent(name, format(old),

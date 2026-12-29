@@ -168,6 +168,9 @@ public final class CarpetCompatCommand extends RootNode {
     }
 
     private static int change(Player viewer, String name, String value, Cause cause, Consumer<String> output, CarpetTranslations lang, boolean persist) {
+        if (name.equals("ultraSecretSetting") && "mixin_audit".equalsIgnoreCase(value)) {
+            return org.leavesmc.leaves.carpet.tis.TisDebugSettings.audit(viewer == null ? output : viewer::sendMessage) ? 1 : 0;
+        }
         String message = CarpetRuleChanges.change(name, value, cause, lang, persist);
         if (viewer == null) output.accept(message);
         // Resolve again after the mutation so changing language also translates the confirmation.

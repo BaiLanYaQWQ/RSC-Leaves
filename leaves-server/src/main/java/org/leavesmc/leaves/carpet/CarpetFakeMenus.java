@@ -48,7 +48,7 @@ public final class CarpetFakeMenus {
         var viewer = source.getPlayer();
         if (viewer == null || viewer instanceof ServerBot || viewer.getBukkitEntity() != source.getBukkitSender()) return false;
         ServerPlayer target = source.getServer().getPlayerList().getPlayerByName(requested);
-        return target != null && open(viewer, target, ender, true);
+        return target == null ? CarpetFakeOfflineInventory.open(viewer, requested, ender) : open(viewer, target, ender, true);
     }
 
     private static boolean allowed(ServerPlayer viewer, ServerPlayer target, boolean command) {
@@ -136,7 +136,7 @@ public final class CarpetFakeMenus {
         @Override public boolean isEmpty() { return backing.isEmpty(); }
     }
 
-    private static Slot locked(Slot old) {
+    static Slot locked(Slot old) {
         Slot guard = new Slot(old.container, old.getContainerSlot(), old.x, old.y) {
             @Override public boolean mayPlace(ItemStack stack) { return false; }
             @Override public boolean mayPickup(Player player) { return false; }

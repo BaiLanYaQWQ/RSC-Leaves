@@ -100,6 +100,26 @@ public final class CarpetSpawnReporter {
         Arrays.fill(ROUNDS, 1);
     }
 
+    public static boolean fakePeace(ServerLevel level) {
+        String rule = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.fakePeace;
+        if (rule == null || rule.equals("false")) return false;
+        if (rule.equals("true")) return true;
+        String dimension = level.dimension().identifier().toString();
+        for (String entry : rule.split(",")) if (entry.trim().equals(dimension)) return true;
+        return false;
+    }
+
+    public static void phantomAlert(net.minecraft.server.level.ServerPlayer player, Mob phantom) {
+        var name = Component.literal(player.getGameProfile().name()).withStyle(net.minecraft.ChatFormatting.YELLOW);
+        var location = Component.literal("[ " + phantom.getX() + ", " + phantom.getY() + ", " + phantom.getZ() + " ]")
+            .withStyle(net.minecraft.ChatFormatting.GREEN);
+        var message = Component.literal("<phantomSpawnAlert> ").withStyle(net.minecraft.ChatFormatting.AQUA)
+            .append(Component.translatableWithFallback("carpetamsaddition.rule.phantomSpawnAlert.msg",
+                CarpetTranslations.languageFor(null).startsWith("zh") ? "%s 在 %s 召唤了幻翼" : "%s summoned a phantom at %s",
+                name, location).withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
+        player.level().getServer().getPlayerList().broadcastSystemMessage(message, false);
+    }
+
     public static boolean tracking() {
         return session != null;
     }

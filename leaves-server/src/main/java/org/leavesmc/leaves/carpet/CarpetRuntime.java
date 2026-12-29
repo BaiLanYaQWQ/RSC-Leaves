@@ -20,6 +20,7 @@ public final class CarpetRuntime {
         CarpetMobAICommand.register(dispatcher, context);
         CarpetCounterCommand.register(dispatcher, context);
         CarpetDrawCommand.register(dispatcher, context);
+        org.leavesmc.leaves.carpet.tis.TisUtilityCommands.register(dispatcher);
     }
 
     static void start() {
@@ -41,6 +42,7 @@ public final class CarpetRuntime {
         CarpetCounterCommand.reset();
         CarpetSpawnReporter.reset();
         CarpetLoggerProtocol.shutdown();
+        org.leavesmc.leaves.protocol.tiscm.TISCMProtocol.reset();
         CarpetServerProtocol.shutdown();
     }
 }

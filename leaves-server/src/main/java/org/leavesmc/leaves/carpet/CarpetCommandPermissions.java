@@ -14,7 +14,14 @@ public final class CarpetCommandPermissions {
     // Preserve Paper's vanilla permission node and level 3 for the default tick command.
     public static boolean canTick(CommandSourceStack source) {
         String rule = GeneralCompatConfig.commandTick;
-        return "ops".equals(rule) ? source.hasPermission(Permissions.COMMANDS_ADMIN, "minecraft.command.tick") : canUse(source, rule);
+        String override = GeneralCompatConfig.tickCommandPermission;
+        if ("false".equalsIgnoreCase(rule) || "false".equalsIgnoreCase(override)) return false;
+        if ("3".equals(override) && !GeneralCompatConfig.tickCommandCarpetfied) {
+            return "ops".equals(rule) ? source.hasPermission(Permissions.COMMANDS_ADMIN, "minecraft.command.tick") : canUse(source, rule);
+        }
+        // TIS overrides the vanilla level. A non-default Leaves permission still applies.
+        return ("ops".equals(rule) || canUse(source, rule))
+            && canUse(source, Integer.toString(GeneralCompatConfig.normalizedTickCommandPermission()));
     }
 
     public static boolean canUse(CommandSourceStack source, String value) {

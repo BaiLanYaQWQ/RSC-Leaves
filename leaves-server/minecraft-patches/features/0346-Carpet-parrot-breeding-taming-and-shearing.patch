@@ -1,0 +1,163 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Carpet parrot breeding taming and shearing
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/world/entity/ai/goal/RunAroundLikeCrazyGoal.java b/net/minecraft/world/entity/ai/goal/RunAroundLikeCrazyGoal.java
+index 3645f1a669bf18cf66fbeebf437b8846753b7fd9..231044eec8da95e550116de4bf5b59d3f0cc3097 100644
+--- a/net/minecraft/world/entity/ai/goal/RunAroundLikeCrazyGoal.java
++++ b/net/minecraft/world/entity/ai/goal/RunAroundLikeCrazyGoal.java
+@@ -50,7 +50,10 @@ public class RunAroundLikeCrazyGoal extends Goal {
+ 
+     @Override
+     public void tick() {
+-        if (!this.horse.isTamed() && this.horse.getRandom().nextInt(this.adjustedTickDelay(50)) == 0) {
++        if (!this.horse.isTamed()
++            && (this.horse.getRandom().nextInt(this.adjustedTickDelay(50)) == 0
++                || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.creativeInstantTame
++                    && this.horse.getFirstPassenger() instanceof Player rider && rider.isCreative())) {
+             Entity passenger = this.horse.getFirstPassenger();
+             if (passenger == null) {
+                 return;
+@@ -59,7 +62,10 @@ public class RunAroundLikeCrazyGoal extends Goal {
+             if (passenger instanceof Player player) {
+                 int temper = this.horse.getTemper();
+                 int maxTemper = this.horse.getMaxTemper();
+-                if (maxTemper > 0 && this.horse.getRandom().nextInt(maxTemper) < temper && !org.bukkit.craftbukkit.event.CraftEventFactory.callEntityTameEvent(this.horse, player).isCancelled()) { // CraftBukkit - fire EntityTameEvent
++                if (maxTemper > 0
++                    && (this.horse.getRandom().nextInt(maxTemper) < temper
++                        || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.creativeInstantTame && player.isCreative())
++                    && !org.bukkit.craftbukkit.event.CraftEventFactory.callEntityTameEvent(this.horse, player).isCancelled()) { // CraftBukkit - fire EntityTameEvent
+                     this.horse.tameWithName(player);
+                     return;
+                 }
+diff --git a/net/minecraft/world/entity/animal/feline/Cat.java b/net/minecraft/world/entity/animal/feline/Cat.java
+index 608118a7388c834924bb0309f02e7f32fa764884..5a88981fe37e39429ab00f0bbdb50a54e0d41817 100644
+--- a/net/minecraft/world/entity/animal/feline/Cat.java
++++ b/net/minecraft/world/entity/animal/feline/Cat.java
+@@ -488,7 +488,8 @@ public class Cat extends TamableAnimal {
+     }
+ 
+     private void tryToTame(final Player player) {
+-        if (this.random.nextInt(3) == 0 && !org.bukkit.craftbukkit.event.CraftEventFactory.callEntityTameEvent(this, player).isCancelled()) { // CraftBukkit
++        if ((this.random.nextInt(3) == 0 || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.creativeInstantTame && player.isCreative())
++            && !org.bukkit.craftbukkit.event.CraftEventFactory.callEntityTameEvent(this, player).isCancelled()) { // CraftBukkit
+             this.tame(player);
+             this.setOrderedToSit(true);
+             this.level().broadcastEntityEvent(this, EntityEvent.TAMING_SUCCEEDED);
+diff --git a/net/minecraft/world/entity/animal/parrot/Parrot.java b/net/minecraft/world/entity/animal/parrot/Parrot.java
+index 58bb6b8fa561033f0083cd405cedb75826cfc5d9..313d803df71d608427c7ef693ade5deaadf1fa61 100644
+--- a/net/minecraft/world/entity/animal/parrot/Parrot.java
++++ b/net/minecraft/world/entity/animal/parrot/Parrot.java
+@@ -164,6 +164,18 @@ public class Parrot extends ShoulderRidingEntity {
+     protected void registerGoals() {
+         this.goalSelector.addGoal(0, new TamableAnimal.TamableAnimalPanicGoal(1.25));
+         this.goalSelector.addGoal(0, new FloatGoal(this));
++        // Leaves - check the live food rule so existing parrots can breed after a rule change.
++        this.goalSelector.addGoal(1, new net.minecraft.world.entity.ai.goal.BreedGoal(this, 1.0) {
++            @Override
++            public boolean canUse() {
++                return carpetBreedingEnabled() && super.canUse();
++            }
++
++            @Override
++            public boolean canContinueToUse() {
++                return carpetBreedingEnabled() && super.canContinueToUse();
++            }
++        });
+         this.goalSelector.addGoal(1, new LookAtPlayerGoal(this, Player.class, 8.0F));
+         this.goalSelector.addGoal(2, new SitWhenOrderedToGoal(this));
+         this.goalSelector.addGoal(2, new FollowOwnerGoal(this, 1.0, 5.0F, 1.0F));
+@@ -270,7 +282,8 @@ public class Parrot extends ShoulderRidingEntity {
+             }
+ 
+             if (!this.level().isClientSide()) {
+-                if (this.random.nextInt(10) == 0 && !org.bukkit.craftbukkit.event.CraftEventFactory.callEntityTameEvent(this, player).isCancelled()) { // CraftBukkit
++                if ((this.random.nextInt(10) == 0 || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.creativeInstantTame && player.isCreative())
++                    && !org.bukkit.craftbukkit.event.CraftEventFactory.callEntityTameEvent(this, player).isCancelled()) { // CraftBukkit
+                     this.tame(player);
+                     this.level().broadcastEntityEvent(this, EntityEvent.TAMING_SUCCEEDED);
+                 } else {
+@@ -280,6 +293,7 @@ public class Parrot extends ShoulderRidingEntity {
+ 
+             return InteractionResult.SUCCESS;
+         } else if (!itemStack.is(ItemTags.PARROT_POISONOUS_FOOD)) {
++            if (this.isFood(itemStack)) return super.mobInteract(player, hand); // Leaves - feed before toggling sit
+             if (!this.isFlying() && this.isTame() && this.isOwnedBy(player)) {
+                 if (!this.level().isClientSide()) {
+                     this.setOrderedToSit(!this.isOrderedToSit());
+@@ -300,10 +314,19 @@ public class Parrot extends ShoulderRidingEntity {
+         }
+     }
+ 
++    // Leaves start - Carpet AMS breedableParrots
++    private static boolean carpetBreedingEnabled() {
++        String food = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.breedableParrots;
++        return food != null && !"none".equalsIgnoreCase(food);
++    }
++
+     @Override
+     public boolean isFood(final ItemStack itemStack) {
+-        return false;
++        return carpetBreedingEnabled() && !itemStack.isEmpty()
++            && net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(itemStack.getItem()).equals(
++                net.minecraft.resources.Identifier.tryParse(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.breedableParrots));
+     }
++    // Leaves end - Carpet AMS breedableParrots
+ 
+     public static boolean checkParrotSpawnRules(
+         final EntityType<Parrot> type, final LevelAccessor level, final EntitySpawnReason spawnReason, final BlockPos pos, final RandomSource random
+@@ -317,12 +340,15 @@ public class Parrot extends ShoulderRidingEntity {
+ 
+     @Override
+     public boolean canMate(final Animal partner) {
+-        return false;
++        return carpetBreedingEnabled() && partner instanceof Parrot && super.canMate(partner);
+     }
+ 
+     @Override
+     public @Nullable AgeableMob getBreedOffspring(final ServerLevel level, final AgeableMob partner) {
+-        return null;
++        if (!carpetBreedingEnabled() || !(partner instanceof Parrot)) return null;
++        Parrot child = EntityTypes.PARROT.create(level, EntitySpawnReason.BREEDING);
++        if (child != null) child.setBaby(true);
++        return child;
+     }
+ 
+     @Override
+diff --git a/net/minecraft/world/entity/animal/sheep/Sheep.java b/net/minecraft/world/entity/animal/sheep/Sheep.java
+index 450bdc5fab3b4e2fd9007595b339327adebbca60..6bef835b4257603b4c3b2a8b5d26454e61a7dda9 100644
+--- a/net/minecraft/world/entity/animal/sheep/Sheep.java
++++ b/net/minecraft/world/entity/animal/sheep/Sheep.java
+@@ -177,6 +177,15 @@ public class Sheep extends Animal implements Shearable {
+     @Override
+     public java.util.List<ItemStack> generateDefaultDrops(final ServerLevel level, final ItemStack tool) {
+         final java.util.List<ItemStack> drops = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
++        // Leaves - default drops are still passed to Paper's shear event.
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.jebSheepDropRandomColorWool
++            && this.getCustomName() != null && "jeb_".equals(this.getCustomName().getString())) {
++            DyeColor[] colors = DyeColor.values();
++            for (int count = 1 + this.random.nextInt(3); count > 0; --count) {
++                drops.add(new ItemStack(net.minecraft.world.level.block.Blocks.WOOL.pick(colors[this.random.nextInt(colors.length)])));
++            }
++            return drops;
++        }
+         this.dropFromShearingLootTable(level, BuiltInLootTables.SHEAR_SHEEP, tool, (ignored, stack) -> {
+             for (int i = 0; i < stack.getCount(); ++i) drops.add(stack.copyWithCount(1));
+         });
+diff --git a/net/minecraft/world/entity/animal/wolf/Wolf.java b/net/minecraft/world/entity/animal/wolf/Wolf.java
+index 52bd00213dbbbef45c1039f13aa7dd3ef2bf6dad..dca94969d446ae520b653ada7de17170b217874d 100644
+--- a/net/minecraft/world/entity/animal/wolf/Wolf.java
++++ b/net/minecraft/world/entity/animal/wolf/Wolf.java
+@@ -530,7 +530,8 @@ public class Wolf extends TamableAnimal implements NeutralMob {
+     }
+ 
+     private void tryToTame(final Player player) {
+-        if (this.random.nextInt(3) == 0 && !org.bukkit.craftbukkit.event.CraftEventFactory.callEntityTameEvent(this, player).isCancelled()) { // CraftBukkit - added event call
++        if ((this.random.nextInt(3) == 0 || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.creativeInstantTame && player.isCreative())
++            && !org.bukkit.craftbukkit.event.CraftEventFactory.callEntityTameEvent(this, player).isCancelled()) { // CraftBukkit - added event call
+             this.tame(player);
+             this.navigation.stop();
+             this.setTarget(null);
