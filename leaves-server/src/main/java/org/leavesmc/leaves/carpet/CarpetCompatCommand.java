@@ -186,7 +186,7 @@ public final class CarpetCompatCommand extends RootNode {
             output.accept(CarpetConfigHooks.SHARED.containsKey(name) ? "leaves.yml: settings." + CarpetConfigHooks.SHARED.get(name)
                 : CarpetRuleChanges.readOnly(name, source) ? lang.tr("menu.readOnly") : "carpet/general.yml: " + binding.path()
                 + (binding.restart() ? " (" + lang.tr("menu.restart") + ")" : "")
-                + " [" + lang.tr(CarpetRuleRegistry.implemented(name) ? "menu.active" : "menu.storage") + "]");
+                + " [" + lang.tr(CarpetRuleRegistry.support(name).message) + "]");
         }
         return 1;
     }

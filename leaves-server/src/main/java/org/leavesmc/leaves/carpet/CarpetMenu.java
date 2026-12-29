@@ -82,8 +82,9 @@ record CarpetMenu(Player player, CarpetTranslations lang, @Nullable CommandSourc
         String label = title.equals(name) ? name : title + " (" + name + ")";
         String command = ROOT + " " + name;
         String tooltip = lang.description(name);
-        if (!CarpetRuleRegistry.implemented(name)) {
-            tooltip += (tooltip.isEmpty() ? "" : "\n") + lang.tr("menu.storage");
+        var support = CarpetRuleRegistry.support(name);
+        if (support != CarpetRuleRegistry.Support.GAMEPLAY) {
+            tooltip += (tooltip.isEmpty() ? "" : "\n") + lang.tr(support.message);
         }
         var line = text().append(text("- " + label, WHITE).clickEvent(runCommand(command))
             .hoverEvent(text(tooltip.isBlank() ? command : tooltip, GRAY)));
@@ -134,8 +135,9 @@ record CarpetMenu(Player player, CarpetTranslations lang, @Nullable CommandSourc
             String shared = CarpetConfigHooks.SHARED.get(name);
             player.sendMessage(text(shared == null ? "carpet/general.yml: " + binding.path()
                 : "leaves.yml: settings." + shared, GRAY));
-            if (!CarpetRuleRegistry.implemented(name)) {
-                player.sendMessage(text(lang.tr("menu.storage"), GRAY));
+            var support = CarpetRuleRegistry.support(name);
+            if (support != CarpetRuleRegistry.Support.GAMEPLAY) {
+                player.sendMessage(text(lang.tr(support.message), GRAY));
             }
         }
         var footer = text().append(link(lang.tr("menu.home"), ROOT));

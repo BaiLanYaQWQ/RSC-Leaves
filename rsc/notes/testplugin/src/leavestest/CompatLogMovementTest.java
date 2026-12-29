@@ -1,9 +1,12 @@
 package leavestest;
 
 import io.netty.buffer.Unpooled;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.HashedStack;
 import net.minecraft.network.protocol.game.ServerboundChangeGameModePacket;
+import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -12,6 +15,10 @@ import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball;
 import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.StonecutterMenu;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -25,6 +32,8 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockRedstoneEvent;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.CraftItemEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.leavesmc.leaves.carpet.CarpetOrgFinder;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
@@ -49,10 +58,16 @@ final class CompatLogMovementTest {
         guards(player);
         pathPackets();
         movement(player);
-        craft(player);
+        // The packet sink used for movement is untracked. Paper ignores inventory clicks from untracked players.
+        var crafter = PhaseTwoPlayer.create(player.level(), "CtrlQProbe", pos);
+        try {
+            craft(crafter);
+        } finally {
+            PhaseTwoPlayer.remove(crafter);
+        }
         wire(player.level(), pos.above(9).west(3));
         fragments();
-        Bukkit.getLogger().info("[LOG-MOVEMENT] PASS F3+F4 permissions, fixed markers, path packets, five speed levels, dimension, reach, movement, elytra, native Ctrl+Q, Carpet wire and upload cleanup");
+        Bukkit.getLogger().info("[LOG-MOVEMENT] PASS F3+F4 permissions, fixed markers, path packets, five speed levels, dimension, reach, movement, elytra, native Ctrl+Q (both values, 2x2/3x3/stonecutter, Q, recipe change, buckets, CraftItemEvent veto), Carpet wire and upload cleanup");
     }
 
     private void guards(ServerPlayer player) throws Exception {
@@ -147,31 +162,119 @@ final class CompatLogMovementTest {
         }
     }
 
-    private void craft(ServerPlayer player) {
-        // 26.3 already loops over the result slot for Ctrl+Q. The upstream value is synchronization only.
+    private static final class CraftVeto implements Listener {
+        private final ServerPlayer player;
+        private int denied;
+
+        CraftVeto(ServerPlayer player) {
+            this.player = player;
+        }
+
+        @EventHandler
+        public void cancel(CraftItemEvent event) {
+            if (event.getWhoClicked() == player.getBukkitEntity() && event.getClick() == ClickType.CONTROL_DROP) {
+                event.setCancelled(true);
+                denied++;
+            }
+        }
+    }
+
+    private static void craft(ServerPlayer player) {
         boolean previous = GeneralCompatConfig.ctrlQCraftingFix;
         var area = new AABB(player.blockPosition()).inflate(3);
         var menu = player.inventoryMenu;
         var grid = menu.getCraftSlots();
         var level = player.level();
-        check(grid.isEmpty() && level.getEntitiesOfClass(ItemEntity.class, area).isEmpty(), "empty crafting fixture");
+        check(player.containerMenu == menu && menu.getCarried().isEmpty() && grid.isEmpty()
+                && !menu.getSlot(0).hasItem() && level.getEntitiesOfClass(ItemEntity.class, area).isEmpty(), "empty crafting fixture");
         try {
             for (boolean enabled : new boolean[]{false, true}) {
                 GeneralCompatConfig.ctrlQCraftingFix = enabled;
                 grid.setItem(0, new ItemStack(Items.OAK_LOG, 3));
-                menu.slotsChanged(grid);
                 check(menu.getSlot(0).getItem().is(Items.OAK_PLANKS), "crafting output");
+                var ctrlQ = new ServerboundContainerClickPacket(menu.containerId, menu.getStateId(),
+                        (short) 0, (byte) 1, ContainerInput.THROW, Int2ObjectMaps.emptyMap(), HashedStack.EMPTY);
+                var veto = new CraftVeto(player);
+                Bukkit.getPluginManager().registerEvents(veto, JavaPlugin.getProvidingPlugin(CompatLogTest.class));
+                try {
+                    player.connection.handleContainerClick(ctrlQ);
+                    check(veto.denied == 1 && grid.getItem(0).getCount() == 3 && menu.getSlot(0).hasItem()
+                            && level.getEntitiesOfClass(ItemEntity.class, area).isEmpty(),
+                            "cancelled Ctrl+Q " + enabled + ", vetoes=" + veto.denied + ", input=" + grid.getItem(0)
+                                    + ", result=" + menu.getSlot(0).getItem() + ", immobile=" + player.isImmobile());
+                } finally {
+                    HandlerList.unregisterAll(veto);
+                }
+                menu.clicked(0, 0, ContainerInput.THROW, player);
+                check(grid.getItem(0).getCount() == 2, "Q takes one recipe");
+                expectDrops(player, area, Items.OAK_PLANKS, 4);
                 menu.clicked(0, 1, ContainerInput.THROW, player);
-                var drops = level.getEntitiesOfClass(ItemEntity.class, area);
-                int planks = drops.stream().map(ItemEntity::getItem).filter(s -> s.is(Items.OAK_PLANKS)).mapToInt(ItemStack::getCount).sum();
-                check(grid.isEmpty() && !menu.getSlot(0).hasItem() && planks == 12, "Ctrl+Q " + enabled + " count " + planks);
-                drops.forEach(ItemEntity::discard);
+                check(grid.isEmpty() && !menu.getSlot(0).hasItem(), "2x2 Ctrl+Q " + enabled);
+                expectDrops(player, area, Items.OAK_PLANKS, 8);
+
+                // After two crafting tables the remaining vertical pair makes sticks.
+                for (int i = 0; i < 4; i++) grid.setItem(i, new ItemStack(Items.OAK_PLANKS, i % 2 == 0 ? 3 : 2));
+                check(menu.getSlot(0).getItem().is(Items.CRAFTING_TABLE), "initial table recipe");
+                menu.clicked(0, 1, ContainerInput.THROW, player);
+                check(menu.getSlot(0).getItem().is(Items.STICK) && menu.getSlot(0).getItem().getCount() == 4,
+                        "stop at changed recipe " + enabled);
+                expectDrops(player, area, Items.CRAFTING_TABLE, 2);
+                menu.clicked(0, 1, ContainerInput.THROW, player);
+                check(grid.isEmpty() && !menu.getSlot(0).hasItem(), "second recipe");
+                expectDrops(player, area, Items.STICK, 4);
+
+                workbench(player, area);
+                stonecutter(player, area);
             }
         } finally {
             GeneralCompatConfig.ctrlQCraftingFix = previous;
             grid.clearContent();
+            grid.setCurrentRecipe(null);
+            menu.resultSlots.clearContent();
             for (var item : level.getEntitiesOfClass(ItemEntity.class, area)) item.discard();
         }
+    }
+
+    private static void workbench(ServerPlayer player, AABB area) {
+        var menu = new CraftingMenu(1, player.getInventory(), ContainerLevelAccess.create(player.level(), player.blockPosition()));
+        var grid = menu.craftSlots;
+        for (int i = 0; i < 9; i++) grid.setItem(i, new ItemStack(Items.IRON_INGOT, 3));
+        check(menu.getSlot(0).getItem().is(Items.IRON_BLOCK), "3x3 crafting output");
+        menu.clicked(0, 1, ContainerInput.THROW, player);
+        check(grid.isEmpty() && !menu.getSlot(0).hasItem(), "3x3 Ctrl+Q");
+        expectDrops(player, area, Items.IRON_BLOCK, 3);
+
+        var cake = List.of(Items.MILK_BUCKET, Items.MILK_BUCKET, Items.MILK_BUCKET,
+                Items.SUGAR, Items.EGG, Items.SUGAR, Items.WHEAT, Items.WHEAT, Items.WHEAT);
+        for (int i = 0; i < cake.size(); i++) grid.setItem(i, new ItemStack(cake.get(i)));
+        check(menu.getSlot(0).getItem().is(Items.CAKE), "cake recipe");
+        menu.clicked(0, 1, ContainerInput.THROW, player);
+        check(!menu.getSlot(0).hasItem(), "cake result cleared");
+        for (int i = 0; i < 9; i++) {
+            var stack = grid.getItem(i);
+            check(i < 3 ? stack.is(Items.BUCKET) && stack.getCount() == 1 : stack.isEmpty(), "cake remainder " + i);
+        }
+        expectDrops(player, area, Items.CAKE, 1);
+    }
+
+    private static void stonecutter(ServerPlayer player, AABB area) {
+        var menu = new StonecutterMenu(2, player.getInventory());
+        menu.getSlot(0).set(new ItemStack(Items.STONE, 3));
+        for (int i = 0; i < menu.getNumberOfVisibleRecipes(); i++) {
+            if (menu.clickMenuButton(player, i) && menu.getSlot(1).getItem().is(Items.STONE_SLAB)) break;
+        }
+        check(menu.getSlot(1).getItem().is(Items.STONE_SLAB), "stone slab recipe");
+        menu.clicked(1, 1, ContainerInput.THROW, player);
+        check(!menu.getSlot(0).hasItem() && !menu.getSlot(1).hasItem(), "stonecutter Ctrl+Q");
+        expectDrops(player, area, Items.STONE_SLAB, 6);
+    }
+
+    private static void expectDrops(ServerPlayer player, AABB area, Item expected, int total) {
+        var drops = player.level().getEntitiesOfClass(ItemEntity.class, area);
+        int count = drops.stream().map(ItemEntity::getItem).mapToInt(ItemStack::getCount).sum();
+        check(count == total && drops.stream().allMatch(item -> item.getItem().is(expected)),
+                "expected " + total + " " + expected + ", got " + count + " items, Ctrl+Q " + GeneralCompatConfig.ctrlQCraftingFix);
+        drops.forEach(ItemEntity::discard);
     }
 
     private static final class RedstoneProbe implements Listener {

@@ -39,6 +39,8 @@
   "menu.reset": "Restaurar padrão",
   "menu.restart": "Reinicialização necessária",
   "menu.saved": "Salvo",
+  "menu.native": "Integrada à versão 26.3 independentemente do valor da regra.",
+  "menu.test": "Serve para testar a gravação e a sincronização de regras.",
   "menu.storage": "A regra é apenas salva e sincronizada. Ainda não afeta o jogo.",
   "menu.total": "Total de regras",
   "menu.language": "Idioma",

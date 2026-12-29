@@ -39,6 +39,8 @@
   "menu.reset": "Restablecer el valor predeterminado",
   "menu.restart": "Requiere reiniciar el servidor",
   "menu.saved": "Valor guardado",
+  "menu.native": "Incluida en 26.3 sin importar el valor de la regla.",
+  "menu.test": "Solo para probar el guardado y la sincronización de reglas.",
   "menu.storage": "La regla se guarda y se sincroniza, pero su efecto en el juego todavía no está implementado.",
   "menu.total": "Reglas",
   "menu.language": "Idioma",

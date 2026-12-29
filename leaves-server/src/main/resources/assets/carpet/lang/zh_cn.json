@@ -39,6 +39,8 @@
   "menu.reset": "恢复默认",
   "menu.restart": "重启后生效",
   "menu.saved": "已保存",
+  "menu.native": "26.3 已内置，开关不改变原版行为。",
+  "menu.test": "测试专用，用于验证规则读写和同步。",
   "menu.storage": "仅保存和同步规则，尚未接入游戏行为。",
   "menu.total": "规则总数",
   "menu.language": "语言",

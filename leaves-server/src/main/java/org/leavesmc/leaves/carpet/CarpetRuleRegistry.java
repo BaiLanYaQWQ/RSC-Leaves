@@ -13,7 +13,7 @@ import java.util.*;
 public final class CarpetRuleRegistry {
     private static final Map<String, Binding> RULES = createBindings();
 
-    private static final Set<String> IMPLEMENTED = Set.of(
+    private static final Set<String> GAMEPLAY = Set.of(
         "language", "carpetCommandPermissionLevel",
         "commandPlayer", "openFakePlayerInventory", "fakePlayerResident", "fakePlayerReloadAction",
         "fakePlayerAutoReplaceTool", "fakePlayerAutoReplenishment",
@@ -67,7 +67,7 @@ public final class CarpetRuleRegistry {
         "blockEventPacketRange", "blockHardnessSyncProtocol", "blockPlacementIgnoreEntity",
         "blowUpEverything", "breedableParrots", "canActivatesObserver",
         "canMineSpawner", "carpetAlwaysSetDefault", "carpets",
-        "cauldronBlockItemInteractFix", "channelingIgnoreConditions", "chatMessageLengthLimitUnlocked",
+        "channelingIgnoreConditions", "chatMessageLengthLimitUnlocked",
         "chunkTickSpeed", "chunkUpdatePacketThreshold", "cleanLogs",
         "clientSettingsLostOnRespawnFix", "climbingBoat", "commandAmspDebug",
         "commandAnvilInteractionDisabled", "commandAtSomeOnePlayer", "commandBellChunkloader",
@@ -125,7 +125,7 @@ public final class CarpetRuleRegistry {
         "maxBlockPlaceDistanceReferToEntity", "maxChainUpdateDepth", "maxLinesPerPage",
         "maxPlayerBlockInteractionRange", "maxPlayerBlockInteractionRangeScope", "maxPlayerEntityInteractionRange",
         "maxPlayerEntityInteractionRangeScope", "microTiming", "microTimingDyeMarker",
-        "microTimingTarget", "microTimingTickDivision", "minecartFullDropBackport",
+        "microTimingTarget", "microTimingTickDivision",
         "minecartPlaceableOnGround", "minecartTakePassengerMinVelocity", "mobcapsDisplayIgnoreMisc",
         "moveableReinforcedDeepslate", "naturalSpawningUse13Heightmap", "naturalSpawningUse13HeightmapExtra",
         "netherPortalMaxSize", "noFamilyPlanning", "noToolBreak",
@@ -170,8 +170,35 @@ public final class CarpetRuleRegistry {
         "yeetOutOfOrderChatKick", "yeetUpdateSuppressionCrash", "zombifiedPiglinDropLootIfAngryReintroduced"
     );
 
+    /** Coverage is measured against the upstream contract, which can be a native fix or a test value. */
+    enum Support {
+        GAMEPLAY("menu.active", true),
+        NATIVE("menu.native", true),
+        TEST("menu.test", true),
+        STORAGE("menu.storage", false),
+        REMOVED("menu.readOnly", false);
+
+        final String message;
+        final boolean implemented;
+
+        Support(String message, boolean implemented) {
+            this.message = message;
+            this.implemented = implemented;
+        }
+    }
+
+    static Support support(String name) {
+        return switch (name) {
+            // In 26.3 these fixes are unconditional. Never disable vanilla behavior when the flag is false.
+            case "ctrlQCraftingFix", "cauldronBlockItemInteractFix", "minecartFullDropBackport" -> Support.NATIVE;
+            case "testRule" -> Support.TEST; // AMS exercises the rule lifecycle without changing the world.
+            case "removed" -> Support.REMOVED;
+            default -> CarpetConfigHooks.SHARED.containsKey(name) || GAMEPLAY.contains(name) ? Support.GAMEPLAY : Support.STORAGE;
+        };
+    }
+
     public static boolean implemented(String name) {
-        return CarpetConfigHooks.SHARED.containsKey(name) || IMPLEMENTED.contains(name);
+        return support(name).implemented;
     }
 
     private CarpetRuleRegistry() {}

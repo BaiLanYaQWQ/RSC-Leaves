@@ -1,13 +1,16 @@
 # RSC-Leaves Carpet 规则索引
 
-对照 Lophine 26.3 `7225891`。表中默认值是 Java 声明值，启动时 7 项共享规则以现有 `leaves.yml` 为准。`settings.` 开头的路径在 `leaves.yml`，其余路径在 `carpet/general.yml`。
+对照 [Lophine 26.3 `e767de7`](https://github.com/LophineLabs/Lophine/tree/e767de7059586d2a7d0c082efbbab6d4ee29a74b)。表中默认值是 Java 声明值。7 项共享规则启动时以 `leaves.yml` 为准，路径以 `settings.` 开头。其他配置位于 `carpet/general.yml`。
 
-**热改只表示规则值能保存、读取和同步，不表示该规则的游戏行为已移植。** 492 项支持命令热改，其中 `carpetCommandPermissionLevel` 只允许 4 级玩家本人或本机控制台通过命令修改。2 项只在重启时应用，另有 1 个只读占位。
+**494 项有效配置中，492 项可热改，2 项重启生效。** `carpetCommandPermissionLevel` 只允许 4 级玩家本人或本机控制台通过命令修改。另有 1 个只读的 `removed` 占位，不参加同步。
 
-菜单中有 **492 项**标为已接入，含 7 项 Leaves 共享设置。默认隐藏其中 12 项 Org 规则，`/carpet list implemented` 因此显示 480 项。接入数和热改数恰好相同，两者统计范围不同。
+`/carpet list implemented` 按上游实际用途列出已覆盖的规则。默认隐藏 12 项 Org 规则，可见 482 项。开启隐藏功能后有 494 项。
 
-- 已接入项中，`cauldronBlockItemInteractFix` 和 `minecartFullDropBackport` 的效果由 26.3 原版提供，开关两种取值下都成立。
-- 另有 2 项支持存储和同步。`ctrlQCraftingFix` 两种值下均可使用 26.3 已有的 Ctrl+Q 批量合成，`testRule` 是上游测试项。
+| 用途 | 数量 | 如何核对 |
+| --- | ---: | --- |
+| 游戏、命令与协议功能 | 490 | 包括 7 项 Leaves 共享设置，具体测试范围见验证记录 |
+| 26.3 内置 | 3 | `ctrlQCraftingFix`、`cauldronBlockItemInteractFix`、`minecartFullDropBackport` 两种取值下都保留原版修复 |
+| AMS 测试 | 1 | `testRule` 可临时更改、设为默认值、同步及重置，不改变游戏行为 |
 
 本批行为及测试边界见 [验证清单](carpet-验证清单.md)。两套假人各自保存背包开关。
 
@@ -46,7 +49,7 @@
 | `creativeFlySpeed` | `double` | `1.0` | `carpet.creativeFlySpeed` | 热改 | 已接入 |
 | `creativeNoClip` | `boolean` | `false` | `settings.modify.creative-no-clip` | 热改 | Leaves 共享 |
 | `creativePlayersLoadChunks` | `boolean` | `true` | `carpet.creativePlayersLoadChunks` | 热改 | 已接入 |
-| `ctrlQCraftingFix` | `boolean` | `false` | `carpet.ctrlQCraftingFix` | 热改 | 仅存储同步 |
+| `ctrlQCraftingFix` | `boolean` | `false` | `carpet.ctrlQCraftingFix` | 热改 | 原版内置 |
 | `customMOTD` | `String` | `_` | `carpet.customMOTD` | 热改 | 已接入 |
 | `defaultLoggers` | `List<String>` | `[]` | `carpet.defaultLoggers` | 热改 | 已接入 |
 | `desertShrubs` | `boolean` | `false` | `carpet.desertShrubs` | 热改 | 已接入 |
@@ -271,7 +274,7 @@
 | `superBow` | `boolean` | `false` | `ams.superBow` | 热改 | 已接入 |
 | `superLeash` | `boolean` | `false` | `ams.superLeash` | 热改 | 已接入 |
 | `superZombieDoctor` | `boolean` | `false` | `ams.superZombieDoctor` | 热改 | 已接入 |
-| `testRule` | `boolean` | `false` | `ams.testRule` | 热改 | 仅存储同步 |
+| `testRule` | `boolean` | `false` | `ams.testRule` | 热改 | 测试专用 |
 | `tntPowerController` | `double` | `-1.0` | `ams.tntPowerController` | 热改 | 已接入 |
 | `undyingCoral` | `boolean` | `false` | `ams.undyingCoral` | 热改 | 已接入 |
 | `useItemCooldownDisabled` | `boolean` | `false` | `ams.useItemCooldownDisabled` | 热改 | 已接入 |
@@ -390,7 +393,7 @@
 | `blockEventPacketRange` | `double` | `64.0D` | `tis.blockEventPacketRange` | 热改 | 已接入 |
 | `blockPlacementIgnoreEntity` | `boolean` | `false` | `tis.blockPlacementIgnoreEntity` | 热改 | 已接入 |
 | `breedingCooldownDisabled` | `boolean` | `false` | `tis.breedingCooldownDisabled` | 热改 | 已接入 |
-| `cauldronBlockItemInteractFix` | `boolean` | `false` | `tis.cauldronBlockItemInteractFix` | 热改 | 已接入 |
+| `cauldronBlockItemInteractFix` | `boolean` | `false` | `tis.cauldronBlockItemInteractFix` | 热改 | 原版内置 |
 | `chatMessageLengthLimitUnlocked` | `boolean` | `false` | `tis.chatMessageLengthLimitUnlocked` | 热改 | 已接入 |
 | `chunkTickSpeed` | `int` | `1` | `tis.chunkTickSpeed` | 热改 | 已接入 |
 | `chunkUpdatePacketThreshold` | `int` | `64` | `tis.chunkUpdatePacketThreshold` | 热改 | 已接入 |
@@ -459,7 +462,7 @@
 | `microTimingDyeMarker` | `String` | `true` | `tis.microTimingDyeMarker` | 热改 | 已接入 |
 | `microTimingTarget` | `String` | `marker_only` | `tis.microTimingTarget` | 热改 | 已接入 |
 | `microTimingTickDivision` | `String` | `world_timer` | `tis.microTimingTickDivision` | 热改 | 已接入 |
-| `minecartFullDropBackport` | `boolean` | `false` | `tis.minecartFullDropBackport` | 热改 | 已接入 |
+| `minecartFullDropBackport` | `boolean` | `false` | `tis.minecartFullDropBackport` | 热改 | 原版内置 |
 | `minecartPlaceableOnGround` | `boolean` | `false` | `tis.minecartPlaceableOnGround` | 热改 | 已接入 |
 | `minecartTakePassengerMinVelocity` | `double` | `0.1D` | `tis.minecartTakePassengerMinVelocity` | 热改 | 已接入 |
 | `mobcapsDisplayIgnoreMisc` | `boolean` | `false` | `tis.mobcapsDisplayIgnoreMisc` | 热改 | 已接入 |

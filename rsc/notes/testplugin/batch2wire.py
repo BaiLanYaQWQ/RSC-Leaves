@@ -44,7 +44,7 @@ def client_info(locale):
 def translations(code):
  return json.loads(Path('source/leaves-server/src/main/resources/assets/carpet/lang/'+code+'.json').read_text())
 
-if sys.argv[3] in ('protocol','languagewire','commands','gate','scriptwire'):
+if sys.argv[3] in ('protocol','languagewire','commands','gate','scriptwire','ruleflags'):
  def nbt(d):return b''.join((b'\10'+utf(k)+utf(v) if isinstance(v,str) else b'\12'+utf(k)+nbt(v)) for k,v in d.items())+b'\0'
  def payload(channel,d):send(ids['SERVERBOUND_CUSTOM_PAYLOAD'],string('carpet:'+channel)+b'\12'+nbt(d))
  def packet():
@@ -64,6 +64,12 @@ if sys.argv[3] in ('protocol','languagewire','commands','gate','scriptwire'):
  r=packet()
  snapshot=check_rules(r)
  print(f'PASS {533-len(OMITTED)} Lophine and {370-len(OMITTED)} Leaves manager/rule pairs',len(r),'bytes')
+ if sys.argv[3]=='ruleflags':
+  assert port != 25565 and name=='CarpetGuest'
+  for key in [('carpet','testRule'),('carpetamsaddition','testRule'),('carpet','ctrlQCraftingFix'),('carpet','hopperCounters')]:
+   assert snapshot[key]=='true',(key,snapshot[key])
+  print('PASS restored native, AMS, legacy alias and shared Leaves rule values')
+  sys.exit(0)
  if sys.argv[3]=='gate':
   assert port != 25565 and op
   import time
@@ -121,7 +127,8 @@ if sys.argv[3] in ('protocol','languagewire','commands','gate','scriptwire'):
   assert res.get('return')==0 and not res.get('output')
   _,res=request('rsc_test_redirect')
   if not op:
-   for command in ('carpet fakePlayerAutoFish true','/carpet:carpet fakePlayerAutoFish true'):
+   for command in ('carpet fakePlayerAutoFish true','/carpet:carpet fakePlayerAutoFish true',
+                   'carpet setDefault testRule true', 'carpet ctrlQCraftingFix true'):
     _,res=request(command)
     assert 'Missing permission' in res.get('error','')
    _,res=request('time set 9000')
@@ -135,7 +142,7 @@ if sys.argv[3] in ('protocol','languagewire','commands','gate','scriptwire'):
   assert res['return']>=1 and len(res.get('output',[]))>=1
   # Temporary values, save of an unchanged active value, rollback and the legacy API.
   assert snapshot['carpet','fakePlayerAutoFish']=='false'
-  for key in ['fakePlayerAutoFish','movableAmethyst']:
+  for key in ['fakePlayerAutoFish','movableAmethyst','ctrlQCraftingFix','testRule']:
    init=snapshot['carpet',key]
    flip='true' if init=='false' else 'false'
    def value(cmd,desired):
@@ -152,6 +159,7 @@ if sys.argv[3] in ('protocol','languagewire','commands','gate','scriptwire'):
    _,res=request('carpet setDefault '+key+' '+flip)
    assert res['return']==1;stored(flip)
    value('setDefault '+key+' '+init,init);stored(init)
+  print('PASS Ctrl+Q and AMS test flag, temporary and persistent edits, aliases and saved values')
   _,res=request('carpet superSecretSetting true')
   assert res['return']==1
   _,res=request('carpet fakePlayerAutoFish true')
@@ -264,10 +272,10 @@ mode=sys.argv[3]
 if mode=='menu':
  chat('carpet', '/carpet list creative', '[已接入]', '/carpet list implemented', '语言 (language)')
  chat('carpet list', '/carpet list 2', str(495-len(OMITTED)))
- names=sorted(re.findall(r'^\| `(\w+)` .*?\| (?:已接入|Leaves 共享) \|$', Path('notes/Carpet规则索引.md').read_text(),re.M))
- assert len(names)==492
+ names=sorted(re.findall(r'^\| `(\w+)` .*?\| (?:已接入|Leaves 共享|原版内置|测试专用) \|$', Path('notes/Carpet规则索引.md').read_text(),re.M))
+ assert len(names)==494
  names=[n for n in names if n not in OMITTED]
- assert len(names)==492-len(OMITTED)
+ assert len(names)==494-len(OMITTED)
  pages=(len(names)+7)//8
  for p in range(1,pages+1):
   r=chat('carpet list implemented '+str(p),'返回分类',f'{p}/{pages}',f'已接入 ({len(names)})',*names[(p-1)*8:p*8])
@@ -307,8 +315,9 @@ if mode=='menu':
  chat('carpet blueSkullController','/carpet removeDefault blueSkullController','[never]','[surely]','moreBlueSkulls')
  chat('carpet easyCompost','/carpet removeDefault easyCompost','增加一层')
  chat('carpet itemAntiExplosion','/carpet removeDefault itemAntiExplosion','[no_blast_wave]','击退')
- chat('carpet testRule','/carpet removeDefault testRule','仅保存和同步')
- print(f'PASS {pages} pages, {len(names)} implemented, descriptions, unsupported label')
+ chat('carpet testRule','/carpet removeDefault testRule','测试专用','ams.testRule')
+ chat('carpet ctrlQCraftingFix','/carpet removeDefault ctrlQCraftingFix','26.3 已内置','carpet.ctrlQCraftingFix')
+ print(f'PASS {pages} pages, {len(names)} implemented, descriptions, native and test labels')
 if mode=='profile':
  chat('profile health 20','world total','Profiling health for 20 ticks','Average tick work','20 ticks','chunks','entities','scheduled blocks/fluids')
  chat('profile entities 20','Top 10 CPU hogs','Profiling entities for 20 ticks','Top 10 counts','entity: minecraft:')
@@ -546,7 +555,10 @@ if mode=='languages':
     chat('carpet '+rule,'/carpet removeDefault '+rule,t['rule.'+rule+'.name'],t['rule.'+rule+'.desc'])
    chat('carpet flippinCactus','/carpet removeDefault flippinCactus',t['rule.flippinCactus.desc'])
    chat('carpet fakePlayerAutoFish','/carpet removeDefault fakePlayerAutoFish',t['rule.fakePlayerAutoFish.desc'])
-   chat('carpet testRule','/carpet removeDefault testRule',t['menu.storage'])
+   for rule in ('ctrlQCraftingFix', 'cauldronBlockItemInteractFix', 'minecartFullDropBackport', 'testRule'):
+    label=t['menu.test' if rule=='testRule' else 'menu.native']
+    info=chat('carpet '+rule,'/carpet removeDefault '+rule,label,t['rule.'+rule+'.name'])
+    assert t['menu.storage'].encode() not in info,(code,rule)
    chat('carpet language unsupported','zh_tw, auto',t['error.options'].split('%s')[0])
    assert ('  language: '+code+'\n') in Path('.verify/carpet/general.yml').read_text()
    chat('carpet NotARule','NotARule',t['error.unknownRule']%'NotARule')

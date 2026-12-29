@@ -39,6 +39,8 @@
   "menu.reset": "Rétablir la valeur par défaut",
   "menu.restart": "Redémarrage requis",
   "menu.saved": "Valeur enregistrée",
+  "menu.native": "Intégrée à la version 26.3 quelle que soit la valeur de la règle.",
+  "menu.test": "Sert à tester la sauvegarde et la synchronisation des règles.",
   "menu.storage": "La règle est enregistrée et synchronisée, mais son effet en jeu n’est pas encore implémenté.",
   "menu.total": "Règles",
   "menu.language": "Langue",

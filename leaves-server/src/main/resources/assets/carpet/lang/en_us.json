@@ -39,6 +39,8 @@
   "menu.reset": "Reset to default",
   "menu.restart": "Restart required",
   "menu.saved": "Saved",
+  "menu.native": "Built into 26.3 regardless of this setting.",
+  "menu.test": "Test only. Checks rule storage and synchronization.",
   "menu.storage": "Storage and sync only; gameplay not ported yet.",
   "menu.total": "Rules",
   "menu.language": "Language",

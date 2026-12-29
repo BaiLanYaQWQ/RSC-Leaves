@@ -20,8 +20,12 @@ def unique(pairs):
 metadata = {entry['name']: entry for entry in json.loads((ASSETS / 'rules.json').read_text())}
 index = (ROOT / 'notes/Carpet规则索引.md').read_text()
 rules = re.findall(r'^\| `(\w+)` ', index, re.M)
-active = re.findall(r'^\| `(\w+)` .*?\| (?:已接入|Leaves 共享) \|$', index, re.M)
-assert len(rules) == 495 and len(active) == 492
+labels = re.findall(r'^\| `(\w+)` .*?\| (已接入|Leaves 共享|原版内置|测试专用|占位) \|$', index, re.M)
+active = [name for name, label in labels if label != '占位']
+assert len(rules) == len(set(rules)) == len(labels) == 495 and len(active) == 494
+assert {k for k, v in labels if v == '原版内置'} == {'cauldronBlockItemInteractFix', 'minecartFullDropBackport', 'ctrlQCraftingFix'}
+assert [k for k, v in labels if v == '测试专用'] == ['testRule']
+assert [k for k, v in labels if v == '占位'] == ['removed']
 packs = {path.stem: json.loads(path.read_text(), object_pairs_hook=unique) for path in (ASSETS / 'lang').glob('*.json')}
 assert set(packs) == set(metadata['language']['options'])
 english = packs['en_us']
@@ -39,7 +43,7 @@ for code, strings in sorted(packs.items()):
         if not code.startswith('zh_'):
             assert not re.search(r'[\u3400-\u9fff]', strings.get(key, '')), (code, key)
     assert 'auto' in strings['rule.language.desc']
-    print('PASS', code, len(strings), 'strings,', len(interface), 'UI keys,', len(active), 'active rules')
+    print('PASS', code, len(strings), 'strings,', len(interface), 'UI keys,', len(active), 'covered rules')
 
 
 def argument_indices(value):
