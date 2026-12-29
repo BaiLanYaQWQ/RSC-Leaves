@@ -31,7 +31,7 @@ public class UpdateSuppressionException extends RuntimeException {
         @Nullable ServerPlayer player,
         @NotNull Throwable throwable
     ) {
-        super("Update Suppression");
+        super("Update Suppression", throwable, true, false);
         this.pos = pos;
         this.level = level;
         this.source = source;
@@ -47,7 +47,7 @@ public class UpdateSuppressionException extends RuntimeException {
     }
 
     public void provideLevel(@NotNull Level level) {
-        if (this.level != null) {
+        if (this.level == null) {
             this.level = level;
         }
     }
@@ -58,17 +58,27 @@ public class UpdateSuppressionException extends RuntimeException {
     }
 
     public void provideBlock(@NotNull BlockPos pos, @NotNull Block source) {
-        if (this.pos != null) {
+        if (this.pos == null) {
             this.pos = pos;
         }
-        if (this.source != null) {
+        if (this.source == null) {
             this.source = source;
         }
     }
 
     public void consume() {
         submitEvent();
-        LeavesLogger.LOGGER.info(getMessage());
+        String mode = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.amsUpdateSuppressionCrashFix;
+        if ("silence".equals(mode)) return;
+        String detail = getMessage();
+        LeavesLogger.LOGGER.info(detail);
+        if ("true".equals(mode)) {
+            var server = net.minecraft.server.MinecraftServer.getServer();
+            if (server != null && server.getPlayerList() != null) {
+                var warning = net.minecraft.network.chat.Component.literal(detail).withStyle(net.minecraft.ChatFormatting.YELLOW);
+                for (var recipient : server.getPlayerList().getPlayers()) recipient.sendSystemMessage(warning);
+            }
+        }
     }
 
     private void submitEvent() {

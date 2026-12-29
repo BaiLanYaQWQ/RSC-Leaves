@@ -56,16 +56,20 @@ public final class CarpetRuleRegistry {
         "safePointedDripstone", "explosionNoEntityInfluence", "wetExplosionReintroduced",
         "disableWindChargeEffect", "itemAntiExplosion", "itemEntitySkipMovementDisabled",
         // Additional behaviours ported from the 26.3 compatibility patches.
-        "HUDLoggerUpdateInterval", "allowSpawningOfflinePlayers", "blockEventPacketRange",
-        "breedableParrots", "canMineSpawner", "carpetAlwaysSetDefault",
-        "carpets", "chunkTickSpeed", "chunkUpdatePacketThreshold",
-        "cleanLogs", "commandCreeper", "commandDraw",
-        "commandLifeTime", "commandLog", "commandPerimeterInfo",
-        "commandPlayerAction", "commandPlayerActionPerTick", "commandPlayerManager",
-        "commandRaid", "commandRaycast", "commandRefresh",
-        "commandRemoveEntity", "commandSleep", "commandSpawn",
-        "commandSpeedTest", "commandTrackAI", "creativeInstantTame",
-        "defaultLoggers", "disableMobPeacefulDespawn", "displayPlayerSummoner",
+        "CCEUpdateSuppression", "HUDLoggerUpdateInterval", "allowSpawningOfflinePlayers",
+        "amsUpdateSuppressionCrashFix", "applyToolEffectsImmediately", "bindingCurseInvalidation",
+        "blockEventPacketRange", "breedableParrots", "canActivatesObserver",
+        "canMineSpawner", "carpetAlwaysSetDefault", "carpets",
+        "channelingIgnoreConditions", "chunkTickSpeed", "chunkUpdatePacketThreshold",
+        "cleanLogs", "climbingBoat", "commandCreeper",
+        "commandDraw", "commandLifeTime", "commandLog",
+        "commandPerimeterInfo", "commandPlayerAction", "commandPlayerActionPerTick",
+        "commandPlayerManager", "commandRaid", "commandRaycast",
+        "commandRefresh", "commandRemoveEntity", "commandSleep",
+        "commandSpawn", "commandSpeedTest", "commandTrackAI",
+        "creativeImmuneKill", "creativeInstantTame", "customBlockUpdateSuppressor",
+        "damageEnchantmentCompatible", "defaultLoggers", "destroyBlockPosWarningDisabled",
+        "disableMobPeacefulDespawn", "displayPlayerSummoner", "dustTrapdoorReintroduced",
         "easyWitherSkeletonSkullDrop", "elytraFireworkKeepLeashConnection", "enchantCommandNoRestriction",
         "enderDragonNoDestroyBlock", "entityBrainMemoryUnfreedFix", "entityChunkSectionIndexXOverflowFix",
         "entityIdCounterLoggerSamplingDuration", "entityInstantDeathRemoval", "entityMomentumLoss",
@@ -76,33 +80,42 @@ public final class CarpetRuleRegistry {
         "fakePlayerMaxItemOperationCount", "fakePlayerNoScoreboardCounter", "fakePlayerPickUpController",
         "fakePlayerRemoteSpawning", "fakePlayerShulkerBoxItemHandling", "fakePlayerSpawnMemoryLeakFix",
         "fakePlayerSpawnNoKnockback", "fakePlayerTicksLikeRealPlayer", "fakePlayerUseOfflinePlayerUUID",
-        "fancyFakePlayerName", "fillCommandModeEnhance", "gazeDisguiseEquipmentExtended",
-        "hopperNoItemCost", "hopperXpCounters", "ironGolemNoDropFlower",
-        "jebSheepDropRandomColorWool", "keepMobInLazyChunks", "lifeTimeTrackerConsidersMobcap",
+        "fancyFakePlayerName", "farmlandPreventStepping", "fillCommandModeEnhance",
+        "gazeDisguiseEquipmentExtended", "hopperNoItemCost", "hopperXpCounters",
+        "instantBlockUpdaterReintroduced", "ironGolemNoDropFlower", "jebSheepDropRandomColorWool",
+        "keepMobInLazyChunks", "knockbackStick", "lifeTimeTrackerConsidersMobcap",
         "lightQueueLoggerSamplingDuration", "limitPhantomSpawn", "loggerMovement",
+        "maxBlockPlaceDistance", "maxBlockPlaceDistanceReferToEntity", "maxChainUpdateDepth",
         "microTiming", "microTimingDyeMarker", "microTimingTarget",
         "microTimingTickDivision", "mobcapsDisplayIgnoreMisc", "naturalSpawningUse13Heightmap",
         "naturalSpawningUse13HeightmapExtra", "noFamilyPlanning", "onlyOpCanSpawnRealPlayerInWhitelist",
-        "opPlayerNoCheat", "openPlayerInventory", "openVillagerInventory",
+        "opPlayerNoCheat", "openGameRulePermission", "openPlayerInventory",
+        "openSeedPermission", "openTpPermission", "openVillagerInventory",
         "optimizedDragonRespawn", "optimizedFastEntityMovement", "optimizedHardHitBoxEntityCollision",
         "overspawningReintroduced", "perfectInvisibility", "persistentLoggerSubscription",
         "phantomSpawnAlert", "playerCommandCloseScreen", "playerCommandOpenPlayerInventory",
         "playerCommandOpenPlayerInventoryGcaStyle", "playerCommandOpenPlayerInventoryOption", "playerCommandSummonMannequin",
         "playerCommandTeleportFakePlayer", "playerDropHead", "playerManagerForceComment",
-        "preventEndSpikeRespawn", "quickSettingFakePlayerCraft", "redstoneDustRandomUpdateOrder",
-        "regeneratingDragonEgg", "renewableDragonEgg", "renewableDragonHead",
-        "renewableElytra", "renewableNetheriteScrap", "sharedVillagerDiscounts",
-        "shulkerGolem", "sneakInvisibility", "spawnBabyProbably",
-        "spawnJockeyProbably", "spawnLeaderZombieProbably", "speedTestCommandMaxTestSize",
-        "stopCommandDoubleConfirmation", "strongLeash", "superLeash",
-        "superZombieDoctor", "syncServerMsptMetricsData", "tickCommandCarpetfied",
+        "preventEndSpikeRespawn", "protectionEnchantmentCompatible", "quickSettingFakePlayerCraft",
+        "redstoneDustRandomUpdateOrder", "regeneratingDragonEgg", "renewableDragonEgg",
+        "renewableDragonHead", "renewableElytra", "renewableNetheriteScrap",
+        "reusableSmithingTemplate", "riptideIgnoreConditions", "setAnvilExperienceConsumptionLimit",
+        "sharedVillagerDiscounts", "shulkerBoxCCEReintroduced", "shulkerGolem",
+        "simpleUpdateSkipper", "sneakInvisibility", "softDeepslate",
+        "softNetherite", "softObsidian", "softOres",
+        "soundSuppressionSimulator", "spawnBabyProbably", "spawnJockeyProbably",
+        "spawnLeaderZombieProbably", "speedTestCommandMaxTestSize", "stopCommandDoubleConfirmation",
+        "strongLeash", "superLeash", "superZombieDoctor",
+        "suppressionMismatchInDestroyBlockPosWarn", "syncServerMsptMetricsData", "tickCommandCarpetfied",
         "tickCommandEnhance", "tickCommandPermission", "tickFreezeCommandToggleable",
         "tickFreezeDeepCommand", "tickProfilerCommandsReintroduced", "tickSprintZeroMeansStop",
         "tickWarpCommandAsAnAlias", "tileTickLimit", "tiscmNetworkProtocol",
-        "truePeacefulMode", "ultraSecretSetting", "villagerHeal",
-        "villagerVoidTrading", "visualizeProjectileLoggerEnabled", "witchGlowstoneDustDropController",
-        "witchRedstoneDustDropController", "witherSpawnedSoundDisabled", "yeetAsyncTaskExecutionDelay",
-        "yeetIdleMspt", "zombifiedPiglinDropLootIfAngryReintroduced"
+        "truePeacefulMode", "turtleEggFastMine", "ultraSecretSetting",
+        "updateSkippingSimulator", "updateSuppressionBlock", "updateSuppressionSimulator",
+        "villagerHeal", "villagerVoidTrading", "visualizeProjectileLoggerEnabled",
+        "witchGlowstoneDustDropController", "witchRedstoneDustDropController", "witherSpawnedSoundDisabled",
+        "yeetAsyncTaskExecutionDelay", "yeetIdleMspt", "yeetUpdateSuppressionCrash",
+        "zombifiedPiglinDropLootIfAngryReintroduced"
     );
 
     public static boolean implemented(String name) {
@@ -235,7 +248,9 @@ public final class CarpetRuleRegistry {
             } else {
                 throw new IllegalArgumentException("Unsupported rule type: " + type.getSimpleName());
             }
-            if (value instanceof Double d && !Double.isFinite(d) || value instanceof Float f && !Float.isFinite(f))
+            // TIS uses NaN specifically to disable automatic passenger pickup.
+            boolean noPassengers = name.equals("minecartTakePassengerMinVelocity") && value instanceof Double v && v.isNaN();
+            if (value instanceof Double d && !Double.isFinite(d) && !noPassengers || value instanceof Float f && !Float.isFinite(f))
                 throw new IllegalArgumentException("Expected a finite number.");
             validate(this.name, value);
             return value;
@@ -368,6 +383,8 @@ public final class CarpetRuleRegistry {
             if (!(resistance == -1.0 || resistance >= 0.0 && resistance <= 16.0))
                 throw new IllegalArgumentException("Expected -1 or a resistance from 0 to 16.");
         }
+        if (name.equals("minecartTakePassengerMinVelocity") && (double) value < 0)
+            throw new IllegalArgumentException("Expected a nonnegative minecart speed or NaN.");
         if (name.equals("experimentalMinecartSpeed") && ((int) value < -1 || (int) value > 1000))
             throw new IllegalArgumentException("Expected a minecart speed from -1 to 1000.");
         if (name.equals("itemPickupRangeExpand") && (int) value < 0)

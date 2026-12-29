@@ -10,7 +10,10 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import org.leavesmc.leaves.carpet.CarpetCommandPermissions;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
+import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.MinecraftServer;
+import org.leavesmc.leaves.carpet.CarpetUpdateSuppression;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
@@ -27,7 +30,16 @@ public final class TisUtilityCommands {
         return !GeneralCompatConfig.opPlayerNoCheat || !(source.getEntity() instanceof ServerPlayer);
     }
 
-    public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
+    public static void tick(MinecraftServer server) {
+        CarpetUpdateSuppression.tick(server);
+    }
+
+    public static void reset() {
+        CarpetUpdateSuppression.reset();
+    }
+
+    public static void register(final CommandDispatcher<CommandSourceStack> dispatcher, final CommandBuildContext buildContext) {
+        CarpetUpdateSuppression.register(dispatcher);
         TisSpeedTestCommand.register(dispatcher);
         TisRefreshCommand.register(dispatcher);
         TisRaycastCommand.register(dispatcher);

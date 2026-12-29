@@ -1,0 +1,136 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Switch neighbor updater at tick boundaries and implement barrier suppression
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 1cae857f9be8257001a4669af1c4431d46e9fdf4..16e767cda860d9139d295e50c6824bee4ab072de 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -810,6 +810,7 @@
+     }
+ 
+     public void tick(final BooleanSupplier haveTime) {
++        this.carpetRefreshNeighborUpdater();
+         try (var carpetMicroPhase = org.leavesmc.leaves.carpet.tis.TisMicroTiming.phase(this, "world_border", null)) {
+         ProfilerFiller profiler = Profiler.get();
+         this.handlingTick = true;
+diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
+index 64ba94e642466bdf7816260bccb9d7cb130b2837..faa7b102cfec92996fe620385b6239309214815c 100644
+--- a/net/minecraft/world/level/Level.java
++++ b/net/minecraft/world/level/Level.java
+@@ -118,7 +118,21 @@
+         .add(new ExplosionParticleInfo(ParticleTypes.SMOKE, 1.0F, 1.0F))
+         .build();
+     public final List<TickingBlockEntity> blockEntityTickers = Lists.newArrayList();
+-    protected final net.minecraft.world.level.redstone.NeighborUpdater neighborUpdater; // Leaves - instantBlockUpdaterReintroduced
++    protected net.minecraft.world.level.redstone.NeighborUpdater neighborUpdater; // Leaves - instantBlockUpdaterReintroduced
++    private final int carpetNeighborUpdateLimit;
++    private final boolean carpetNativeInstantUpdater;
++
++    protected final void carpetRefreshNeighborUpdater() {
++        boolean instant = this.carpetNativeInstantUpdater || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.instantBlockUpdaterReintroduced;
++        if (instant != (this.neighborUpdater instanceof net.minecraft.world.level.redstone.InstantNeighborUpdater)) {
++            this.neighborUpdater = instant ? new net.minecraft.world.level.redstone.InstantNeighborUpdater(this)
++                : new CollectingNeighborUpdater(this, this.carpetNeighborUpdateLimit);
++        }
++    }
++
++    public final void carpetSuppressUpdates(final int remaining) {
++        if (this.neighborUpdater instanceof CollectingNeighborUpdater collecting) collecting.carpetSuppressAfter(remaining);
++    }
+     private final List<TickingBlockEntity> pendingBlockEntityTickers = Lists.newArrayList();
+     private boolean tickingBlockEntities;
+     protected final Thread thread;
+@@ -868,7 +882,9 @@
+         this.biomeManager = new BiomeManager(this, biomeZoomSeed);
+         this.isDebug = isDebug;
+         // Leaves start - instantBlockUpdaterReintroduced
+-        if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.updater.instantBlockUpdaterReintroduced) {
++        this.carpetNeighborUpdateLimit = maxChainedNeighborUpdates;
++        this.carpetNativeInstantUpdater = org.leavesmc.leaves.LeavesConfig.modify.oldMC.updater.instantBlockUpdaterReintroduced;
++        if (this.carpetNativeInstantUpdater || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.instantBlockUpdaterReintroduced) {
+             this.neighborUpdater = new net.minecraft.world.level.redstone.InstantNeighborUpdater(this);
+         } else {
+             this.neighborUpdater = new CollectingNeighborUpdater(this, maxChainedNeighborUpdates);
+diff --git a/net/minecraft/world/level/block/BarrierBlock.java b/net/minecraft/world/level/block/BarrierBlock.java
+index feb092b5a0f41a8d273e6a67cb49ca9e06dd1295..8767744094fd0826cc489dfcef65cb1616adb19b 100644
+--- a/net/minecraft/world/level/block/BarrierBlock.java
++++ b/net/minecraft/world/level/block/BarrierBlock.java
+@@ -23,6 +23,36 @@
+ 
+ public class BarrierBlock extends Block implements SimpleWaterloggedBlock {
+     public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
++    private static final ScopedValue<Boolean> CARPET_POWERED = ScopedValue.newInstance();
++
++    @Override
++    protected int getSignal(final BlockState state, final BlockGetter level, final BlockPos pos, final Direction direction) {
++        return CARPET_POWERED.orElse(false) && direction == Direction.DOWN ? 15 : 0;
++    }
++
++    @Override
++    protected void neighborChanged(final BlockState state, final net.minecraft.world.level.Level level, final BlockPos pos,
++        final Block block, final net.minecraft.world.level.redstone.@Nullable Orientation orientation, final boolean movedByPiston) {
++        int remaining = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.updateSuppressionBlock;
++        if (remaining != -1) {
++            BlockState above = level.getBlockState(pos.above());
++            if (above.is(Blocks.ACTIVATOR_RAIL) && !above.getValue(PoweredRailBlock.POWERED)) {
++                level.scheduleTick(pos, this, 1);
++                level.carpetSuppressUpdates(remaining);
++            }
++        }
++        super.neighborChanged(state, level, pos, block, orientation, movedByPiston);
++    }
++
++    @Override
++    protected void tick(final BlockState state, final net.minecraft.server.level.ServerLevel level, final BlockPos pos, final RandomSource random) {
++        BlockPos abovePos = pos.above();
++        BlockState above = level.getBlockState(abovePos);
++        if (above.is(Blocks.ACTIVATOR_RAIL) && !above.getValue(PoweredRailBlock.POWERED)) {
++            ScopedValue.where(CARPET_POWERED, true).run(() ->
++                level.setBlock(abovePos, above.setValue(PoweredRailBlock.POWERED, true), Block.UPDATE_CLIENTS | Block.UPDATE_NONE));
++        }
++    }
+ 
+     protected BarrierBlock(final BlockBehaviour.Properties properties) {
+         super(properties);
+diff --git a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java b/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
+index 003ee3fecc6ff07cecd7f62305f5fea6df911e8d..d776af85001494b8fe148fae8be13aa21645882b 100644
+--- a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
++++ b/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
+@@ -65,9 +65,23 @@
+         this.addAndRun(pos, new CollectingNeighborUpdater.MultiNeighborUpdate(pos.immutable(), block, orientation, skipDirection));
+     }
+ 
++    private int carpetUpdateLimit() {
++        int limit = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.maxChainUpdateDepth;
++        return limit < 0 ? this.maxChainedNeighborUpdates : limit;
++    }
++
++    public void carpetSuppressAfter(final int remaining) {
++        int maximum = this.carpetUpdateLimit();
++        // A direct callback outside a chain must not strand the next tick's updates.
++        if (this.count > 0 && maximum >= 0 && remaining >= 0) {
++            this.count = Math.max(this.count, maximum - remaining);
++        }
++    }
++
+     private void addAndRun(final BlockPos pos, final CollectingNeighborUpdater.NeighborUpdates update) {
+         boolean runningAlready = this.count > 0;
+-        boolean tooManyUpdates = this.maxChainedNeighborUpdates >= 0 && this.count >= this.maxChainedNeighborUpdates;
++        int maximum = this.carpetUpdateLimit();
++        boolean tooManyUpdates = maximum >= 0 && this.count >= maximum;
+         this.carpetMicroSchedule(pos, update, !tooManyUpdates);
+         this.count++;
+         if (!tooManyUpdates) {
+@@ -76,7 +90,7 @@
+             } else {
+                 this.stack.push(update);
+             }
+-        } else if (this.count - 1 == this.maxChainedNeighborUpdates) {
++        } else if (this.count - 1 == maximum) {
+             LOGGER.error("Too many chained neighbor updates. Skipping the rest. First skipped position: {}", pos.toShortString());
+         }
+ 

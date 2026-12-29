@@ -1,0 +1,91 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Integrate AMS suppressors and TIS crash guards with Leaves suppression events
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+
+diff --git a/net/minecraft/world/level/block/ShulkerBoxBlock.java b/net/minecraft/world/level/block/ShulkerBoxBlock.java
+index 75f70cee54bdd17f983e6fb10e320f5d794e6ca5..0f6e210f3a12b357f4bd759c1d856b580772e6ca 100644
+--- a/net/minecraft/world/level/block/ShulkerBoxBlock.java
++++ b/net/minecraft/world/level/block/ShulkerBoxBlock.java
+@@ -195,7 +195,7 @@
+                     AbstractContainerMenu.getRedstoneSignalFromContainer((net.minecraft.world.Container) level.getBlockEntity(pos)) : // Leaves - make cce happy(?)
+                     AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(pos));
+         } catch (ClassCastException ex) {
+-            if (org.leavesmc.leaves.LeavesConfig.modify.updateSuppressionCrashFix) {
++            if (org.leavesmc.leaves.carpet.CarpetUpdateSuppression.guarded()) {
+                 throw new org.leavesmc.leaves.util.UpdateSuppressionException(pos, null, this, null, ex);
+             } else {
+                 throw ex;
+diff --git a/net/minecraft/world/level/block/state/BlockBehaviour.java b/net/minecraft/world/level/block/state/BlockBehaviour.java
+index ac6412879f153f247ee9f4eb5260a6a585ce932a..fd6b6cd4dcef17a1f7279dbd6c8aac7ab47f44f7 100644
+--- a/net/minecraft/world/level/block/state/BlockBehaviour.java
++++ b/net/minecraft/world/level/block/state/BlockBehaviour.java
+@@ -157,6 +157,7 @@
+     protected void neighborChanged(
+         final BlockState state, final Level level, final BlockPos pos, final Block block, final @Nullable Orientation orientation, final boolean movedByPiston
+     ) {
++        org.leavesmc.leaves.carpet.CarpetUpdateSuppression.neighborChanged(state, level, pos, block);
+     }
+ 
+     protected void onPlace(final BlockState state, final Level level, final BlockPos pos, final BlockState oldState, final boolean movedByPiston) {
+diff --git a/net/minecraft/world/level/block/state/StateHolder.java b/net/minecraft/world/level/block/state/StateHolder.java
+index a1fdec582696bec27aadaa4880c7496411f03f39..0649ad4b64aed5ec34aae0d9f6146c11b97e679b 100644
+--- a/net/minecraft/world/level/block/state/StateHolder.java
++++ b/net/minecraft/world/level/block/state/StateHolder.java
+@@ -119,7 +119,7 @@
+         }
+         // Leaves start - update suppression crash fix
+         IllegalArgumentException iae = new IllegalArgumentException("Cannot get property " + property + " as it does not exist in " + this.owner);
+-        if (org.leavesmc.leaves.LeavesConfig.modify.updateSuppressionCrashFix) {
++        if (org.leavesmc.leaves.carpet.CarpetUpdateSuppression.guarded()) {
+             org.leavesmc.leaves.util.UpdateSuppressionException exception = new org.leavesmc.leaves.util.UpdateSuppressionException(null, null, null, null, iae);
+             if (iae.getStackTrace()[1].getClassName().startsWith("net.minecraft")) {
+                 throw exception;
+diff --git a/net/minecraft/world/level/redstone/ExperimentalRedstoneWireEvaluator.java b/net/minecraft/world/level/redstone/ExperimentalRedstoneWireEvaluator.java
+index 7f2dfe7258de5e738e7651c1a4afa6546fd62139..0ffc1e36b00e41f3d1cc404b709cae206f6085e2 100644
+--- a/net/minecraft/world/level/redstone/ExperimentalRedstoneWireEvaluator.java
++++ b/net/minecraft/world/level/redstone/ExperimentalRedstoneWireEvaluator.java
+@@ -157,7 +157,11 @@
+             if (newPower > oldPower) {
+                 this.setPower(pos, newPower, orientation);
+             } else if (newPower < oldPower) {
+-                throw new IllegalStateException("Turning off wire while trying to turn it on. Should not happen.");
++                var failure = new IllegalStateException("Turning off wire while trying to turn it on. Should not happen.");
++                if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.yeetUpdateSuppressionCrash) {
++                    throw new org.leavesmc.leaves.util.UpdateSuppressionException(initialPosition, level, this.wireBlock, null, failure);
++                }
++                throw failure;
+             }
+ 
+             this.propagateChangeToNeighbors(level, pos, newPower, orientation, false);
+diff --git a/net/minecraft/world/level/redstone/NeighborUpdater.java b/net/minecraft/world/level/redstone/NeighborUpdater.java
+index 2bdd0651fa090724fc8d671cd22716f051389175..8a64134aff716f745e8fff8010330d0b1a983a1d 100644
+--- a/net/minecraft/world/level/redstone/NeighborUpdater.java
++++ b/net/minecraft/world/level/redstone/NeighborUpdater.java
+@@ -56,7 +56,7 @@
+                 Block.updateOrDestroy(currentState, newState, level, pos, updateFlags, updateLimit);
+             } catch (Throwable t) {
+                 // Leaves start - update suppression crash fix - Mojang added this try/catch to executeShapeUpdate in 26.1.2; mirror executeUpdate so UpdateSuppressionException is not wrapped into ReportedException (keeps downstream catchers working)
+-                if (org.leavesmc.leaves.LeavesConfig.modify.updateSuppressionCrashFix) {
++                if (org.leavesmc.leaves.carpet.CarpetUpdateSuppression.guarded()) {
+                     if (t instanceof org.leavesmc.leaves.util.UpdateSuppressionException ue) {
+                         throw ue;
+                     }
+@@ -105,13 +105,13 @@
+             // Spigot start
+         } catch (StackOverflowError ex) {
+             // Leaves start - update suppression crash fix
+-            if (org.leavesmc.leaves.LeavesConfig.modify.updateSuppressionCrashFix) {
++            if (org.leavesmc.leaves.carpet.CarpetUpdateSuppression.guarded()) {
+                 throw new org.leavesmc.leaves.util.UpdateSuppressionException(pos, level, changedBlock, null, ex);
+             }
+             level.lastPhysicsProblem = pos.immutable();
+             // Spigot end
+         } catch (Throwable t) {
+-            if (org.leavesmc.leaves.LeavesConfig.modify.updateSuppressionCrashFix) {
++            if (org.leavesmc.leaves.carpet.CarpetUpdateSuppression.guarded()) {
+                 if (t instanceof org.leavesmc.leaves.util.UpdateSuppressionException ue) {
+                     ue.provideBlock(level, pos, changedBlock);
+                     throw ue;

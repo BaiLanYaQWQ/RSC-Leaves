@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] TIS shulker CCE and named Org suppression triggers
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+
+diff --git a/net/minecraft/core/dispenser/ShulkerBoxDispenseBehavior.java b/net/minecraft/core/dispenser/ShulkerBoxDispenseBehavior.java
+index 83e2f7cf70bcfd76417a6568cceb56d34d9f3662..48710673f456736cf423afaeda52727baec8b831 100644
+--- a/net/minecraft/core/dispenser/ShulkerBoxDispenseBehavior.java
++++ b/net/minecraft/core/dispenser/ShulkerBoxDispenseBehavior.java
+@@ -43,7 +43,12 @@
+             // CraftBukkit end
+             try {
+                 // Paper start - track changed items in the dispense event
+-                this.setSuccess(blockItem.place(new DirectionalPlaceContext(source.level(), relativePos, facing, org.bukkit.craftbukkit.inventory.CraftItemStack.asNMSCopy(event.getItem()), clickedFace)).consumesAction());
++                ItemStack placed = org.bukkit.craftbukkit.inventory.CraftItemStack.asNMSCopy(event.getItem());
++                net.minecraft.network.chat.Component name = placed.get(net.minecraft.core.component.DataComponents.CUSTOM_NAME);
++                if (name != null && org.leavesmc.leaves.carpet.org.OrgUpdateSuppression.namedSuppressor(name.getString())) {
++                    placed.remove(net.minecraft.core.component.DataComponents.CUSTOM_NAME);
++                }
++                this.setSuccess(blockItem.place(new DirectionalPlaceContext(source.level(), relativePos, facing, placed, clickedFace)).consumesAction());
+                 if (this.isSuccess()) {
+                     dispensed.shrink(1); // vanilla shrink is in the place function above, manually handle it here
+                 }
+diff --git a/net/minecraft/network/PacketProcessor.java b/net/minecraft/network/PacketProcessor.java
+index 1477958c63f9e6459f25c2e3690da5537ff45a0f..997274d60244fd638a24147743d803d5137cc2eb 100644
+--- a/net/minecraft/network/PacketProcessor.java
++++ b/net/minecraft/network/PacketProcessor.java
+@@ -94,7 +94,12 @@
+             try { // Paper - detailed watchdog information
+             if (this.listener.shouldHandleMessage(this.packet)) {
+                 try (var carpetMicroPhase = org.leavesmc.leaves.carpet.tis.TisMicroTiming.packet(this.listener, this.packet)) {
+-                    this.packet.handle(this.listener);
++                    try {
++                        this.packet.handle(this.listener);
++                    } catch (RuntimeException exception) {
++                        org.leavesmc.leaves.carpet.org.OrgUpdateSuppression.packetFailure(exception, this.packet, this.listener);
++                        throw exception;
++                    }
+                     // Leaves start - update suppression crash fix
+                 } catch (org.leavesmc.leaves.util.UpdateSuppressionException exception) {
+                     if (this.listener instanceof net.minecraft.server.network.ServerGamePacketListenerImpl gamePacketListener) {
+diff --git a/net/minecraft/world/level/block/ShulkerBoxBlock.java b/net/minecraft/world/level/block/ShulkerBoxBlock.java
+index 0f6e210f3a12b357f4bd759c1d856b580772e6ca..a27bfe8677bb64322f58ca4d227cfd6f0836b5fb 100644
+--- a/net/minecraft/world/level/block/ShulkerBoxBlock.java
++++ b/net/minecraft/world/level/block/ShulkerBoxBlock.java
+@@ -64,6 +64,14 @@
+     protected InteractionResult useWithoutItem(
+         final BlockState state, final Level level, final BlockPos pos, final Player player, final BlockHitResult hitResult
+     ) {
++        if (!"false".equals(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.CCEUpdateSuppression)
++            && level.getBlockEntity(pos) instanceof ShulkerBoxBlockEntity box
++            && org.leavesmc.leaves.carpet.org.OrgUpdateSuppression.namedSuppressor(box.getDisplayName().getString())) {
++            if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
++                serverPlayer.connection.send(new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(org.leavesmc.leaves.carpet.CarpetUpdateSuppression.lockedMessage(serverPlayer)));
++            }
++            return InteractionResult.SUCCESS;
++        }
+         if (level instanceof ServerLevel serverLevel
+             && level.getBlockEntity(pos) instanceof ShulkerBoxBlockEntity shulkerBoxBlockEntity
+             && (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.ignoreContainerObstructions(player, true)
+@@ -191,12 +199,18 @@
+     protected int getAnalogOutputSignal(final BlockState state, final Level level, final BlockPos pos, final Direction direction) {
+         // Leaves start - update suppression crash fix
+         try {
+-            return org.leavesmc.leaves.LeavesConfig.modify.oldMC.updater.cceUpdateSuppression ?
+-                    AbstractContainerMenu.getRedstoneSignalFromContainer((net.minecraft.world.Container) level.getBlockEntity(pos)) : // Leaves - make cce happy(?)
+-                    AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(pos));
++            var blockEntity = level.getBlockEntity(pos);
++            if (!"false".equals(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.CCEUpdateSuppression)
++                && blockEntity instanceof ShulkerBoxBlockEntity box
++                && org.leavesmc.leaves.carpet.org.OrgUpdateSuppression.namedSuppressor(box.getDisplayName().getString())) {
++                throw new org.leavesmc.leaves.carpet.org.OrgUpdateSuppression.CCE(pos, level.dimension().identifier().toString());
++            }
++            return org.leavesmc.leaves.LeavesConfig.modify.oldMC.updater.cceUpdateSuppression || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.shulkerBoxCCEReintroduced
++                ? AbstractContainerMenu.getRedstoneSignalFromContainer((net.minecraft.world.Container) blockEntity)
++                : AbstractContainerMenu.getRedstoneSignalFromBlockEntity(blockEntity);
+         } catch (ClassCastException ex) {
+             if (org.leavesmc.leaves.carpet.CarpetUpdateSuppression.guarded()) {
+-                throw new org.leavesmc.leaves.util.UpdateSuppressionException(pos, null, this, null, ex);
++                throw new org.leavesmc.leaves.util.UpdateSuppressionException(pos, level, this, null, ex);
+             } else {
+                 throw ex;
+             }
