@@ -95,7 +95,11 @@ public class CarpetScriptHost extends ScriptHost {
     Predicate<CommandSourceStack> commandValidator;
     boolean isRuleApp;
     public AppStoreManager.StoreNode storeSource;
-    boolean hasCommand;
+    private com.mojang.brigadier.tree.RootCommandNode<CommandSourceStack> installedRoot;
+    private com.mojang.brigadier.tree.LiteralCommandNode<CommandSourceStack> installedCommand;
+    private Predicate<CommandSourceStack> scriptPermission;
+    private final Map<UUID, Boolean> permissionCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Set<UUID> checkingPermissions = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private CarpetScriptHost(CarpetScriptServer server, @Nullable Module code, boolean perUser, ScriptHost parent, Map<Value, Value> config, Map<String, CommandArgument> argTypes, Predicate<CommandSourceStack> commandValidator, boolean isRuleApp, Expression.LoadOverride override) {
         super(code, server, perUser, parent, override);
@@ -174,11 +178,11 @@ public class CarpetScriptHost extends ScriptHost {
             throw CommandArgument.error("Number of parameters in function " + functionSpec.function.fullName() + " doesn't match parameters for a command");
         }
         if (path.isEmpty()) {
-            return command.executes(carpet.script.external.ScarpetRuntime.command((c) -> execute(c, hostName, functionSpec, Collections.emptyList())));
+            return command.executes(appCommand((c) -> execute(c, hostName, functionSpec, Collections.emptyList())));
         }
         List<CommandToken> reversedPath = new ArrayList<>(path);
         Collections.reverse(reversedPath);
-        ArgumentBuilder<CommandSourceStack, ?> argChain = reversedPath.get(0).getCommandNode(this).executes(carpet.script.external.ScarpetRuntime.command(c -> execute(c, hostName, functionSpec, commandArgs)));
+        ArgumentBuilder<CommandSourceStack, ?> argChain = reversedPath.get(0).getCommandNode(this).executes(appCommand(c -> execute(c, hostName, functionSpec, commandArgs)));
         for (int i = 1; i < reversedPath.size(); i++) {
             argChain = reversedPath.get(i).getCommandNode(this).then(argChain);
         }
@@ -191,7 +195,7 @@ public class CarpetScriptHost extends ScriptHost {
         String hostName = main.name();
         Predicate<CommandSourceStack> configValidator = getCommandConfigPermissions();
         LiteralArgumentBuilder<CommandSourceStack> command = literal(hostName).
-                requires((player) -> useValidator.test(player) && configValidator.test(player));
+                requires(player -> activeCommand() && useValidator.test(player) && configValidator.test(player));
         for (Pair<List<CommandToken>, FunctionArgument> commandData : entries) {
             command = this.addPathToCommand(command, commandData.getKey(), commandData.getValue());
         }
@@ -235,7 +239,8 @@ public class CarpetScriptHost extends ScriptHost {
             throw CommandArgument.error("Custom command permission function should expect 1 argument");
         }
         String hostName = getName();
-        return s -> {
+        scriptPermission = s -> {
+            if (!activeCommand()) return false;
             try {
                 Runnable token = Carpet.startProfilerSection("Scarpet command");
                 CarpetScriptHost cHost = scriptServer().modules.get(hostName).retrieveOwnForExecution(s);
@@ -249,6 +254,16 @@ public class CarpetScriptHost extends ScriptHost {
                 Carpet.Messenger_message(s, "rb Unable to run app command: " + e.getMessage());
                 return false;
             }
+        };
+        // Brigadier calls requires() during parsing and from Paper's async tree builder.
+        // Neither thread may run a script. The executing interpreter always rechecks it.
+        return s -> {
+            if (!activeCommand()) return false;
+            if (!(s.getEntity() instanceof ServerPlayer player)) return true;
+            UUID id = player.getUUID();
+            Boolean known = permissionCache.get(id);
+            if (known == null) refreshPermission(s, player);
+            return Boolean.TRUE.equals(known);
         };
     }
 
@@ -361,10 +376,76 @@ public class CarpetScriptHost extends ScriptHost {
         }
     }
 
-    // Used to ensure app gets marked as holding command from a central place
-    private void registerCommand(LiteralArgumentBuilder<CommandSourceStack> command) {
-        carpet.script.external.ScarpetRuntime.atGlobal(scriptServer().server, () -> scriptServer().server.getCommands().getDispatcher().register(command));
-        hasCommand = true;
+    public boolean activeCommand() {
+        return org.leavesmc.leaves.carpet.CarpetScriptCommand.fullEnabled()
+                && !isTerminating() && !scriptServer().stopAll
+                && scriptServer().modules.get(getName()) == this;
+    }
+
+    /** Reevaluate after joining or publishing a command tree, outside a synchronous requires check. */
+    void refreshPermission(CommandSourceStack source, ServerPlayer player) {
+        UUID id = player.getUUID();
+        if (scriptPermission == null || !activeCommand() || !checkingPermissions.add(id)) return;
+        var server = scriptServer().server;
+        carpet.script.external.ScarpetRuntime.of(server).submit(() -> scriptPermission.test(source))
+                .whenComplete((allowed, failure) -> {
+                    try {
+                        if (!activeCommand()) return;
+                        boolean granted = failure == null && Boolean.TRUE.equals(allowed);
+                        Boolean previous = permissionCache.put(id, granted);
+                        if (granted != Boolean.TRUE.equals(previous)) {
+                            carpet.script.external.ScarpetRuntime.atGlobalFuture(server, () -> {
+                                if (activeCommand() && !player.hasDisconnected()) server.getCommands().sendCommands(player);
+                                return null;
+                            });
+                        }
+                    } finally {
+                        checkingPermissions.remove(id);
+                    }
+                });
+    }
+
+    void forgetPermission(ServerPlayer player) {
+        permissionCache.remove(player.getUUID());
+    }
+
+    public boolean canExecuteApp(CommandSourceStack source) throws CommandSyntaxException {
+        if (!activeCommand() || !commandValidator.test(source)) return false;
+        if (scriptPermission == null) return getCommandConfigPermissions().test(source);
+        boolean allowed = scriptPermission.test(source);
+        if (source.getEntity() instanceof ServerPlayer player) permissionCache.put(player.getUUID(), allowed);
+        return allowed && activeCommand();
+    }
+
+    private com.mojang.brigadier.Command<CommandSourceStack> appCommand(com.mojang.brigadier.Command<CommandSourceStack> body) {
+        return carpet.script.external.ScarpetRuntime.command(ctx -> {
+            if (!canExecuteApp(ctx.getSource())) throw CommandArgument.error("App unavailable or permission denied");
+            return body.run(ctx);
+        });
+    }
+
+    private boolean registerCommand(LiteralArgumentBuilder<CommandSourceStack> command) {
+        return carpet.script.external.ScarpetRuntime.atGlobal(scriptServer().server, () -> {
+            if (!activeCommand()) return false;
+            var dispatcher = scriptServer().server.getCommands().getDispatcher();
+            var current = dispatcher.getRoot().getChild(getName());
+            // Registering over another plugin would merge both trees. Check in the same
+            // server task that publishes our node and remember its exact identity.
+            if (current != null && current != installedCommand) return false;
+            unregisterCommand();
+            installedRoot = dispatcher.getRoot();
+            installedCommand = dispatcher.register(command);
+            return true;
+        });
+    }
+
+    void unregisterCommand() {
+        if (installedRoot != null && installedRoot.getChild(getName()) == installedCommand) {
+            installedRoot.removeCommand(getName());
+        }
+        installedRoot = null;
+        installedCommand = null;
+        permissionCache.clear();
     }
 
     public void readCustomArgumentTypes() throws CommandSyntaxException {
@@ -402,8 +483,9 @@ public class CarpetScriptHost extends ScriptHost {
             try {
                 LiteralArgumentBuilder<CommandSourceStack> command = readCommands(commandValidator);
                 if (command != null) {
-                    registerCommand(command);
-                    return true;
+                    if (registerCommand(command)) return true;
+                    notifier.accept(Component.literal("Command root is unavailable: " + getName()));
+                    return null;
                 }
                 return false;
             } catch (CommandSyntaxException cse) {
@@ -451,8 +533,8 @@ public class CarpetScriptHost extends ScriptHost {
         }
         String hostName = getName();
         LiteralArgumentBuilder<CommandSourceStack> command = literal(hostName).
-                requires((player) -> commandValidator.test(player) && configValidator.test(player)).
-                executes(carpet.script.external.ScarpetRuntime.command((c) ->
+                requires(player -> activeCommand() && commandValidator.test(player) && configValidator.test(player)).
+                executes(appCommand((c) ->
                 {
                     CarpetScriptHost targetHost = scriptServer().modules.get(hostName).retrieveOwnForExecution(c.getSource());
                     Value response = targetHost.handleCommandLegacy(c.getSource(), "__command", null, "");
@@ -479,8 +561,8 @@ public class CarpetScriptHost extends ScriptHost {
             } else {
                 command = command.
                         then(literal(function).
-                                requires((player) -> scriptServer().modules.get(hostName).getFunction(function) != null).
-                                executes(carpet.script.external.ScarpetRuntime.command((c) -> {
+                                requires(player -> activeCommand()).
+                                executes(appCommand((c) -> {
                                     CarpetScriptHost targetHost = scriptServer().modules.get(hostName).retrieveOwnForExecution(c.getSource());
                                     Value response = targetHost.handleCommandLegacy(c.getSource(), function, null, "");
                                     if (!response.isNull()) {
@@ -489,7 +571,7 @@ public class CarpetScriptHost extends ScriptHost {
                                     return (int) response.readInteger();
                                 })).
                                 then(argument("args...", StringArgumentType.greedyString()).
-                                        executes(carpet.script.external.ScarpetRuntime.command((c) -> {
+                                        executes(appCommand((c) -> {
                                             CarpetScriptHost targetHost = scriptServer().modules.get(hostName).retrieveOwnForExecution(c.getSource());
                                             Value response = targetHost.handleCommandLegacy(c.getSource(), function, null, StringArgumentType.getString(c, "args..."));
                                             if (!response.isNull()) {
@@ -499,8 +581,9 @@ public class CarpetScriptHost extends ScriptHost {
                                         }))));
             }
         }
-        registerCommand(command);
-        return true;
+        if (registerCommand(command)) return true;
+        notifier.accept(Component.literal("Command root is unavailable: " + getName()));
+        return null;
     }
 
     public LiteralArgumentBuilder<CommandSourceStack> readCommands(Predicate<CommandSourceStack> useValidator) throws CommandSyntaxException {
@@ -812,9 +895,11 @@ public class CarpetScriptHost extends ScriptHost {
                         removals.add(removal);
                     }
                 carpet.script.external.ScarpetRuntime.await(java.util.concurrent.CompletableFuture.allOf(removals.toArray(java.util.concurrent.CompletableFuture[]::new)));
-                if (this.saveTimeout > 0) {
-                    dumpState();
-                }
+            }
+        } finally {
+            if (user == null && saveTimeout > 0) {
+                dumpState();
+                saveTimeout = 0;
             }
         }
     }

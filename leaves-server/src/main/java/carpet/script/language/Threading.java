@@ -81,10 +81,9 @@ public class Threading {
                 lockValue = lv.get(0).evalValue(c);
                 ind = 1;
             }
-            synchronized (c.host.getLock(lockValue)) {
-                Value ret = lv.get(ind).evalValue(c, t);
-                return (ct, tt) -> ret;
-            }
+            var body = lv.get(ind);
+            Value ret = c.host.withNamedLock(lockValue, () -> body.evalValue(c, t));
+            return (ct, tt) -> ret;
         });
 
         // lazy since exception expression is very conditional

@@ -32,7 +32,7 @@ import static com.mojang.brigadier.arguments.StringArgumentType.getString;
 import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 
-/** Local, synchronous Scarpet. A new dispatcher starts with no loaded apps. */
+/** Keep the original restricted command tree available alongside the opt-in protocol. */
 public final class CarpetScriptCommand {
     // DedicatedServer loads leaves.yml after constructing the first command tree.
     // Do not hold on to dispatchers replaced by a data pack reload.
@@ -76,6 +76,7 @@ public final class CarpetScriptCommand {
         boolean next = LeavesConfig.protocol.leavesCarpetSupport && LeavesConfig.protocol.fullScarpet;
         if (next == full) return;
         full = next;
+        if (!full) carpet.script.external.ScarpetRuntime.disable(MinecraftServer.getServer());
         TREES.forEach((dispatcher, context) -> {
             var replacement = new CommandDispatcher<CommandSourceStack>();
             new CarpetScriptCommand().install(replacement);

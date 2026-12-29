@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 16:05:32 +0800
+Subject: [PATCH] Carpet Scarpet command reload entity removal and shutdown
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index d31f2168e4d8f1c5cc0f967067ae69be3bc60bad..d93597c13eecb31bbd84db7f3950b62238959348 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1374,6 +1374,12 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+             this.onServerCrash(report);
+         } finally {
+             try {
++                // Complete world-dependent script finalizers while this is still the server thread.
++                try {
++                    carpet.script.external.ScarpetRuntime.close(this);
++                } catch (Throwable failure) {
++                    LOGGER.error("Error closing Scarpet before the world save", failure);
++                }
+                 this.stopped = true;
+                 this.stopServer();
+             } catch (Throwable t) {
+@@ -2384,6 +2390,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+                 helpMap.initializeGeneralTopics();
+                 helpMap.initializeCommands();
+                 this.server.syncCommands(); // Refresh commands after event
++                carpet.script.external.ScarpetRuntime.reAddCommands(this);
+                 // Paper end
+                 new io.papermc.paper.event.server.ServerResourcesReloadedEvent(cause).callEvent(); // Paper - Add ServerResourcesReloadedEvent; fire after everything has been reloaded
+             }, this);
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index 5287822dc75fe77249e826526bb2e931a368f724..bb8f780d0cae587abf46c81f4a91afc068af2fb3 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -5503,6 +5503,9 @@ public abstract class Entity
+         org.bukkit.craftbukkit.event.CraftEventFactory.callEntityRemoveEvent(this, cause); // CraftBukkit
+         final boolean alreadyRemoved = this.removalReason != null; // Paper - Folia schedulers
+         if (this.removalReason == null) {
++            if (this.carpetEvents != null && carpet.script.external.ScarpetNativeEvents.enabled()) {
++                this.carpetEvents.onEvent(carpet.script.EntityEventsGroup.Event.ON_REMOVED);
++            }
+             this.removalReason = reason;
+             this.removeEventCause = cause; // Paper
+         }

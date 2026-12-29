@@ -250,11 +250,17 @@ public abstract class CommandArgument {
         if (!arg.needsMatching) {
             return argument(param, arg.getArgumentType(host));
         }
-        String hostName = host.getName();
-        CarpetScriptServer scriptServer = host.scriptServer();
         return argument(param, arg.getArgumentType(host)).suggests((ctx, b) -> {
-            CarpetScriptHost cHost = scriptServer.modules.get(hostName).retrieveOwnForExecution(ctx.getSource());
-            return arg.suggest(ctx, b, cHost);
+            if (!host.activeCommand()) return Suggestions.empty();
+            return carpet.script.external.ScarpetRuntime.of(host.scriptServer().server).submit(() -> {
+                try {
+                    if (!host.canExecuteApp(ctx.getSource())) return Suggestions.empty();
+                    CarpetScriptHost cHost = host.retrieveOwnForExecution(ctx.getSource());
+                    return arg.suggest(ctx, b, cHost);
+                } catch (com.mojang.brigadier.exceptions.CommandSyntaxException failure) {
+                    return Suggestions.empty();
+                }
+            }).thenCompose(result -> result).exceptionally(failure -> b.build());
         });
     }
 

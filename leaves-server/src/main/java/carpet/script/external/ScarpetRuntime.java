@@ -210,6 +210,8 @@ public final class ScarpetRuntime {
     private final java.util.concurrent.atomic.AtomicBoolean creatingScripts = new java.util.concurrent.atomic.AtomicBoolean();
     private volatile boolean shutdownCallbacks;
     private volatile boolean nativeShutdownReady;
+    private final java.util.Queue<Runnable> closingTasks = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private volatile boolean shutdownOwnsServerThread;
     private final java.util.concurrent.atomic.AtomicBoolean shutdownStarted = new java.util.concurrent.atomic.AtomicBoolean();
     public static final ThreadLocal<Boolean> EVENT_DISABLED = ThreadLocal.withInitial(() -> false);
     public static final ThreadLocal<Boolean> FILL_SKIP_UPDATES = ThreadLocal.withInitial(() -> false);
@@ -260,15 +262,19 @@ public final class ScarpetRuntime {
     }
 
     public static ScarpetRuntime of(MinecraftServer server) {
+        // A suspended script from the previous session cannot acquire a newly enabled runtime.
+        ScarpetRuntime executing = CURRENT.get();
+        if (executing != null && executing.server == server) return executing;
         return SERVERS.computeIfAbsent(server, ScarpetRuntime::new);
     }
 
     public static void initialize(MinecraftServer server) {
         ScarpetRuntime runtime = of(server);
         if (!runtime.initialized.compareAndSet(false, true)) return;
+        CommandSourceStack startup = server.createCommandSourceStack();
         runtime.submit(() -> {
-            Carpet.ruleChanged(server.createCommandSourceStack(), "scriptsAppStore", org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.scriptsAppStore);
-            Carpet.ruleChanged(server.createCommandSourceStack(), "commandScriptACE", org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.commandScriptACE);
+            Carpet.ruleChanged(startup, "scriptsAppStore", org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.scriptsAppStore);
+            Carpet.ruleChanged(startup, "commandScriptACE", org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.commandScriptACE);
             runtime.scriptServer().initializeForWorld();
             if (!runtime.closing) ScarpetNativeEvents.ready = true;
             return null;
@@ -295,6 +301,7 @@ public final class ScarpetRuntime {
                 throw failure;
             }
         }
+        if (this.scriptsReady.isDone()) return this.scriptsReady.join();
         return await(this.scriptsReady);
     }
 
@@ -547,7 +554,7 @@ public final class ScarpetRuntime {
         if (future.isDone()) return future;
         try {
             Supplier<T> inherited = inheritFlags(operation);
-            runtime.server.execute(() -> {
+            runtime.dispatchNative(future, () -> {
                 if (entity.isRemoved())
                     future.completeExceptionally(new InternalExpressionException("Entity retired before scarpet operation"));
                 else complete(future, inherited);
@@ -580,11 +587,12 @@ public final class ScarpetRuntime {
             complete(completed, operation);
             return completed;
         }
-        CompletableFuture<T> future = of(server).actorFuture();
+        ScarpetRuntime runtime = of(server);
+        CompletableFuture<T> future = runtime.actorFuture();
         if (future.isDone()) return future;
         try {
             Supplier<T> inherited = inheritFlags(operation);
-            server.execute(() -> complete(future, inherited));
+            runtime.dispatchNative(future, () -> complete(future, inherited));
         } catch (Throwable failure) {
             future.completeExceptionally(failure);
         }
@@ -602,6 +610,30 @@ public final class ScarpetRuntime {
 
     public static <T> T withArea(ServerLevel world, int minChunkX, int minChunkZ, int maxChunkX, int maxChunkZ, Supplier<T> operation) {
         return atGlobal(world.getServer(), operation);
+    }
+
+    private void dispatchNative(CompletableFuture<?> future, Runnable task) {
+        Runnable guarded = () -> {
+            if (future.isDone()) return;
+            // Paper may run execute() inline after MinecraftServer.stopped has been set.
+            if (!server.isSameThread() || server.isStopped()) {
+                future.completeExceptionally(new IllegalStateException("Scarpet server thread unavailable"));
+                return;
+            }
+            task.run();
+        };
+        if (closing) {
+            // Stop callbacks can still query the world. Only the server thread services these
+            // requests, even if the normal task executor has already stopped accepting work.
+            if (nativeShutdownReady || !shutdownOwnsServerThread) {
+                future.completeExceptionally(new IllegalStateException("Scarpet server is closing"));
+            } else {
+                closingTasks.add(guarded);
+                java.util.concurrent.locks.LockSupport.unpark(server.getRunningThread());
+            }
+        } else {
+            server.execute(guarded);
+        }
     }
 
     private <T> CompletableFuture<T> actorFuture() {
@@ -806,9 +838,46 @@ public final class ScarpetRuntime {
         }
     }
 
+    public static void tickIfEnabled(MinecraftServer server, boolean enabled) {
+        ScarpetRuntime previous = SERVERS.get(server);
+        if (previous != null && previous.closing) {
+            previous.drainCallbacks();
+            if (!previous.nativeShutdownReady) return;
+            SERVERS.remove(server, previous);
+        }
+        if (enabled) globalTick(server);
+    }
+
+    /** Stop accepting calls immediately, without waiting inside a config or command callback. */
+    public static void disable(MinecraftServer server) {
+        if (server == null || server.isStopped()) return;
+        if (!server.isSameThread()) {
+            server.execute(() -> disable(server));
+            return;
+        }
+        ScarpetRuntime runtime = SERVERS.get(server);
+        if (runtime == null || runtime.closing) return;
+        if (runtime.scripts != null) runtime.scripts.unregisterAppCommands();
+        beginShutdown(server, () -> {});
+    }
+
+    /** Paper just replaced the dispatcher. Reattach only roots owned by active modules. */
+    public static void reAddCommands(MinecraftServer server) {
+        ScarpetRuntime runtime = SERVERS.get(server);
+        if (runtime == null || runtime.closing || runtime.scripts == null) return;
+        runtime.scripts.reAddCommands();
+    }
+
+    private void drainCallbacks() {
+        if (!server.isSameThread()) return;
+        Runnable task;
+        while ((task = closingTasks.poll()) != null) task.run();
+    }
+
     public static void globalTick(MinecraftServer server) {
         ScarpetRuntime runtime = of(server);
-        if (!runtime.closing) initialize(server);
+        if (runtime.closing) return;
+        initialize(server);
         long tick = runtime.ticks.incrementAndGet();
         runtime.tickWaiters.forEach((due, waiters) -> {
             if (due <= tick && runtime.tickWaiters.remove(due, waiters))
@@ -857,8 +926,11 @@ public final class ScarpetRuntime {
             else source.sendSuccess(() -> message, false);
         };
         Entity entity = source.getEntity();
-        source.getServer().execute(() -> {
+        var server = source.getServer();
+        if (server.isStopped()) return;
+        atGlobalFuture(server, () -> {
             if (entity == null || !entity.isRemoved()) action.run();
+            return null;
         });
     }
 
@@ -1050,7 +1122,9 @@ public final class ScarpetRuntime {
         ScarpetRuntime runtime = SERVERS.get(server);
         if (runtime == null) return false;
         if (!runtime.shutdownStarted.compareAndSet(false, true)) return !runtime.nativeShutdownReady;
+        runtime.shutdownOwnsServerThread = server.isSameThread() && !server.isStopped();
         runtime.closing = true;
+        ScarpetNativeEvents.ready = false;
         IllegalStateException stopped = new IllegalStateException("Scarpet server is closing");
         runtime.pendingActors.forEach(future -> {
             synchronized (future) {
@@ -1106,8 +1180,26 @@ public final class ScarpetRuntime {
     }
 
     public static void close(MinecraftServer server) {
-        ScarpetNativeEvents.ready = false;
-        beginShutdown(server, () -> {
-        });
+        if (server == null) return;
+        ScarpetRuntime runtime = SERVERS.get(server);
+        if (runtime == null) return;
+        beginShutdown(server, () -> {});
+        // Normal shutdown enters here before stopped = true. Run only app finalizers, never
+        // unrelated packets or Bukkit tasks, while the interpreter finishes its final writes.
+        if (server.isSameThread() && !server.isStopped()) {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(31);
+            while (!runtime.nativeShutdownReady && System.nanoTime() < deadline) {
+                runtime.drainCallbacks();
+                if (!runtime.nativeShutdownReady)
+                    java.util.concurrent.locks.LockSupport.parkNanos(250_000L);
+            }
+            if (!runtime.nativeShutdownReady) {
+                CarpetScriptServer.LOG.error("Timed out draining Scarpet shutdown callbacks");
+                runtime.guestThreads.forEach(Thread::interrupt);
+            }
+        }
+        runtime.shutdownOwnsServerThread = false;
+        runtime.closingTasks.clear();
+        if (runtime.nativeShutdownReady) SERVERS.remove(server, runtime);
     }
 }

@@ -43,7 +43,7 @@ public final class CarpetRuntime {
 
     public static void tick(MinecraftServer server) {
         if (!started) return;
-        if (CarpetScriptCommand.fullEnabled()) carpet.script.external.ScarpetRuntime.globalTick(server);
+        carpet.script.external.ScarpetRuntime.tickIfEnabled(server, CarpetScriptCommand.fullEnabled());
         CarpetServerClock.refresh(server);
         CarpetPerimeterInfoCommand.tick(server);
         CarpetCreeperCommand.tick(server);

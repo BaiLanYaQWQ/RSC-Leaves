@@ -3,6 +3,7 @@ package carpet.script;
 import carpet.script.exception.ExpressionException;
 import carpet.script.exception.IntegrityException;
 import carpet.script.exception.InternalExpressionException;
+import carpet.script.external.ScarpetRuntime;
 import carpet.script.value.FunctionValue;
 import carpet.script.value.Value;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
@@ -14,6 +15,7 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 public abstract class ScriptHost {
@@ -21,7 +23,7 @@ public abstract class ScriptHost {
 
     public static Thread mainThread = null;
     private final Map<Value, ThreadPoolExecutor> executorServices = new java.util.concurrent.ConcurrentHashMap<>();
-    private final Map<Value, Object> locks = new ConcurrentHashMap<>();
+    private final Map<Value, NamedLock> locks = new ConcurrentHashMap<>();
     private final ScriptServer scriptServer;
     protected volatile boolean inTermination = false;
 
@@ -401,8 +403,57 @@ public abstract class ScriptHost {
 
     protected abstract ScriptHost duplicate();
 
+    private NamedLock lockFor(Value name) {
+        return locks.computeIfAbsent(name, ignored -> new NamedLock());
+    }
+
     public Object getLock(Value name) {
-        return locks.computeIfAbsent(name, n -> new Object());
+        return lockFor(name);
+    }
+
+    public <T> T withNamedLock(Value name, Supplier<T> action) {
+        return lockFor(name).run(action);
+    }
+
+    // The owner can yield to the server while inside synchronize(). A contender must let
+    // the interpreter run that owner again before it can enter the same critical section.
+    private static final class NamedLock {
+        private Thread owner;
+        private CompletableFuture<Void> released;
+
+        private <T> T run(Supplier<T> action) {
+            Thread current = Thread.currentThread();
+            boolean outermost;
+            for (;;) {
+                CompletableFuture<Void> signal;
+                synchronized (this) {
+                    if (owner == null || owner == current) {
+                        outermost = owner == null;
+                        owner = current;
+                        break;
+                    }
+                    if (released == null) released = new CompletableFuture<>();
+                    // await cancels its argument on interruption. Never cancel other waiters.
+                    signal = released.copy();
+                }
+                ScarpetRuntime.await(signal);
+            }
+            try {
+                return action.get();
+            } finally {
+                if (outermost) release();
+            }
+        }
+
+        private void release() {
+            CompletableFuture<Void> signal;
+            synchronized (this) {
+                owner = null;
+                signal = released;
+                released = null;
+            }
+            if (signal != null) signal.complete(null);
+        }
     }
 
     public ThreadPoolExecutor getExecutor(Value pool) {

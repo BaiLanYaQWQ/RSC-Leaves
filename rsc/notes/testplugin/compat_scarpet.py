@@ -124,3 +124,43 @@ __on_player_swings_hand(p, hand) -> global_punch += 1;
 __on_player_places_block(p, item, hand, block) -> global_blocks += 1;
 __on_player_message(p, text) -> global_chat = text;
 """, events)
+
+
+def decisions():
+    issue('item replace entity @s weapon.mainhand with minecraft:glass 2')
+    time.sleep(.2)
+    for action, counter in [(7, 'global_swaps'), (5, 'global_drop'), (4, 'global_stack')]:
+        act(action, 219, action)
+        time.sleep(.35)
+        require('if items entity @s weapon.mainhand glass[count=2]')
+        value(counter, '1')
+    place(219, 10)
+    time.sleep(.3)
+    require('if block 8 220 8 air')
+    value('global_right', '1')
+    place(219, 11)
+    time.sleep(.35)
+    require('if block 8 220 8 glass')
+    value('global_right', '2')
+    for sequence, counts, expected in [(12, '[1, 0]', 'glass'), (13, '[2, 1]', 'glass'), (14, '[3, 2]', 'air')]:
+        act(0, 220, sequence)
+        time.sleep(.5)
+        require('if block 8 220 8 ' + expected)
+        value('[global_click, global_break]', counts)
+    chat('tellraw @s "rsc-command-probe"', 'rsc-command-probe')
+    value('global_commands', '1')
+    print('PASS cancellable swap, single/stack drop, right click, click, real break and command observer')
+
+
+if mode == 'decisions':
+    fixture("""
+global_swaps = 0; global_drop = 0; global_stack = 0;
+global_right = 0; global_click = 0; global_break = 0; global_commands = 0;
+__on_player_swaps_hands(p) -> (global_swaps += 1; 'cancel');
+__on_player_drops_item(p) -> (global_drop += 1; 'cancel');
+__on_player_drops_stack(p) -> (global_stack += 1; 'cancel');
+__on_player_right_clicks_block(p, it, hand, pos, face, hit) -> (global_right += 1; if(global_right == 1, 'cancel'));
+__on_player_clicks_block(p, pos, face) -> (global_click += 1; if(global_click == 1, 'cancel'));
+__on_player_breaks_block(p, pos) -> (global_break += 1; if(global_break == 1, 'cancel'));
+__on_player_command(p, command) -> if(command ~ 'rsc-command-probe', (global_commands += 1; 'cancel'));
+""", decisions)

@@ -283,7 +283,9 @@ public class CarpetScriptServer extends ScriptServer {
 
         if (newHost.isPerUser()) {
             // that will provide player hosts right at the startup
-            for (ServerPlayer player : source.getServer().getPlayerList().getPlayers()) {
+            var connected = carpet.script.external.ScarpetRuntime.atGlobal(server,
+                    () -> List.copyOf(server.getPlayerList().getPlayers()));
+            for (ServerPlayer player : connected) {
                 newHost.retrieveForExecution(carpet.script.external.ScarpetRuntime.entitySource(player), player);
             }
         } else {
@@ -315,10 +317,11 @@ public class CarpetScriptServer extends ScriptServer {
         // stop all events associated with name
         CarpetScriptHost host = modules.remove(name);
         events.removeAllHostEvents(host);
+        carpet.script.external.ScarpetRuntime.atGlobal(server, () -> {
+            host.unregisterCommand();
+            return null;
+        });
         host.onClose();
-        if (host.hasCommand) {
-            Vanilla.CommandDispatcher_unregisterCommand(server.getCommands().getDispatcher(), name);
-        }
         if (!isRuleApp) {
             unloadableModules.remove(name);
         }
@@ -366,19 +369,33 @@ public class CarpetScriptServer extends ScriptServer {
     }
 
     public void onClose() {
-        CarpetEventServer.Event.SHUTDOWN.onTick(server);
-        globalHost.closeScreens();
-        for (CarpetScriptHost host : modules.values()) {
-            host.onClose();
-            events.removeAllHostEvents(host);
+        try {
+            CarpetEventServer.Event.SHUTDOWN.onTick(server);
+        } catch (RuntimeException failure) {
+            LOG.error("Scarpet shutdown event failed", failure);
+        }
+        var closing = new ArrayList<>(modules.values());
+        closing.add(globalHost);
+        for (CarpetScriptHost host : closing) {
+            try {
+                host.onClose();
+            } catch (RuntimeException failure) {
+                LOG.error("Failed to close Scarpet host {}", host.getName(), failure);
+            } finally {
+                events.removeAllHostEvents(host);
+            }
         }
         stopAll = true;
+        modules.clear();
+        unloadableModules.clear();
+        CarpetEventServer.Event.clearAllBuiltinEvents();
     }
 
     public void onPlayerJoin(ServerPlayer player, CommandSourceStack captured) {
         PLAYER_CONNECTS.handler.call(() -> List.of(new carpet.script.value.EntityValue(player)), () -> captured);
         modules.values().forEach(h ->
         {
+            h.refreshPermission(captured, player);
             if (h.isPerUser()) {
                 try {
                     h.retrieveOwnForExecution(captured);
@@ -394,6 +411,7 @@ public class CarpetScriptServer extends ScriptServer {
     }
 
     public void onPlayerLoggedOut(ServerPlayer player, Component reason, CommandSourceStack captured) {
+        modules.values().forEach(host -> host.forgetPermission(player));
         if (PLAYER_DISCONNECTS.isNeeded()) {
             PLAYER_DISCONNECTS.handler.call(() -> List.of(new carpet.script.value.EntityValue(player), new carpet.script.value.StringValue(reason.getContents().toString())), () -> captured);
         }
@@ -415,9 +433,26 @@ public class CarpetScriptServer extends ScriptServer {
         apps.forEach((s, data) -> addScriptHost(server.createCommandSourceStack(), s, data.commandValidator, data.perUser, false, data.isRuleApp, null, data.override));
     }
 
+    public void unregisterAppCommands() {
+        modules.values().forEach(CarpetScriptHost::unregisterCommand);
+    }
+
     public void reAddCommands() {
-        modules.values().forEach(host -> host.addAppCommands(s -> {
-        }));
+        var dispatcher = server.getCommands().getDispatcher();
+        var roots = dispatcher.getRoot().getChildren().stream().map(CommandNode::getName).collect(Collectors.toSet());
+        carpet.script.external.ScarpetRuntime.of(server).submit(() -> {
+            if (stopAll) return null;
+            holyMoly = roots;
+            for (CarpetScriptHost host : List.copyOf(modules.values())) {
+                if (host.activeCommand())
+                    host.addAppCommands(message -> LOG.warn("Cannot restore /{}: {}", host.getName(), message.getString()));
+            }
+            Vanilla.MinecraftServer_notifyPlayersCommandsChanged(server);
+            return null;
+        }).exceptionally(failure -> {
+            LOG.error("Scarpet command reload failed", failure);
+            return null;
+        });
     }
 
     private static boolean bootstrapDone = false;
