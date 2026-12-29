@@ -13,6 +13,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent.parent
 API_PACKAGE = 'fun/bm/lophine/api/carpet'
+ASSETS = ROOT / 'leaves-server/src/main/resources/assets/carpet'
 CONFIG = re.compile(
     r'(?P<restart>@DoNotLoad\(when\s*=\s*EnumLoadType\.RELOAD\)\s*)?'
     r'@(?P<kind>GlobalConfig|ConfigInfo)\((?P<args>[^\n]+)\)\s*'
@@ -88,6 +89,23 @@ def check_reference(upstream):
         return {(index, item['name']): item for index, item in enumerate(rows)}
 
     compare('ordered rule metadata', metadata(server), metadata(ROOT / 'leaves-server'))
+    reference = server / 'src/main/resources/assets/carpet'
+
+    def scripts(directory):
+        return {file.name: [line.strip() for line in file.read_text(encoding='utf8').splitlines()]
+                for file in (directory / 'scripts').glob('*.sc*') if file.is_file()}
+
+    compare('Scarpet apps and libraries (line margins ignored)', scripts(reference), scripts(ASSETS))
+
+    def translations(directory):
+        return {(file.stem, key): value for file in (directory / 'org').glob('*.json')
+                for key, value in json.loads(file.read_text(encoding='utf8')).items()}
+
+    actions = translations(ASSETS)
+    upstream_actions = translations(reference)
+    require({code for code, _ in actions} == {code for code, _ in upstream_actions}, 'Org locales differ')
+    compare('Org action text in Leaves', {key: upstream_actions.get(key) for key in actions}, actions)
+
     package = Path('src/main/java') / API_PACKAGE
     compare('plugin API source without comments', api(upstream / 'lophine-api' / package),
             api(ROOT / 'leaves-api' / package))
@@ -113,6 +131,11 @@ def check_bundle(jar):
         require(API_PACKAGE + '/CarpetApi' in exported, 'No bundled Carpet API')
         refs = set()
         with classes(r'META-INF/versions/.+/[^/]+\.jar') as server:
+            assets = {p.relative_to(ASSETS).as_posix(): p.read_bytes() for p in ASSETS.rglob('*') if p.is_file()}
+            compare('bundled Carpet resources', assets, {
+                name.removeprefix('assets/carpet/'): server.read(name) for name in server.namelist()
+                if name.startswith('assets/carpet/') and not name.endswith('/')
+            })
             for name in server.namelist():
                 if name.endswith('.class'):
                     refs.update(m.decode('ascii') for m in re.findall(
