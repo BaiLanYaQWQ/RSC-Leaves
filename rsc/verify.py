@@ -1,0 +1,436 @@
+#!/usr/bin/env python3
+"""Run the bundled Leaves/Carpet probes in disposable, loopback-only 26.3 worlds."""
+from __future__ import annotations
+
+import argparse
+from contextlib import contextmanager
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+import zipfile
+
+RSC = Path(__file__).resolve().parent
+REPO = RSC.parent
+TEST = RSC / 'notes/testplugin'
+BUNDLE = REPO / 'leaves-server/build/libs/leaves-bundler-26.3-R0.1-SNAPSHOT.jar'
+JVM_FLAGS = ('-Xms384M', '-Xmx2G', '-XX:ActiveProcessorCount=4', '-Dterminal.jline=false', '-Dterminal.ansi=false')
+PROBES = ('carpet.phase1.test', 'carpet.phase2.test', 'carpet.phase3.test', 'carpet.phase4.test',
+          'carpet.test.config.writes', 'carpet.test.ams.writes',
+          'usetest.attack', 'carpet.testPaperStartup', 'carpet.testWire', 'carpet.log.antixray')
+FAILURE = re.compile(r'\b(?:ERROR|FATAL|FAIL|AssertionError|ExceptionInInitializerError|Exception in thread)\b'
+                     r'|Server thread dump|The server has stopped responding|Caused by: ')
+TESTER = 'CarpetTester'
+GUEST = 'CarpetGuest'
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def run_logged(command, log, *, cwd, timeout=120, env=None):
+    with log.open('wb') as output:
+        result = subprocess.run(command, cwd=cwd, stdout=output, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, timeout=timeout, env=env)
+    info = log.read_text(errors='replace')
+    require(result.returncode == 0, f'{log.name} exited {result.returncode}\n{info[-1700:]}')
+    return info
+
+
+def jdk(tool):
+    home = os.environ.get('JAVA_HOME')
+    path = shutil.which(str(Path(home) / 'bin' / tool) if home else tool)
+    require(path, f'Set JAVA_HOME to a JDK 25 installation ({tool} missing)')
+    return path
+
+
+def compile_probes(root, jar):
+    # Use exactly the API, Minecraft classes and libraries from the tested artifact.
+    libraries = root / 'classpath'
+    libraries.mkdir()
+    paths = []
+    with zipfile.ZipFile(jar) as bundle:
+        for member in bundle.infolist():
+            if (member.filename.startswith(('META-INF/versions/', 'META-INF/libraries/'))
+                    and member.filename.endswith('.jar')):
+                path = libraries / f'{len(paths)}.jar'
+                with bundle.open(member) as source, path.open('xb') as target:
+                    shutil.copyfileobj(source, target)
+                paths.append(str(path))
+    require(paths, 'Supply the Leaves bundler jar built by :leaves-server:createBundlerJar')
+    classes = root / 'classes'
+    classes.mkdir()
+    source = TEST / 'src'
+    run_logged([jdk('javac'), '-J-Xmx768M', '-J-XX:ActiveProcessorCount=2', '-proc:none', '-nowarn',
+                '-encoding', 'UTF-8', '-cp', os.pathsep.join(paths), '-d', classes,
+                *sorted(source.rglob('*.java'))], root / 'javac.log', cwd=root, timeout=240)
+    shutil.rmtree(libraries)
+    print('PASS compiled probes against the bundler', flush=True)
+
+
+def install_plugin(directory, descriptor=None):
+    plugin = directory / 'plugins/LeavesSelfTest.jar'
+    plugin.parent.mkdir(exist_ok=True)
+    classes = directory.parents[1] / 'classes'
+    with zipfile.ZipFile(plugin, 'x', compression=zipfile.ZIP_DEFLATED) as target:
+        for path in sorted(classes.rglob('*.class')):
+            target.write(path, path.relative_to(classes))
+        target.writestr('plugin.yml', descriptor or (TEST / 'src/plugin.yml').read_bytes())
+
+
+def profile(name):
+    raw = hashlib.md5(('OfflinePlayer:' + name).encode(), usedforsecurity=False).digest()
+    return dict(name=name, uuid=str(uuid.UUID(bytes=raw, version=3)))
+
+
+def port_number():
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    require(1024 < port <= 65535 and port != 25565, 'Unexpected test port')
+    return port
+
+
+class Server:
+    def __init__(self, root, case, args):
+        self.work = root / case
+        self.directory = self.work / '.verify'
+        self.directory.mkdir(parents=True)
+        (self.work / 'source').symlink_to(REPO, target_is_directory=True)
+        (self.work / 'notes').symlink_to(RSC / 'notes', target_is_directory=True)
+        # The vanilla server ships en_us. Skip Leaves' external locale catalogue fetch in
+        # the disposable fixture. The six Carpet packs come from the tested jar itself.
+        self.write('cache/leaves/26.3/assets.json', '{"objects":{}}')
+        self.jar = args.jar
+        self.port = port_number()
+        self.case = case
+        self.serial = 0
+        shutil.copyfile(args.eula_file, self.directory / 'eula.txt')
+        ops = {'RuleOwner': 4, 'RuleDeputy': 2} if case == 'owner' else {TESTER: 4, 'UpdateTester': 4}
+        guests = ['RuleGuest'] if case == 'owner' else [GUEST, 'CarpetOther']
+        self.write('ops.json', json.dumps([dict(profile(k), level=v, bypassesPlayerLimit=False) for k, v in ops.items()]))
+        self.write('whitelist.json', json.dumps([profile(k) for k in guests]))
+        if case == 'owner':
+            self.write('owner-test-only', 'disposable')
+        self.write('server.properties', f"""server-ip=127.0.0.1
+server-port={self.port}
+white-list=true
+online-mode=false
+enforce-secure-profile=false
+enable-rcon=false
+enable-query=false
+spawn-protection=0
+pause-when-empty-seconds=-1
+difficulty=peaceful
+level-type=minecraft:flat
+level-seed=20261229
+generate-structures=false
+view-distance=3
+simulation-distance=3
+""" + 'generator-settings={"layers":[{"block":"minecraft:bedrock","height":1},'
+            '{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}],'
+            '"biome":"minecraft:plains"}\n')
+
+    def write(self, name, contents):
+        path = self.directory / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(contents, encoding='utf-8')
+
+    def console(self, command):
+        self.process.stdin.write((command + '\n').encode())
+        self.process.stdin.flush()
+
+    def check_log(self):
+        info = self.log.read_text(errors='replace')
+        checked = info
+        if self.case == 'shadow':
+            # The probe deliberately changes the operator's saved file to force a suspension.
+            checked = re.sub(r'(?m)^\[.*? ERROR\]: \[org\.leavesmc\.leaves\.carpet\.CarpetFakeShadow\] '
+                             r'Suspended Carpet shadow for ' + profile(GUEST)['uuid'] + r'\. [^\n]*', '', info)
+        match = FAILURE.search(checked)
+        if match:
+            raise RuntimeError(f'{self.log.name} server problem\n{checked[max(0, match.start()-90):match.end()+725]}')
+        return info
+
+    def wait_for(self, token, timeout=120):
+        until = time.monotonic() + timeout
+        while time.monotonic() < until:
+            if token in self.check_log():
+                return
+            require(self.process.poll() is None, f'{self.log.name} exited before {token}')
+            time.sleep(.2)
+        raise TimeoutError(f'{self.log.name} waiting for {token}')
+
+    @contextmanager
+    def boot(self, label, flags=(), probes=False):
+        self.log = self.work / (label + '.log')
+        print(f'{self.case}/{label} on 127.0.0.1:{self.port}', flush=True)
+        java = [jdk('java'), *JVM_FLAGS, *flags]
+        if probes:
+            java.extend(f'-D{probe}=true' for probe in PROBES)
+        with self.log.open('xb') as output:
+            self.process = subprocess.Popen([*java, '-jar', self.jar, 'nogui'], cwd=self.directory,
+                                            stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT)
+            try:
+                self.wait_for('Done (', 210)
+                if probes:
+                    self.wait_for('[USE] 结论: 能吃 ✓  消耗=1')
+                    markers = ['[PAPER] PASS', '[API] PASS snapshots', '[PHASE2] PASS', '[PHASE4] PASS',
+                               '[FAKE] PASS', '[COUNTER] PASS atomic configuration', '[LOG] PASS',
+                               '[COUNTER] PASS AMS disposable command writes', '[CARPET] PASS 58 namespaced roots',
+                               '[CARPET] PASS 495 entries',
+                               ('903' if self.case == 'hidden' else '879') + ' wire identities']
+                    if self.case != 'legacy':
+                        markers.append('[SCARPET] PASS')
+                    for marker in markers:
+                        require(marker in self.check_log(), f'{self.log.name} missing {marker}')
+                    print('PASS Paper startup, config, API, rule inventory, fake players and in-world probes', flush=True)
+                yield self
+            finally:
+                if self.process.poll() is None:
+                    try:
+                        self.console('stop')
+                    except BrokenPipeError:
+                        pass
+                self.process.stdin.close()
+                try:
+                    self.process.wait(timeout=65)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait()
+                    raise
+        require(self.process.returncode == 0, f'{self.log.name} server exit {self.process.returncode}')
+        self.check_log()
+
+    def client(self, script, *argv, **overrides):
+        self.serial += 1
+        title = '-'.join((script, *argv))
+        env = {k: v for k, v in os.environ.items() if not k.startswith(('CARPET_TEST_', 'COMPAT_', 'SCARPET_TEST_'))}
+        env.update(overrides, PYTHONDONTWRITEBYTECODE='1', CARPET_TEST_HIDDEN='1' if self.case in ('hidden', 'aliases') else '0')
+        output = run_logged([sys.executable, '-B', '-u', TEST / (script + '.py'), str(self.port), *argv],
+                            self.work / f'{self.serial:02}-{title}.log', cwd=self.work, env=env)
+        require('PASS' in output, f'{title} did not report success')
+        self.check_log()
+        print(f'PASS {title}', flush=True)
+
+    def batch(self, *checks, name=TESTER):
+        for check in checks:
+            self.client('batch2wire', name, check)
+
+    def configure(self):
+        self.write('leaves.yml', """settings:
+  modify:
+    fakeplayer:
+      enable: true
+      open-fakeplayer-inventory: true
+      use-action: true
+  protocol:
+    leaves-carpet-support: true
+    leaves-carpet-full-scarpet: """ + ('false' if self.case == 'legacy' else 'true') + '\n')
+        if self.case == 'hidden':
+            self.write('config/carpetorgaddition/carpet-org-addition.json', '{"enableHiddenFunction":true}\n')
+        self.write('config/paper-world-defaults.yml', """_version: 31
+anticheat:
+  anti-xray:
+    enabled: true
+    engine-mode: 1
+    max-block-height: 64
+    use-permission: true
+""")
+
+    def cold_start(self):
+        with self.boot('cold'):
+            leaves = (self.directory / 'leaves.yml').read_text()
+            paper = (self.directory / 'config/paper-global.yml').read_text()
+            rules = (self.directory / 'carpet/general.yml').read_text()
+            require('    leaves-carpet-support: false\n' in leaves, 'Carpet must default to disabled')
+            require('    leaves-carpet-full-scarpet: true\n' in leaves, 'Full mode must be available when opted in')
+            require('update-checker:\n  enabled: false\n' in paper, 'Paper startup checker enabled')
+            require('  fakePlayerAutoFish: false\n' in rules, 'Default Carpet file missing')
+        print('PASS empty world, generated defaults, clean shutdown', flush=True)
+
+    def full(self):
+        for mode in ('logs', 'tick', 'tis'):
+            self.client('compat_log', TESTER, mode, COMPAT_LOG_GUEST='CarpetOther')
+        self.batch('protocol', 'commands', 'gate')
+        self.batch('protocol', 'commands', 'scriptwire', name=GUEST)
+        self.batch('scriptfull', 'scriptwire', 'playerhelp')
+        self.client('compat_ams')
+        self.client('compat_scarpet_sessions')
+        self.client('compat_scarpet_lock')
+        self.client('compat_scarpet_actors', SCARPET_TEST_SPAWN='1')
+        for mode in ('events', 'decisions', 'interactions', 'explosions'):
+            self.client('compat_scarpet', mode)
+        self.console('difficulty normal')
+        self.client('compat_scarpet', 'damage')
+        self.client('compat_scarpet', 'vetoes')
+        self.console('difficulty peaceful')
+        self.client('compat_fake_shadow')
+        self.batch('updates', 'pistons', 'redstone', 'containers', 'effects', name='UpdateTester')
+        self.console('carpet commandScriptACE 0')
+        self.batch('scriptguest', name=GUEST)
+        self.console('carpet commandScriptACE ops')
+
+    def check(self):
+        if self.case == 'full':
+            self.cold_start()
+        self.configure()
+        if self.case == 'owner':
+            with self.boot('events'):
+                self.client('compat_counter_events')
+                self.client('compat_counter_owner', '--observers')
+            return
+        install_plugin(self.directory)
+        with self.boot('probes', probes=True):
+            if self.case == 'legacy':
+                self.batch('script', 'scriptworld', 'scriptenvironment', 'scriptentities', 'scriptscores')
+                return
+            if self.case == 'full':
+                self.full()
+            elif self.case == 'hidden':
+                for name in (TESTER, GUEST):
+                    self.batch('protocol', 'commands', name=name)
+                self.client('compat_log', TESTER, 'path', COMPAT_LOG_PATH_BOT='PathProbe')
+                self.client('compat_fake_bedrock')
+            self.console('carpet language zh_cn')
+            self.batch('menu', 'languages')
+            self.console('carpet language en_us')
+        if self.case == 'full':
+            self.check_restart()
+
+    def check_restart(self):
+        (self.directory / 'plugins/LeavesSelfTest.jar').unlink()
+        app = 'world/scripts/rsc_restart.sc'
+        self.write(app, """__config() -> {'scope' -> 'global', 'stay_loaded' -> true};
+__on_server_starts() -> logger('RSC_STARTED ' + load_app_data());
+__on_server_shuts_down() -> logger('RSC_STOPPING ' + world_time());
+__on_close() -> (store_app_data('{rsc:42}');logger('RSC_CLOSED ' + world_time()));
+__command() -> 'rsc-app-alive';
+""")
+        with self.boot('save'):
+            self.wait_for('RSC_STARTED ')
+            self.console('rsc_restart')
+            self.wait_for('rsc-app-alive')
+            self.console('carpet setDefault fakePlayerAutoFish true')
+            self.wait_for('fakePlayerAutoFish')
+        info = self.check_log()
+        require('RSC_STOPPING ' in info and 'RSC_CLOSED ' in info, 'Missing Scarpet shutdown callbacks')
+        with self.boot('restore'):
+            self.wait_for('RSC_STARTED {rsc:42}')
+            self.console('carpet fakePlayerAutoFish')
+            self.wait_for('fakePlayerAutoFish = true')
+        print('PASS app data and Carpet rule persistence through cold restart', flush=True)
+
+
+
+
+def probe(main_class, name, extra=''):
+    return f"name: {name}\nversion: '1.0'\napi-version: '1.21'\nmain: leavestest.{main_class}\n{extra}"
+
+
+def storage_checks(root, args):
+    # Each set of passes uses the same test data but runs a new JVM every time.
+    for case, flag, plugin, label, steps in (
+            ('legacy-bot', 'legacyBot', 'CompatLegacyBotTest', 'legacy bot', ['save', 'verify']),
+            ('mail', 'mailDraft', 'CompatFakeMailDraftTest', 'mail draft', ['save', 'verify', 'recheck']),
+            ('inventory', 'mailDraft', 'CompatFakeMailDraftTest', 'mail draft',
+             ['inventorySave', 'inventoryVerify', 'inventoryRecheck'])):
+        server = Server(root, case, args)
+        server.configure()
+        legacy = case == 'legacy-bot'
+        server.write('leaves-legacy-bot-test-only' if legacy else 'leaves-mail-test-only', 'disposable\n')
+        if legacy:
+            path = server.directory / 'leaves.yml'
+            server.write('leaves.yml', path.read_text().replace('      enable: true\n',
+                         '      enable: true\n      resident-fakeplayer: true\n      manual-save-and-load: true\n', 1))
+            server.write('carpet/general.yml', 'carpet:\n  fakePlayerResident: true\n  commandPlayer: ops\n')
+        install_plugin(server.directory, probe(plugin, 'LegacyBotProbe' if legacy else 'MailDraftProbe'))
+        for step in steps:
+            with server.boot(step, [f'-Dcarpet.test.{flag}={step}']):
+                server.wait_for(f'PASS {label} {step}')
+                server.process.wait(timeout=65)  # standalone plugin requests a graceful shutdown
+            print(f'PASS {label} {step}', flush=True)
+
+
+def bot_checks(root, args):
+    server = Server(root, 'aliases', args)
+    server.configure()
+    path = server.directory / 'leaves.yml'
+    server.write('leaves.yml', path.read_text().replace('  modify:\n', '  modify:\n    hopper-counter:\n      enable: true\n'))
+    server.write('config/carpetorgaddition/carpet-org-addition.json', json.dumps({
+        'enableHiddenFunction': True, 'player_action_max_sorting_items': 2,
+        'custom_command_name': {'playerAction': ['playerAction', 'pa'], 'playerManager': ['playerManager', 'pmgr'],
+                                'orange': ['orange', 'orgselect'], 'mail': 'parcel', 'navigate': ['navigate', 'nav']}}))
+    with server.boot('aliases'):
+        server.client('compat_fake_org_wire')
+        server.client('compat_org_selectors', COMPAT_ORG_HIDDEN='1')
+
+    server = Server(root, 'possession', args)
+    server.configure()
+    install_plugin(server.directory, probe('CompatLogPossessionFixture', 'CompatLogPossessionFixture', """commands:
+  armpossession:
+    permission: compatlog.isolated
+permissions:
+  compatlog.isolated:
+    default: op
+"""))
+    with server.boot('reentry', ['-Dcarpet.possession.fixture=true']):
+        server.client('compat_log_possession', COMPAT_POSSESSION_EXTENDED='1', COMPAT_POSSESSION_ALIAS='1',
+                      COMPAT_POSSESSION_REENTRY='1')
+
+    server = Server(root, 'shadow', args)
+    server.configure()
+    server.write('leaves-shadow-test-only', 'disposable\n')
+    install_plugin(server.directory, probe('CompatFakeShadowProbe', 'ShadowProbe'))
+    with server.boot('conflict'):
+        server.client('compat_fake_shadow', COMPAT_SHADOW_VETO='1', COMPAT_SHADOW_PROBE='1')
+        server.wait_for('PASS kick and remove reentry, final mode, location, conflict freeze and recovery file')
+        server.wait_for('PASS PDC')
+        server.wait_for('Suspended Carpet shadow for ')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--jar', type=Path, default=BUNDLE, help='built Leaves bundler jar')
+    parser.add_argument('--eula-file', type=Path, required=True, help='existing accepted test server eula.txt')
+    parser.add_argument('--mode', choices=['full', 'legacy', 'hidden', 'owner', 'bots', 'storage', 'all'], default='full')
+    parser.add_argument('--keep', action='store_true', help='keep the private temporary worlds and all logs on success')
+    args = parser.parse_args()
+    args.jar = args.jar.resolve(strict=True)
+    args.eula_file = args.eula_file.resolve(strict=True)
+    require(re.search(r'(?mi)^\s*eula\s*=\s*true\s*$', args.eula_file.read_text()), 'Supply an accepted test EULA file')
+    require((REPO / 'leaves-server/src/minecraft/java/net/minecraft/network/protocol/game/GameProtocols.java').is_file(),
+            'Apply the patches first with ./gradlew applyAllPatches')
+    root = Path(tempfile.mkdtemp(prefix='rsc-leaves-check-'))
+    print(f'Sandbox {root}', flush=True)
+    try:
+        modes = ['full', 'legacy', 'hidden', 'owner', 'bots', 'storage'] if args.mode == 'all' else [args.mode]
+        run_logged([sys.executable, '-B', TEST / 'check_languages.py'], root / 'translations.log', cwd=REPO)
+        if modes != ['owner']:
+            compile_probes(root, args.jar)
+        for case in modes:
+            if case == 'storage':
+                storage_checks(root, args)
+            elif case == 'bots':
+                bot_checks(root, args)
+            else:
+                Server(root, case, args).check()
+            print(f'PASS {case}', flush=True)
+    except BaseException:
+        print(f'Failed, kept test worlds and logs in {root}', file=sys.stderr)
+        raise
+    if not args.keep:
+        shutil.rmtree(root)
+
+
+if __name__ == '__main__':
+    main()
