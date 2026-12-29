@@ -4,6 +4,10 @@ Run at the workspace root after applying the source patches. Does not require a 
 To also exercise a whitelisted CarpetGuest, temporary commandPossession toggles and disconnects,
 use COMPAT_POSSESSION_EXTENDED=1 with the default commandPossession ops setting. Set COMPAT_POSSESSION_ALIAS=1
 with default commandPlayer ops and the extended flow for /player <name> attach and sender checks.
+For COMPAT_POSSESSION_REENTRY=1 use the standalone leavestest.CompatLogPossessionFixture
+plugin, register armpossession in its plugin.yml and start with -Dcarpet.possession.fixture=true.
+This mode requires a whitelisted loopback server, commandPossession ops and AttachProbe
+with an optional numeric suffix. It intentionally disconnects the disposable operator once.
 """
 import hashlib
 import os
@@ -194,6 +198,40 @@ def dropped_configuration():
     raise AssertionError("configuration exchange not reached")
 
 
+def reentry():
+    command = "possession attach " + bot
+    alternate = "player " + bot + " attach" if alias else command
+    check("armpossession detach " + bot, "armed-detach")
+    check(command, "reentered-detach", "cancelled")
+    check("possession detach", "attached")
+    try:
+        check("armpossession revoke " + bot, "armed-revoke")
+        check(alternate, "reentered-revoke", "cancelled")
+    finally:
+        check("carpet commandPossession ops", "commandPossession")
+    check("possession detach", "attached")
+    check("armpossession kick " + bot, "armed-kick")
+    issue(command)
+    until = time.monotonic() + 8
+    while time.monotonic() < until:
+        try:
+            key, data = play()
+        except ValueError as error:
+            assert b"fixture-disconnect" in error.args[0], error
+            break
+        if key == ids["CLIENTBOUND_START_CONFIGURATION"]:
+            raise AssertionError("kicked account received a reconfiguration")
+    else:
+        raise AssertionError("missing disconnect")
+    reconnect()
+    check("possession detach", "attached")
+    check("armpossession remove " + bot, "armed-remove")
+    check(alternate, "reentered-remove", "cancelled")
+    assert bot.encode() not in check("player list")
+    check("player " + bot + " spawn", bot)
+    print("PASS inventory-close detach, permission change, disconnect and target removal before configuration")
+
+
 def run():
     assert bot.encode() not in check("player list")
     check("possession attach " + account, "fake")
@@ -212,6 +250,8 @@ def run():
         check("player " + bot + " spawn", bot)
         created = True
         check("player list", bot)
+        if os.environ.get("COMPAT_POSSESSION_REENTRY"):
+            reentry()
         body_id = switch("possession attach " + bot, True)
         attached = True
         check('execute if entity @s[name=' + account + '] run tellraw @s "sender-ok"', "sender-ok")

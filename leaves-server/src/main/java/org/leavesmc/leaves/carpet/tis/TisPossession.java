@@ -187,10 +187,15 @@ public final class TisPossession {
     }
 
     private static boolean ready(MinecraftServer server, ServerPlayer account) {
-        return server.isSameThread() && server.isRunning() && account.connection != null && account.connection.isAcceptingMessages()
-                && account.connection.connection.getPacketListener() == account.connection && account.connection.hasClientLoaded()
+        return server.isSameThread() && server.isRunning() && inPlay(account.connection) && account.connection.hasClientLoaded()
                 && server.getPlayerList().realPlayers.contains(account) && server.getPlayerList().getPlayer(account.getUUID()) == account
                 && !account.isChangingDimension() && live(account);
+    }
+
+    private static boolean inPlay(ServerGamePacketListenerImpl listener) {
+        // Paper marks a kick immediately, before Netty finishes sending the disconnect packet.
+        return listener != null && !listener.connection.handleConnectionDisconnectOnNextTick
+                && listener.isAcceptingMessages() && listener.connection.getPacketListener() == listener;
     }
 
     private static boolean controlsVehicle(ServerPlayer player) {
@@ -387,8 +392,11 @@ public final class TisPossession {
             }
             try {
                 if (live(body)) endActions(body);
-                if (phase == Phase.RETURNING) endActions(account);
-                if (phase == Phase.RETURNING) beginSwitch();
+                if (phase != Phase.RETURNING) return;
+                endActions(account);
+                if (phase != Phase.RETURNING) return;
+                if (inPlay(game)) beginSwitch();
+                else close();
             } catch (RuntimeException failure) {
                 failed(failure);
             }
