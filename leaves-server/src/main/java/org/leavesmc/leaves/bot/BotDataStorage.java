@@ -22,7 +22,6 @@ import org.leavesmc.leaves.util.TagUtil;
 import org.slf4j.Logger;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -60,15 +59,7 @@ public class BotDataStorage {
             CompoundTag nbt = TagUtil.saveEntityWithoutId(player);
             File file = new File(this.botDir, player.getStringUUID() + ".dat");
 
-            if (file.exists() && file.isFile()) {
-                if (!file.delete()) {
-                    throw new IOException("Failed to delete file: " + file);
-                }
-            }
-            if (!file.createNewFile()) {
-                throw new IOException("Failed to create nbt file: " + file);
-            }
-            NbtIo.writeCompressed(nbt, file.toPath());
+            CarpetBotInventoryStore.replace(file.toPath(), nbt);
         } catch (Exception exception) {
             BotDataStorage.LOGGER.warn("Failed to save fakeplayer data for {}", player.getScoreboardName(), exception);
             return;
@@ -90,6 +81,8 @@ public class BotDataStorage {
         return this.load(name, file).flatMap(nbt -> {
             ValueInput valueInput = TagValueInput.create(reporter, bot.registryAccess(), nbt);
             bot.load(valueInput);
+            // Carpet must still validate the target world and run the spawn callback.
+            if (bot.isCarpetBot()) return Optional.of(valueInput);
             if (!file.delete()) {
                 BotDataStorage.LOGGER.warn("Failed to delete fakeplayer data for {}", name);
                 return Optional.empty();
@@ -97,6 +90,19 @@ public class BotDataStorage {
             this.removeSavedData(name);
             return Optional.of(valueInput);
         });
+    }
+
+    boolean finishCarpetLoad(ServerBot bot) {
+        String name = bot.getScoreboardName().toLowerCase(Locale.ROOT);
+        if (!this.savedBotList.contains(name) || !bot.getUUID().equals(this.getUUIDFromLower(name))) return false;
+        Tag previous = this.savedBotList.remove(name);
+        if (!this.saveBotList()) {
+            this.savedBotList.put(name, previous);
+            return false;
+        }
+        File file = new File(this.botDir, bot.getStringUUID() + ".dat");
+        if (!file.delete()) LOGGER.warn("Failed to remove unlisted Carpet login snapshot {}", file);
+        return true;
     }
 
     public void removeSavedData(String name) {
@@ -131,19 +137,13 @@ public class BotDataStorage {
         return Optional.empty();
     }
 
-    private void saveBotList() {
+    private boolean saveBotList() {
         try {
-            if (this.botListFile.exists() && this.botListFile.isFile()) {
-                if (!this.botListFile.delete()) {
-                    throw new IOException("Failed to delete file: " + this.botListFile);
-                }
-            }
-            if (!this.botListFile.createNewFile()) {
-                throw new IOException("Failed to create nbt file: " + this.botListFile);
-            }
-            NbtIo.writeCompressed(this.savedBotList, this.botListFile.toPath());
+            CarpetBotInventoryStore.replace(this.botListFile.toPath(), this.savedBotList);
+            return true;
         } catch (Exception exception) {
-            BotDataStorage.LOGGER.warn("Failed to save player data list");
+            LOGGER.warn("Failed to save fakeplayer data list", exception);
+            return false;
         }
     }
 

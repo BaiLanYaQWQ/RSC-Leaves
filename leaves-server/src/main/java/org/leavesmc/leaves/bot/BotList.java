@@ -67,6 +67,8 @@ public class BotList {
     private final BotDataStorage resumeDataStorage;
     private final BotDataStorage carpetDataStorage;
     private final CarpetBotIdentity carpetIdentity;
+    private final CarpetBotInventoryStore carpetInventories;
+    private final Set<UUID> removingCarpetBots = new HashSet<>();
 
     private BotDataStorage resumeStorage(ServerBot bot) {
         return bot.isCarpetBot() ? this.carpetDataStorage : this.resumeDataStorage;
@@ -81,6 +83,7 @@ public class BotList {
     public BotList(@NotNull MinecraftServer server) {
         this.server = server;
         this.carpetIdentity = new CarpetBotIdentity(server);
+        this.carpetInventories = new CarpetBotInventoryStore(server);
         this.manualSaveDataStorage = new BotDataStorage(server.storageSource, "fakeplayerdata", "fakeplayer.dat");
         this.resumeDataStorage = new BotDataStorage(server.storageSource, "resume_fakeplayerdata", "resume_fakeplayer.dat");
         this.carpetDataStorage = new BotDataStorage(server.storageSource, "carpet_fakeplayerdata", "carpet_fakeplayer.dat");
@@ -177,6 +180,16 @@ public class BotList {
 
     public ServerBot loadNewBot(String inputName, BotDataStorage storage) {
         String lowerName = inputName.toLowerCase(Locale.ROOT);
+        if (storage != this.carpetDataStorage) return loadReservedBot(inputName, storage, lowerName);
+        if (!this.pendingCarpetNames.add(lowerName)) return null;
+        try {
+            return loadReservedBot(inputName, storage, lowerName);
+        } finally {
+            this.pendingCarpetNames.remove(lowerName);
+        }
+    }
+
+    private ServerBot loadReservedBot(String inputName, BotDataStorage storage, String lowerName) {
         if (botsByLowerName.containsKey(lowerName)) {
             return null;
         }
@@ -250,6 +263,7 @@ public class BotList {
 
         bot.connection.teleport(bot.getX(), bot.getY(), bot.getZ(), bot.getYRot(), bot.getXRot());
 
+        if (bot.isCarpetBot() && !(save == null ? this.carpetInventories.restore(bot) : this.carpetDataStorage.finishCarpetLoad(bot))) return null;
         this.bots.add(bot);
         this.botsByLowerName.put(bot.getScoreboardName().toLowerCase(Locale.ROOT), bot);
         this.botsByUUID.put(bot.getUUID(), bot);
@@ -297,6 +311,16 @@ public class BotList {
     }
 
     public boolean removeBot(@NotNull ServerBot bot, @NotNull BotRemoveEvent.RemoveReason reason, @Nullable CommandSender remover, boolean save, boolean resume) {
+        if (!bot.isCarpetBot()) return removeTrackedBot(bot, reason, remover, save, resume);
+        if (this.botsByUUID.get(bot.getUUID()) != bot || !this.removingCarpetBots.add(bot.getUUID())) return false;
+        try {
+            return removeTrackedBot(bot, reason, remover, save, resume);
+        } finally {
+            this.removingCarpetBots.remove(bot.getUUID());
+        }
+    }
+
+    private boolean removeTrackedBot(ServerBot bot, BotRemoveEvent.RemoveReason reason, @Nullable CommandSender remover, boolean save, boolean resume) {
         BotRemoveEvent event = new BotRemoveEvent(bot.getBukkitEntity(), reason, remover, PaperAdventure.asAdventure(Component.translatable("multiplayer.player.left", bot.getDisplayName())).style(Style.style(NamedTextColor.YELLOW)), save);
         this.server.server.getPluginManager().callEvent(event);
 
@@ -304,6 +328,13 @@ public class BotList {
             return false;
         }
 
+        boolean inventoryOnly = bot.isCarpetBot() && !resume
+            && (reason == BotRemoveEvent.RemoveReason.DEATH || reason == BotRemoveEvent.RemoveReason.COMMAND);
+        if (inventoryOnly) {
+            // Native screen teardown returns any carried stack before the durable hand-off.
+            if (bot.containerMenu != bot.inventoryMenu || !bot.containerMenu.getCarried().isEmpty()) bot.closeContainer();
+            if (!this.carpetInventories.save(bot, event.shouldSave())) return false;
+        }
         if (bot.removeTaskId != -1) {
             Bukkit.getScheduler().cancelTask(bot.removeTaskId);
             bot.removeTaskId = -1;
@@ -312,14 +343,16 @@ public class BotList {
         bot.disconnect();
         if (bot.isCarpetBot()) this.carpetIdentity.leave(bot);
 
-        this.resumeStorage(bot).removeSavedData(bot.nameAndId().name());
-        if (event.shouldSave()) {
+        if (!bot.isCarpetBot() || this.hasSavedCarpetBot(bot.getScoreboardName())) {
+            this.resumeStorage(bot).removeSavedData(bot.nameAndId().name());
+        }
+        if (event.shouldSave() && !inventoryOnly) {
             if (resume || bot.isCarpetBot()) {
                 this.resumeStorage(bot).save(bot);
             } else {
                 this.manualSaveDataStorage.save(bot);
             }
-        } else {
+        } else if (!event.shouldSave()) {
             bot.dropExperience();
             bot.dropAll(true);
             if (!bot.isCarpetBot()) {
@@ -327,7 +360,7 @@ public class BotList {
             }
         }
 
-        if (bot.isPassenger() && event.shouldSave()) {
+        if (bot.isPassenger() && event.shouldSave() && !inventoryOnly) {
             Entity entity = bot.getRootVehicle();
             if (entity.hasExactlyOnePlayerPassenger()) {
                 bot.stopRiding();

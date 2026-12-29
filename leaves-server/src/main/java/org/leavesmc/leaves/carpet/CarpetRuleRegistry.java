@@ -54,7 +54,28 @@ public final class CarpetRuleRegistry {
         "disableBatCanSpawn", "peacefulCreeper", "superChargedCreeper", "leaderZombieSpawnWithMaxHealthDisabled",
         "blueSkullController", "undyingCoral", "easyCompost", "extinguishedCampfire", "easyMineDragonEgg",
         "safePointedDripstone", "explosionNoEntityInfluence", "wetExplosionReintroduced",
-        "disableWindChargeEffect", "itemAntiExplosion", "itemEntitySkipMovementDisabled"
+        "disableWindChargeEffect", "itemAntiExplosion", "itemEntitySkipMovementDisabled",
+        // Additional behaviours ported from the 26.3 compatibility patches.
+        "HUDLoggerUpdateInterval", "allowSpawningOfflinePlayers", "carpetAlwaysSetDefault",
+        "carpets", "chunkTickSpeed", "cleanLogs",
+        "commandDraw", "commandLifeTime", "commandLog",
+        "commandPerimeterInfo", "commandPlayerActionPerTick", "commandRaid",
+        "commandSpawn", "commandTrackAI", "defaultLoggers",
+        "displayPlayerSummoner", "entityIdCounterLoggerSamplingDuration", "fakePlayerAutoRestock",
+        "fakePlayerHeal", "fakePlayerInteractLikeClient", "fakePlayerKeepInventory",
+        "fakePlayerKeepInventoryCondition", "fakePlayerNoScoreboardCounter", "fakePlayerPickUpController",
+        "fakePlayerRemoteSpawning", "fakePlayerShulkerBoxItemHandling", "fakePlayerSpawnNoKnockback",
+        "fakePlayerTicksLikeRealPlayer", "fakePlayerUseOfflinePlayerUUID", "fancyFakePlayerName",
+        "hopperNoItemCost", "hopperXpCounters", "lifeTimeTrackerConsidersMobcap",
+        "lightQueueLoggerSamplingDuration", "loggerMovement", "microTiming",
+        "microTimingDyeMarker", "microTimingTarget", "microTimingTickDivision",
+        "mobcapsDisplayIgnoreMisc", "naturalSpawningUse13Heightmap", "naturalSpawningUse13HeightmapExtra",
+        "noFamilyPlanning", "onlyOpCanSpawnRealPlayerInWhitelist", "openPlayerInventory",
+        "openVillagerInventory", "overspawningReintroduced", "persistentLoggerSubscription",
+        "playerCommandCloseScreen", "playerCommandOpenPlayerInventory", "playerCommandOpenPlayerInventoryGcaStyle",
+        "playerCommandOpenPlayerInventoryOption", "playerCommandSummonMannequin", "playerCommandTeleportFakePlayer",
+        "redstoneDustRandomUpdateOrder", "spawnBabyProbably", "spawnJockeyProbably",
+        "spawnLeaderZombieProbably", "tileTickLimit", "visualizeProjectileLoggerEnabled"
     );
 
     public static boolean implemented(String name) {

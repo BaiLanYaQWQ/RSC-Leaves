@@ -708,7 +708,9 @@ public class ServerBot extends ServerPlayer {
         if (this.level().getGameRules().get(GameRules.FORGIVE_DEAD_PLAYERS)) {
             this.tellNeutralMobsThatIDied();
         }
-        getServer().getBotList().removeBot(this, BotRemoveEvent.RemoveReason.DEATH, null, false, false);
+        boolean keep = CarpetBotInventoryStore.keepOnDeath(this, damageSource);
+        if (!getServer().getBotList().removeBot(this, BotRemoveEvent.RemoveReason.DEATH, null, keep, false)
+                && this.carpet && this.getHealth() <= 0.0F) this.setHealth(0.1F);
     }
 
     @Override

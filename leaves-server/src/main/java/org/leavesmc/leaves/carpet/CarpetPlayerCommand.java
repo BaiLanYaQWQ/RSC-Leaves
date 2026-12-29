@@ -77,7 +77,7 @@ public final class CarpetPlayerCommand {
             .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(suggestions(ctx.getSource()), builder))
             .then(spawnCommand())
             .then(literal("kill").requires(CarpetPlayerCommand::canUseNative).executes(ctx -> control(ctx, "kill", bot -> BotList.INSTANCE.removeBot(bot,
-                BotRemoveEvent.RemoveReason.COMMAND, ctx.getSource().getBukkitSender(), false, false))))
+                BotRemoveEvent.RemoveReason.COMMAND, ctx.getSource().getBukkitSender(), true, false))))
             .then(literal("stop").requires(CarpetPlayerCommand::canUseNative).executes(ctx -> perform(ctx, "stop", ServerBot::stopCarpetActions)))
             .then(literal("hotbar").requires(CarpetPlayerCommand::canUseNative).then(argument("slot", IntegerArgumentType.integer(1, 9))
                 .executes(ctx -> perform(ctx, "hotbar", bot -> bot.selectCarpetSlot(IntegerArgumentType.getInteger(ctx, "slot") - 1)))))
