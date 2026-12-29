@@ -326,12 +326,18 @@ public final class ScarpetRuntime {
         });
     }
 
+    private static final class InterpreterClosingException extends IllegalStateException {
+        InterpreterClosingException() {
+            super("Scarpet server is closing");
+        }
+    }
+
     public <T> CompletableFuture<T> submit(Supplier<T> action) {
         CompletableFuture<T> result = new CompletableFuture<>();
         GuestFrame submittedFrame = currentFrame();
         boolean closingSubmission = this.closing && this.allowsClosingActors();
         if (this.closing && !closingSubmission) {
-            var failure = new IllegalStateException("Scarpet server is closing");
+            var failure = new InterpreterClosingException();
             ScarpetNativeWork.markGuestFailure(failure);
             result.completeExceptionally(failure);
             return result;
@@ -352,7 +358,7 @@ public final class ScarpetRuntime {
                     this.interpreterLock.lockInterruptibly();
                     try {
                         if (this.closing && !closingSubmission) {
-                            var failure = new IllegalStateException("Scarpet server is closing");
+                            var failure = new InterpreterClosingException();
                             ScarpetNativeWork.markGuestFailure(failure);
                             result.completeExceptionally(failure);
                             return;
@@ -913,6 +919,11 @@ public final class ScarpetRuntime {
             }
             return null;
         }).exceptionally(failure -> {
+            // A tick queued before shutdown can be interrupted at the interpreter lock
+            // or rejected by the closing check just after it acquires the lock.
+            if (runtime.closing && (failure instanceof InterpreterClosingException || failure instanceof InterruptedException)) {
+                return null;
+            }
             CarpetScriptServer.LOG.error("Scarpet tick failed", failure);
             return null;
         });
