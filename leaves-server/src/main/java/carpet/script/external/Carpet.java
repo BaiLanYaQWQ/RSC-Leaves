@@ -97,7 +97,10 @@ public final class Carpet {
 
     @Nullable
     public static String isModdedPlayer(Player player) {
-        return player instanceof ServerBot bot && bot.isCarpetBot() ? "fake" : null;
+        if (player instanceof ServerBot bot && bot.isCarpetBot()) {
+            return bot.isCarpetShadow() ? "shadow" : "fake";
+        }
+        return null;
     }
 
     public static void registerExtensionAPI(Consumer<CarpetExpression> extension) {

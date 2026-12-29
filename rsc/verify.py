@@ -290,6 +290,7 @@ anticheat:
         self.client('compat_scarpet_sessions')
         self.client('compat_scarpet_dimensions')
         self.client('compat_scarpet_lifecycle')
+        self.client('compat_scarpet_bundled')
         self.client('compat_scarpet_lock')
         self.client('compat_scarpet_actors', SCARPET_TEST_SPAWN='1')
         for mode in ('events', 'decisions', 'interactions', 'explosions'):

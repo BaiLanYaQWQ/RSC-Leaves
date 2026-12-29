@@ -93,9 +93,16 @@ def items(slot, item, count):
     check(test + ' run tellraw @s "shadow-inventory-ok"', "shadow-inventory-ok")
 
 
+def player_type(expected):
+    code = f"script run query(player('{account}'),'player_type')"
+    response = op["chat"](code, " = ")
+    assert b"\x08" + op["utf"]("text") + op["utf"](expected) in response, (expected, response[-350:])
+
+
 def run():
     guest = login(account)
     try:
+        player_type("multiplayer")
         check("carpet commandPlayer true", "commandPlayer")
         check("carpet realPlayerControlDisabled true", "realPlayerControlDisabled")
         check("player CarpetGuest shadow")
@@ -116,11 +123,13 @@ def run():
         disconnected(guest)
         time.sleep(0.7)
         check("player CarpetGuest hotbar 2", "hotbar")
+        player_type("shadow")
         check("item replace entity CarpetGuest hotbar.0 with minecraft:emerald 5")
         items("hotbar.0", "emerald", 5)
         close(guest)
         guest = login(account)
         items("hotbar.0", "emerald", 5)
+        player_type("multiplayer")
         items("hotbar.1", "gold_ingot", 3)
         items("enderchest.20", "diamond", 4)
         check('execute if entity @a[name=CarpetGuest,level=8] run tellraw @s "xp-ok"', "xp-ok")
