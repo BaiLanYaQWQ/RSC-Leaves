@@ -50,7 +50,7 @@ record CarpetMenu(Player player, CarpetTranslations lang, @Nullable CommandSourc
         if (home) {
             player.sendMessage(text("Leaves Carpet " + lang.tr("settings.command.version") + ": "
                 + Bukkit.getMinecraftVersion() + " · Phase 2 (" + lang.tr("menu.total") + ": "
-                + (CarpetRuleRegistry.names().size() - 1) + ")  ", GRAY)
+                + (CarpetRuleRegistry.availableNames().size() - 1) + ")  ", GRAY)
                 .append(link(languageLabel(), ROOT + " language")));
             player.sendMessage(text(lang.tr("settings.command.browse_categories") + ":", WHITE));
             var tags = new LinkedHashSet<>(List.of("all", "implemented", "defaults", "carpet", "Org", "AMS", "TIS"));

@@ -49,16 +49,16 @@ public final class CarpetCompatCommand extends RootNode {
         var options = new ArrayList<String>();
         if (words.length == 1) {
             options.addAll(SUBCOMMANDS);
-            options.addAll(CarpetRuleRegistry.names());
+            options.addAll(CarpetRuleRegistry.availableNames());
         } else if (words.length == 2 && words[0].equals("list")) {
             options.addAll(List.of("defaults", "modified", "implemented"));
             options.addAll(CarpetRuleMetadata.categories());
             options.addAll(SECTIONS);
         } else if (words.length == 2 && SUBCOMMANDS.contains(words[0])) {
-            options.addAll(CarpetRuleRegistry.names());
+            options.addAll(CarpetRuleRegistry.availableNames());
         } else {
             int index = words[0].equals("setDefault") ? 1 : 0;
-            if (words.length == index + 2 && CarpetRuleRegistry.names().contains(words[index])) {
+            if (words.length == index + 2 && CarpetRuleRegistry.isAvailable(words[index])) {
                 options.addAll(CarpetRuleMetadata.options(words[index]));
             }
         }
@@ -130,7 +130,7 @@ public final class CarpetCompatCommand extends RootNode {
             String section = filter.toLowerCase(Locale.ROOT);
             boolean category = CarpetRuleMetadata.categories().contains(filter);
             var matches = new ArrayList<String>();
-            for (String key : CarpetRuleRegistry.names()) {
+            for (String key : CarpetRuleRegistry.availableNames()) {
                 var binding = get(key);
                 Object value = defaults ? CarpetConfigLifecycle.savedValue(key) : binding.value();
                 if (home || defaults) {
@@ -161,7 +161,9 @@ public final class CarpetCompatCommand extends RootNode {
         }
         if (args.length == 2) {
             return change(viewer, name, args[1], cause, output, lang, persist, source);
-        } else if (viewer != null) {
+        }
+        CarpetRuleRegistry.requireAvailable(name);
+        if (viewer != null) {
             new CarpetMenu(viewer, lang, source).details(name);
         } else {
             var binding = get(name);

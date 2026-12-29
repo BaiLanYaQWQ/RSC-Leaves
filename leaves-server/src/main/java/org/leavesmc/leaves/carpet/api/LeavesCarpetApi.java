@@ -78,7 +78,7 @@ public final class LeavesCarpetApi implements CarpetApi {
         var metadata = CarpetRuleMetadata.get(name);
         return new CarpetRule(name, binding.path(), metadata.project(), binding.field().getType().getSimpleName(), text(value),
             text(binding.defaultValue()), metadata.description(), metadata.categories(), CarpetRuleMetadata.options(name),
-            !name.equals("removed"), binding.restart());
+            !name.equals("removed") && CarpetRuleRegistry.isAvailable(name), binding.restart());
     }
 
     public static void changed(String name, Object previous, Object current, Cause cause) {

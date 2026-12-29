@@ -1,6 +1,8 @@
 # Minimal MC 26.3 client for the isolated offline test server; no external endpoints.
 import io,json,re,socket,struct,subprocess,sys,zlib
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from carpet_wire import OMITTED
 port=int(sys.argv[1]); name=sys.argv[2]; op=name=='CarpetTester'
 game=Path('source/leaves-server/src/minecraft/java/net/minecraft/network/protocol/game/GameProtocols.java').read_text()
 ids={}
@@ -61,7 +63,7 @@ if sys.argv[3] in ('protocol','languagewire','commands','gate','scriptwire'):
  payload('hello',{'420':'loopback-test'})
  r=packet()
  snapshot=check_rules(r)
- print('PASS 533 Lophine and 370 Leaves manager/rule pairs',len(r),'bytes')
+ print(f'PASS {533-len(OMITTED)} Lophine and {370-len(OMITTED)} Leaves manager/rule pairs',len(r),'bytes')
  if sys.argv[3]=='gate':
   assert port != 25565 and op
   import time
@@ -156,7 +158,15 @@ if sys.argv[3] in ('protocol','languagewire','commands','gate','scriptwire'):
   _,res=request('carpet fakePlayerAutoFish false',('fakePlayerAutoFish',))
   assert res['return']==1
   _,res=request('carpet list')
-  assert res['return']==495 and len(res.get('output',[]))==12
+  assert res['return']==495-len(OMITTED) and len(res.get('output',[]))==12
+  if OMITTED:
+   for key in sorted(OMITTED):
+    _,res=request('carpet '+key)
+    assert res['return']==0,(key,res)
+   payload('rule',{'Rule':'noToolBreak','Value':'true'})
+   _,res=request('carpet noToolBreak')
+   assert res['return']==0,res
+   print('PASS hidden Org rules rejected via commands and legacy edits')
   print('PASS handshake, lengths, ordinary commands, event cancellation and rewrite, temp/shared/durable settings, secret resync')
   sys.exit(0)
  if sys.argv[3]=='languagewire':
@@ -180,7 +190,7 @@ if sys.argv[3] in ('protocol','languagewire','commands','gate','scriptwire'):
   sys.exit(0)
  assert port!=25565
  new_rules='netherWaterPlacement creativeNetherWaterPlacement disableRespawnBlocksExplode xpTrackingDistance disableFurnaceDropExperience powerfulExpMending immuneShulkerBullet shulkerHitLevitationDisabled mitePearl notDamageEnderPearl disableOpenOrWaterDetection forceOpenContainer creativeOpenContainerForcibly creativeShulkerBoxDropsDisabled hopperSuctionDisabled dispenserNoItemCost dropperNoItemCost infiniteTrades villagerInfiniteTrade easyRefreshTrades quickVillagerLevelUp disableBatCanSpawn peacefulCreeper superChargedCreeper leaderZombieSpawnWithMaxHealthDisabled blueSkullController undyingCoral easyCompost extinguishedCampfire easyMineDragonEgg safePointedDripstone explosionNoEntityInfluence wetExplosionReintroduced disableWindChargeEffect itemAntiExplosion itemEntitySkipMovementDisabled'.split()
- assert len(new_rules)==36 and all(utf('Rule')+utf(key) in r for key in new_rules)
+ assert len(new_rules)==36 and all((utf('Rule')+utf(key) in r)==(key not in OMITTED) for key in new_rules)
  for key,value,default in [('forceOpenContainer','shulker_box','false'),('xpTrackingDistance','12.5','8.0'),('mitePearl','true','false'),('blueSkullController','never','vanilla'),('itemAntiExplosion','no_blast_wave','false'),('easyCompost','true','false')]:
   for setting in ([value,default] if op else [value]):
    payload('rule',{'Rule':key,'Value':setting})
@@ -196,7 +206,8 @@ if sys.argv[3] in ('protocol','languagewire','commands','gate','scriptwire'):
    assert utf('return')+struct.pack('>i',0) in reply and utf('Rules') not in reply,reply
  print('PASS 36 recent rules on wire, permissions and typed updates',name)
  fake=sorted(re.findall(r'^\| `(fakePlayer\w+)`',Path('notes/Carpet规则索引.md').read_text(),re.M))
- assert len(fake)==24 and all(utf(k) in r for k in fake)
+ assert len(fake)==24 and all((utf('Rule')+utf(k) in r)==(k not in OMITTED) for k in fake)
+ fake=[k for k in fake if k not in OMITTED]
  print('PASS fakePlayer* full sync',len(fake),'including fakePlayerAutoFish and fakePlayerAutoReplenishmentFormShulkerBox')
  for n,(channel,expected) in enumerate([('rule','true'),('hello','false')]):
   payload(channel,{'Rule':'fakePlayerAutoFish','Value':expected} if not n else {'clientCommand':{'id':'test','command':'/carpet setDefault fakePlayerAutoFish '+expected}})
@@ -247,9 +258,11 @@ def message(msg, expected):
 mode=sys.argv[3]
 if mode=='menu':
  chat('carpet', '/carpet list creative', '[已接入]', '/carpet list implemented', '语言 (language)')
- chat('carpet list', '/carpet list 2', '495')
+ chat('carpet list', '/carpet list 2', str(495-len(OMITTED)))
  names=sorted(re.findall(r'^\| `(\w+)` .*?\| (?:已接入|Leaves 共享) \|$', Path('notes/Carpet规则索引.md').read_text(),re.M))
  assert len(names)==492
+ names=[n for n in names if n not in OMITTED]
+ assert len(names)==492-len(OMITTED)
  pages=(len(names)+7)//8
  for p in range(1,pages+1):
   r=chat('carpet list implemented '+str(p),'返回分类',f'{p}/{pages}',f'已接入 ({len(names)})',*names[(p-1)*8:p*8])

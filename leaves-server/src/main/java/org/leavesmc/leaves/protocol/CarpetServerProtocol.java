@@ -106,7 +106,7 @@ public class CarpetServerProtocol implements LeavesProtocol {
             if (!online(player) || !hasClient(player)) return;
             String name = payload.nbt.getString("Rule").orElse("");
             String value = payload.nbt.getString("Value").orElse("");
-            if (!CarpetRuleRegistry.names().contains(name) || value.isBlank() || value.length() > 1024) return;
+            if (!CarpetRuleRegistry.isAvailable(name) || value.isBlank() || value.length() > 1024) return;
             respond(player, name, "carpet " + name + " " + value, true);
         });
     }
@@ -190,6 +190,7 @@ public class CarpetServerProtocol implements LeavesProtocol {
 
     public static void broadcast(Set<String> names) {
         if (clients.isEmpty() || !LeavesConfig.protocol.leavesCarpetSupport || GeneralCompatConfig.superSecretSetting) return;
+        if (names.stream().noneMatch(name -> !name.equals("removed") && CarpetRuleRegistry.isAvailable(name))) return;
         clients.values().removeIf(session -> !online(session.player));
         // A player may have missed several updates while rule broadcasts were disabled.
         if (names.contains("superSecretSetting")) {
@@ -212,7 +213,7 @@ public class CarpetServerProtocol implements LeavesProtocol {
     }
 
     private static void sendServerData(ServerPlayer player) {
-        sendRules(player, CarpetRuleRegistry.names(), true);
+        sendRules(player, CarpetRuleRegistry.availableNames(), true);
     }
 
     private static void sendRules(ServerPlayer player, Set<String> names, boolean full) {
@@ -234,13 +235,13 @@ public class CarpetServerProtocol implements LeavesProtocol {
         private static boolean dirty;
 
         public static void write(@NotNull CompoundTag tag) {
-            write(tag, CarpetRuleRegistry.names(), true, CarpetTranslations.languageFor(null));
+            write(tag, CarpetRuleRegistry.availableNames(), true, CarpetTranslations.languageFor(null));
         }
 
         private static void write(CompoundTag tag, Set<String> names, boolean full, String language) {
             CompoundTag rules = new CompoundTag();
             for (String name : names) {
-                if (name.equals("removed")) continue;
+                if (name.equals("removed") || !CarpetRuleRegistry.isAvailable(name)) continue;
                 var binding = CarpetRuleRegistry.get(name);
                 String value = switch (name) {
                     case "language" -> language; // The client has no "auto" option.
@@ -313,7 +314,7 @@ public class CarpetServerProtocol implements LeavesProtocol {
         }
 
         public static boolean hasRules() {
-            return !external.isEmpty() || !CarpetRuleRegistry.names().isEmpty();
+            return !external.isEmpty() || !CarpetRuleRegistry.availableNames().isEmpty();
         }
 
         private static void markDirty() {

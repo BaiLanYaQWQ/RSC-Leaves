@@ -180,6 +180,31 @@ public final class CarpetRuleRegistry {
         return RULES.keySet();
     }
 
+    /** Commands and wire data use this view. Configuration and API snapshots retain all bindings. */
+    public static Set<String> availableNames() {
+        return Available.NAMES;
+    }
+
+    public static boolean isAvailable(String name) {
+        return availableNames().contains(name);
+    }
+
+    public static void requireAvailable(String name) {
+        if (!isAvailable(name)) throw new CarpetTranslations.RuleError("error.unknownRule", name);
+    }
+
+    // Read the same startup setting as the other Org actions, after binding initialization.
+    private static final class Available {
+        static final Set<String> NAMES = load();
+
+        private static Set<String> load() {
+            if (CarpetOrgFinder.hidden()) return names();
+            var visible = new TreeSet<>(names());
+            visible.removeIf(CarpetRuleMetadata::isHidden);
+            return Collections.unmodifiableSet(visible);
+        }
+    }
+
     public static Binding get(String name) {
         Binding binding = RULES.get(name);
         if (binding == null) throw new CarpetTranslations.RuleError("error.unknownRule", name);

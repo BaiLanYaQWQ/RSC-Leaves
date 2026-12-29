@@ -75,6 +75,7 @@ public final class CarpetRuleChanges {
     static String change(String name, String text, Cause cause, CarpetTranslations language, boolean persist,
                          @Nullable CommandSourceStack source) {
         if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("Carpet requires the server thread");
+        CarpetRuleRegistry.requireAvailable(name);
         var binding = get(name);
         if (readOnly(name, source)) {
             if (name.equals("carpetCommandPermissionLevel")) throw new CarpetTranslations.RuleError("error.ownerOnly");

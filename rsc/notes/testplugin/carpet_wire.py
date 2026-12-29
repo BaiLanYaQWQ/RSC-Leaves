@@ -2,6 +2,7 @@
 from io import BytesIO
 from pathlib import Path
 import json
+import os
 import struct
 
 
@@ -45,13 +46,25 @@ def read_tag(payload):
     return result
 
 
+# Lophine 211e647 hides these Org entries by default. Test an explicit expectation
+# instead of inferring it from the packets being checked.
+HIDDEN = frozenset('''
+    applyToolEffectsImmediately forceRestock autoSyncPlayerStatus totemOfUndyingInvincibleTime
+    experienceOrbMerge quickShulker disableFurnaceDropExperience itemPickupRangeExpand
+    itemPickupRangeExpandPlayerControl truePeacefulMode fakePlayerAutoRestock noToolBreak
+'''.split())
+OMITTED = frozenset() if os.environ.get('CARPET_TEST_HIDDEN') == '1' else HIDDEN
+
+
 def expected_rules():
     fixture = json.loads(Path(__file__).with_name('wire_rules.json').read_text())
     def entries(group):
         return {(manager, name) for manager, names in fixture[group].items() for name in names}
     upstream, leaves = entries('upstream'), entries('leaves')
     assert len(upstream) == 533 and len(leaves) == 370 and not (upstream & leaves)
-    return upstream | leaves
+    for group in (upstream, leaves):
+        assert len([n for _, n in group if n in HIDDEN]) == len(HIDDEN) == 12
+    return {key for key in upstream | leaves if key[1] not in OMITTED}
 
 
 def check_rules(data, *changed):

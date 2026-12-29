@@ -79,7 +79,7 @@ public final class CarpetRuleMetadata {
 
     public static SortedSet<String> categories() {
         var result = new TreeSet<String>();
-        for (String name : CarpetRuleRegistry.names()) result.addAll(get(name).categories());
+        for (String name : CarpetRuleRegistry.availableNames()) result.addAll(get(name).categories());
         return Collections.unmodifiableSortedSet(result);
     }
 
