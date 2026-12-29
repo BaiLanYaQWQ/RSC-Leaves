@@ -20,16 +20,25 @@ Leaves 保留自己的 Gradle 和 paperweight 补丁序列。上游依赖 Folia 
 
 - `leaves.yml` 中的 `settings.protocol.leaves-carpet-support` 控制握手、规则和客户端命令。默认关闭。停用时立即清掉会话，重新启用时要求在线玩家重新握手。服务端 `/carpet` 仍可使用。
 - `carpet/general.yml` 保存常规规则。`movableAmethyst`、`creativeNoClip`、`renewableCoral`、`renewableDeepslate`、`renewableSponges`、`hopperCounters` 和 `hopperCountersUnlimitedSpeed` 共用 `leaves.yml`，避免双写。
-- `/carpet` 菜单、原有服务端命令和 `carpet:rule` 保存更改。通过 `carpet:hello` 的 `clientCommand` 直接改值默认只影响当前运行期，`setDefault` 或 `carpetAlwaysSetDefault` 可保存。重启项需要明确使用 `setDefault`。`carpetCommandPermissionLevel` 仍限文件修改。
-- 按 `Manager`、`Rule` 组合核对客户端协议。完整快照包含 Lophine 的 533 组及兼容旧 Leaves 所需的 370 组。计数包括扩展别名及 3 个 PCA 配置值，同一规则只维护一份服务端状态。`removed` 不上网。`language=auto` 按会话解析为具体语言。
+- `/carpet` 菜单、原有服务端命令和 `carpet:rule` 保存更改。通过 `carpet:hello` 的 `clientCommand` 直接改值默认只影响当前运行期，`setDefault` 或 `carpetAlwaysSetDefault` 可保存。重启项需要明确使用 `setDefault`。`carpetCommandPermissionLevel` 允许本机控制台及 4 级本人修改。`commandScriptACE` 同时验证调用者当前权限、新等级，持久化时再验证原默认等级。
+- 按 `Manager`、`Rule` 组合核对客户端协议。默认发出 521 组 Lophine 标识及 358 组 Leaves 兼容标识。显式开启 Org 隐藏功能时发出全部 533 + 370 组。计数包括扩展别名及 3 个 PCA 配置值，同一规则只维护一份服务端状态。`removed` 不上网。`language=auto` 按会话解析为具体语言。
 - 普通客户端命令沿用玩家自己的命令源、权限、插件事件、签名要求和频率检查。命令标识最长 1024，命令最长 16384，回执最多 12 行，每行 512 个 Unicode 码点。重新登录后，旧连接不能改写新会话。
 - `superSecretSetting` 会暂停规则广播和形状下发，恢复时推送完整快照。Paper 启动时的版本查询在新配置默认关闭，保留旧配置中的显式选择。
+
+## 功能边界
+
+- 494 个有效规则中有 492 项行为接入，包含 7 项 Leaves 共享设置。`ctrlQCraftingFix` 保留存储和同步，两种值下 26.3 已能用 Ctrl+Q 批量合成。`testRule` 是上游测试项。`removed` 为只读占位。
+- 隐藏的 12 项 Org 规则默认保存在配置和 API 快照里，不能直接在游戏内改写。开关 `config/carpetorgaddition/carpet-org-addition.json` → `enableHiddenFunction` 需重启。默认 `/carpet list` 显示 483 项含占位，`list implemented` 显示 480 项。开启后分别为 495 和 492。
+- Leaves 保留用户名约束。假人前后缀使用字母、数字、下划线或 `#none`，不采用非法值的二次确认。`/bot` 独立管理。影子玩家使用临时身份，恢复时检查真人存档变化，不能借用服主权限。
+- 保留 Paper 的事件取消语义。放置确认和死亡通知在对应插件事件通过后发出。脚本判断与原生操作分离，返回时重新检查操作人、目标和手中物品。伤害事件的 `cancel` 按上游跳过实际扣血，保留外层受击冷却等逻辑。
 
 ## 验证方法
 
 使用 JDK 25，在工作区运行 `./build.sh patches`、`./build.sh` 及 `python3 notes/testplugin/check_languages.py`。从仓库建立工作区的步骤见[工程文件](../README.md)。所有网络测试仅连接本机端口。使用独立平坦世界和测试账号，运行前备份测试配置，严禁把测试插件放进 RSC 正式服。
 
-[回环测试](testplugin/batch2wire.py)里的 `protocol`、`commands` 和 `gate` 分别覆盖握手及规则值、命令和临时配置、在线开关和 PCA。测试按[固定映射](testplugin/wire_rules.json)逐项核对。`gate` 和 `commands` 需要 `CarpetTester` 具备 OP 权限，`commands` 还需启用 `-Dcarpet.testWire=true` 的测试插件。`CarpetGuest` 用于验证普通玩家的拒绝路径。
+[回环测试](testplugin/batch2wire.py)里的 `protocol`、`commands` 和 `gate` 分别覆盖握手及规则值、命令和临时配置、在线开关和 PCA。测试按[固定映射](testplugin/wire_rules.json)逐项核对。`gate` 和 `commands` 需要 `CarpetTester` 具备 OP 权限，`commands` 还需启用 `-Dcarpet.testWire=true` 的测试插件。`CarpetGuest` 用于验证普通玩家的拒绝路径。开启 Org 隐藏功能的测试服需给 Python 客户端设置 `CARPET_TEST_HIDDEN=1`，测试按显式选择的预期值核对封包。
+
+[事件联测](testplugin/compat_scarpet.py)使用创造和生存模式切换、物品槽、原生数据包、临时应用和真实重生。`events`、`decisions`、`interactions`、`damage`、`explosions`、`vetoes` 六组均需一次性世界。`damage` 和 `vetoes` 使用普通难度，`vetoes` 还需要带 `-Dcarpet.testWire=true` 的测试插件。另有[后台任务与世界访问](testplugin/compat_scarpet_actors.py)、[命名锁](testplugin/compat_scarpet_lock.py)、[所有者与观察器](testplugin/compat_counter_owner.py)和[影子交还](testplugin/compat_fake_shadow.py)。
 
 [脚本样例](testplugin/fixtures/sctest.sc)来自所列 Lophine 基线中的 `assets/carpet/scripts/sctest.sc`。保留上游 [Carpet 许可](../../leaves-server/src/main/resources/assets/carpet/LICENSE)与 [Scarpet 说明](../../leaves-server/src/main/resources/assets/carpet/script-NOTICE.txt)。
 
@@ -44,9 +53,16 @@ Leaves 保留自己的 Gradle 和 paperweight 补丁序列。上游依赖 Folia 
 | `7576f68` | 完整解释器和受限模式分开起服。`.sc`、`.scl`、应用生命周期、异步计算、命令回执和普通玩家权限验证通过。另测日志、TISCM、假人、菜单和六种语言 |
 | `0ef6eb1` | 438 项集成，实测移动、调试和原版 Ctrl+Q 批量合成 |
 | `ff4bddf` | 480 项集成，全量补丁应用和构建通过。隔离服四阶段自测、Scarpet 主线程回调、14 组完整模式回环、非管理员权限、日志、tick 与 TISCM 通过。玩家交互和脚本世界事件继续核对 |
+| `eeedfff` | 492 项接入。实测寻路、守卫者转换、潜影贝导弹、共享飞行与 AMS 写入。计数表示已有行为实现，单项复验范围另记 |
+| `85c8a3c` | 脚本热关闭、应用命令撤销、重载、命名锁与正常停服回写。相同世界重启后重新读到 `{rsc:42}` |
+| `2de60f7` | 真实生存放置取消和放行、换手失效、挤奶取消和放行、物品 NBT 快照、24 个并发任务和命名锁复验通过 |
+| `8d59e59` | 伤害取消与放行、实体死亡和移除、玩家死亡与客户端重生通过 |
+| `5afc342` | 真实 TNT 与独立任务爆炸回调通过。完整插件套件另发现观察器测试绕过公开 API，已在 `c72f555` 修正 |
 
 ## Scarpet 模式
 
 `settings.protocol.leaves-carpet-full-scarpet` 是启动配置。Carpet 协议开启时，默认使用完整解释器。受信任的管理员及本机控制台可以执行代码。`commandScript` 控制命令入口，`commandScriptACE` 可收紧执行权限。即使把后者设为 `0`，普通玩家仍不能通过 `/script` 执行代码。发布应用前还要检查应用自己提供的命令和事件。
 
 完整模式可加载主世界 `scripts/` 中的应用，使用 `.scl` 库、记分板写入和异步任务。启用前请检查本地文件和 `scriptsAutoload`。将 `leaves-carpet-full-scarpet` 设为 `false` 并重启可沿用原有受限解释器。原部署说明中的只读、遍历范围和执行预算适用于该模式。
+
+完整解释器按上游允许读取位置时请求区块。`block`、`top`、方块库存等读取可能加载区块，遍历大范围前可先用 `loaded` 判断。`/script run` 和定时回调执行期间抑制嵌套事件，独立任务允许事件。受限模式仍拒绝读取未加载区块。

@@ -7,10 +7,10 @@
 | 范围 | 状态 |
 | --- | --- |
 | 可回退版本 | [`carpet-267`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-267) 和原始 [`carpet-156`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-156) 已通过构建、隔离服回归和重启检查 |
-| Carpet 规则 | 开发分支已接入 492/494 项行为，含 7 项 Leaves 共享设置。游戏内用 `/carpet list implemented` 查看，详情见[规则索引](rsc/notes/Carpet规则索引.md) |
-| 假人 | 保留 Leaves 的 `/bot` 和背包动作按钮。Carpet 使用 `/player`，两套常驻数据分开保存。测试分支已验证玩家离线时的影子接管和重连交还 |
+| Carpet 规则 | [规则索引](rsc/notes/Carpet规则索引.md)列出 494 项配置，492 项已接入行为，含 7 项 Leaves 共享设置。默认隐藏 12 项 Org 规则，`/carpet list implemented` 显示 480 项 |
+| 假人 | 保留 Leaves 的 `/bot` 和背包动作按钮。Carpet 使用 `/player`，两套常驻数据分开保存。关闭常驻时也保存背包。支持玩家离线时的影子接管和重连交还 |
 | Scarpet | 完整模式支持应用、异步任务、重载和停服写回。也可切换到原有的受限模式 |
-| 仍在验证 | `port/carpet-26.3` 正在补齐实体交互、伤害和爆炸回调。规则接入数量与实测范围分别记录 |
+| 仍在验证 | 已实测放置、实体交互、伤害、死亡、重生和爆炸。正在 `port/carpet-26.3` 验证插件取消、存档故障和两种 Org 配置 |
 
 [上次整体验收](rsc/logs/carpet-267-checks.log) · [移植记录](rsc/notes/RSC-Carpet.md) · [验证清单](rsc/notes/carpet-验证清单.md)
 
@@ -47,7 +47,7 @@ settings:
     leaves-carpet-full-scarpet: true
 ```
 
-在本服副本里，我按这几步验收后再换核心。
+在本服的测试副本里，我按以下顺序验收。
 
 1. 先检查主世界的 `scripts/`，只保留可信脚本。开启完整 Scarpet 后，脚本可以修改世界和执行命令，`scriptsAutoload` 默认开启。`block`、`top` 等查询可能加载区块，写大范围扫描前先用 `loaded` 检查。要沿用旧版受限模式，把 `leaves-carpet-full-scarpet` 设为 `false` 再启动。
 2. 重启后用管理员账号运行 `/carpet list implemented`、`/player list` 和 `/script run 6*7`，核对脚本结果为 `42`。用装有 Carpet 的客户端重新登录，核对规则值。
@@ -55,7 +55,17 @@ settings:
 
 只有 4 级管理员本人或本机控制台能通过命令修改 `carpetCommandPermissionLevel`。修改正式服权限前，先在副本里用普通玩家和管理员账号各测一次。
 
-Paper 的启动版本查询在新配置中默认关闭。已有配置保留原来的选择，开关位置见[部署说明](rsc/server/部署说明.md)。
+## 本服常用设置
+
+| 我需要的功能 | 配置或命令 |
+| --- | --- |
+| 中文菜单 | `/carpet language zh_cn`，也可用 `auto` 跟随客户端 |
+| Carpet 假人 | `/player DemoBot spawn` → `/player DemoBot attack interval 12` → `/player DemoBot stop` → `/player DemoBot kill` |
+| 重启自动上线 | `/carpet fakePlayerResident true`，需要恢复动作时再开 `fakePlayerReloadAction` |
+| 隐藏的 Org 功能 | 在 `config/carpetorgaddition/carpet-org-addition.json` 中将 `enableHiddenFunction` 设为 `true`，重启后可见全部 492 项已接入规则。此开关也开放基岩等动作，本服默认关闭 |
+| 关闭 Paper 启动检查 | 新配置默认关闭。旧服在 `config/paper-global.yml` 将 `update-checker.enabled` 设为 `false` 后重启。手动 `/version` 仍可能联网 |
+
+`ctrlQCraftingFix` 和 `testRule` 可以保存和同步。26.3 在两种设置下都已支持 Ctrl+Q 批量合成，`testRule` 是上游测试项。规则总数不含 `removed` 占位。详细配置、存档路径和旧版脚本限制见[部署说明](rsc/server/部署说明.md)。
 
 ## 升级和回滚
 

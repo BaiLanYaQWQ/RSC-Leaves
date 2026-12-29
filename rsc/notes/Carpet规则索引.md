@@ -2,16 +2,16 @@
 
 对照 Lophine 26.3 `211e647`。表中默认值是 Java 声明值，启动时 7 项共享规则以现有 `leaves.yml` 为准。`settings.` 开头的路径在 `leaves.yml`，其余路径在 `carpet/general.yml`。
 
-**热改只表示规则值能保存、读取和同步，不表示该规则的游戏行为已移植。** 491 项支持命令热改，1 项只允许修改文件后重载，2 项只在重启时应用，另有 1 个只读占位。
+**热改只表示规则值能保存、读取和同步，不表示该规则的游戏行为已移植。** 492 项支持命令热改，其中 `carpetCommandPermissionLevel` 只允许 4 级玩家本人或本机控制台通过命令修改。2 项只在重启时应用，另有 1 个只读占位。
 
-当前已有 **492 项**行为接入（含 7 项 Leaves 共享），2 项仅存储和同步。
+当前已有 **492 项**行为接入（含 7 项 Leaves 共享），2 项仅存储和同步。默认隐藏 12 项 Org 规则，游戏内 `/carpet list implemented` 因此显示 480 项。`ctrlQCraftingFix` 两种值下均由 26.3 提供批量合成，`testRule` 是测试项。
 本批行为及测试边界见 [验证清单](carpet-验证清单.md)。两套假人各自保存背包开关。
 
 ## 特殊项（4）
 
 | 规则 | 类型 | 声明默认值 | 配置路径 | 变更方式 | 接入情况 |
 |---|---|---|---|---|---|
-| `carpetCommandPermissionLevel` | `String` | `ops` | `carpet.carpetCommandPermissionLevel` | 文件后重载 | 已接入 |
+| `carpetCommandPermissionLevel` | `String` | `ops` | `carpet.carpetCommandPermissionLevel` | 服主热改 | 已接入 |
 | `experimentalMinecartEnabled` | `boolean` | `false` | `ams.experimentalMinecartEnabled` | 重启 | 已接入 |
 | `largeShulkerBox` | `boolean` | `false` | `ams.largeShulkerBox` | 重启 | 已接入 |
 | `removed` | `boolean` | `true` | `—` | 只读占位 | 占位 |

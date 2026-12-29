@@ -306,6 +306,8 @@ settings:
     # 是否开启 Xaero 的世界地图 协议支持。
     xaero-map-server-id: -1269052074
     # Xaero 的世界地图使用此唯一标识符确定服务器，请确保每个服务器使用唯一的标识符。 这是一个 int 范围内的随机值。如果你不清楚这个范围，请使用服务器生成的随机值。
+    leaves-carpet-full-scarpet: true
+    # 仅在启用 Carpet 协议后加载完整 Scarpet。停服修改并重启，使用前检查主世界 scripts/。
     leaves-carpet-support: false
     # 是否开启 Carpet 客户端握手和规则同步。客户端修改规则需要 leaves.command.carpet 权限；此开关不影响服务端 /carpet 命令。
     rei-server-protocol: false
