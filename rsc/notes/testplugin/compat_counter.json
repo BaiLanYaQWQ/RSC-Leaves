@@ -91,5 +91,22 @@
   "tooledTNT": "计算爆炸方块掉落时使用引发爆炸的生物主手工具及其附魔。",
   "vaultBlacklistDisabled": "允许重复开锁宝库，关闭后恢复此前的领奖记录。",
   "largeBarrel": "允许两个桶底相对的木桶组成 54 格大木桶，支持漏斗、比较器、锁和插件打开事件。",
-  "dispensersFireDragonBreath": "允许发射器消耗龙息瓶，在前方产生持续扩散的龙息伤害云。"
+  "dispensersFireDragonBreath": "允许发射器消耗龙息瓶，在前方产生持续扩散的龙息伤害云。",
+  "bambooCollisionBoxDisabled": "移除竹子的实体碰撞箱，保留选取轮廓。",
+  "bambooModelNoOffset": "取消竹子和竹笋模型的随机水平偏移。",
+  "pointedDripstoneCollisionBoxDisabled": "移除滴水石锥的实体碰撞箱，保留选取轮廓。",
+  "blowUpEverything": "将方块爆炸抗性视为零，保留 Paper 对不可破坏方块的保护。",
+  "easyGetPitcherPod": "玩家采收瓶子草时额外掉落 2 至指定数量的荚果，0 为关闭。",
+  "easyMaxLevelBeacon": "信标正下方有一个有效基座方块时即可达到满级。",
+  "enhancedWorldEater": "覆盖高抗性方块的爆炸抗性，排除基岩、铁砧和末地传送方块。",
+  "fertilizableSmallFlower": "对小型花和孢子花使用骨粉可掉落一朵同种花。",
+  "foliageGenerateDisabled": "生成树木和巨型菌类时省略树叶与菌盖。",
+  "fullMoonEveryDay": "让服务端的月相亮度判定始终使用满月。",
+  "furnaceSmeltingTimeController": "指定熔炉类方块的冶炼时间，单位为游戏刻，-1 恢复配方和倍率。",
+  "superBow": "允许弓同时拥有无限和经验修补。",
+  "headHunter": "未开启保留物品栏时，玩家死亡掉落带本人档案的头颅，插件可取消或调整掉落。",
+  "flippinCactusExtras": "启用仙人掌扳手后，额外支持旋转木桶、合成器、雕纹书架和展示架。",
+  "flippinCactusSoundEffect": "仙人掌扳手成功旋转时播放指定音效，0 关闭，1 至 5 选择音效。",
+  "redstoneComponentSound": "右键切换阳光探测器、红石粉和中继器时播放音效。",
+  "stringDupeReintroduced": "允许绊线钩更新时恢复刚被移除的绊线，兼容 Leaves 旧版绊线设置。"
 }

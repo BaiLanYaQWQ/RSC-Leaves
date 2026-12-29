@@ -180,8 +180,12 @@ public final class CarpetFakeMenus {
         private final Contents contents;
 
         PlayerMenu(int id, Inventory viewer, ServerPlayer target, boolean command, boolean ender, boolean buttons) {
-            super(ender ? MenuType.GENERIC_9x3 : MenuType.GENERIC_9x6, id, viewer,
-                new Contents(target, ender ? target.getEnderChestInventory() : target.getInventory(), ender ? 27 : 54, buttons), ender ? 3 : 6);
+            this(id, viewer, target, command, ender, buttons, ender ? target.getEnderChestInventory().getContainerSize() : 54);
+        }
+
+        private PlayerMenu(int id, Inventory viewer, ServerPlayer target, boolean command, boolean ender, boolean buttons, int size) {
+            super(size == 27 ? MenuType.GENERIC_9x3 : MenuType.GENERIC_9x6, id, viewer,
+                new Contents(target, ender ? target.getEnderChestInventory() : target.getInventory(), size, buttons), size / 9);
             this.viewer = (ServerPlayer) viewer.player;
             this.target = target;
             this.command = command;

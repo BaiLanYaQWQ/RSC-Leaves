@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 13:56:00 +0800
+Subject: [PATCH] Carpet AMS refresh expanded Bukkit ender chest
+
+Adapted from Lophine Carpet AMS for Leaves 26.3.
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftHumanEntity.java b/src/main/java/org/bukkit/craftbukkit/entity/CraftHumanEntity.java
+index b461beae03e0228f7a6de2f133b548deb925bd02..99f8e0fe0018a2eeda1f843dd6ca8390f65bf7cf 100644
+--- a/src/main/java/org/bukkit/craftbukkit/entity/CraftHumanEntity.java
++++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftHumanEntity.java
+@@ -82,7 +82,7 @@ import org.jetbrains.annotations.Nullable;
+ public class CraftHumanEntity extends CraftLivingEntity implements HumanEntity {
+ 
+     private CraftInventoryPlayer inventory;
+-    private final CraftInventory enderChest;
++    private CraftInventory enderChest;
+     protected final PermissibleBase perm = new PermissibleBase(this);
+     private boolean op;
+     private GameMode mode;
+@@ -121,6 +121,9 @@ public class CraftHumanEntity extends CraftLivingEntity implements HumanEntity {
+ 
+     @Override
+     public Inventory getEnderChest() {
++        // A save with occupied high slots may replace the default ender chest during login.
++        var current = this.getHandle().getEnderChestInventory();
++        if (this.enderChest.getInventory() != current) this.enderChest = new CraftInventory(current);
+         return this.enderChest;
+     }
+ 

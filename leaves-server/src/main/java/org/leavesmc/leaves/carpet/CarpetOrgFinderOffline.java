@@ -38,6 +38,7 @@ import java.util.function.Predicate;
 
 /** Read one immutable file snapshot at a time. All game objects stay on the main thread. */
 final class CarpetOrgFinderOffline implements CarpetOrgFinder.Query {
+    private static final Identifier TAKE_XP = Identifier.fromNamespaceAndPath("carpet-org-addition", "take_offline_experience");
     private static final Identifier OPEN = Identifier.fromNamespaceAndPath("carpet-org-addition", "open_inventory");
     private static final Identifier QUERY_NAME = Identifier.fromNamespaceAndPath("carpet-org-addition", "query_player_name");
     private final Path directory;
@@ -122,7 +123,9 @@ final class CarpetOrgFinderOffline implements CarpetOrgFinder.Query {
                     var amount = CarpetOrgExperience.read(data.getIntOr("XpLevel", 0), data.getFloatOr("XpP", 0));
                     if (amount.signum() > 0) {
                         total = total.add(amount);
-                        rows.add(Component.empty().append(name(target)).append(" XP ×" + amount));
+                        var line = Component.empty().append(name(target)).append(" XP ×" + amount);
+                        if (CarpetOrgOfflineExperience.available(player)) line.append(button(TAKE_XP, target.id(), false, " [Take]"));
+                        rows.add(line);
                     }
                 } else {
                     add(player, data, false);
@@ -184,9 +187,10 @@ final class CarpetOrgFinderOffline implements CarpetOrgFinder.Query {
     }
 
     static boolean customClick(ServerPlayer player, Identifier id, Optional<Tag> payload) {
-        if (!OPEN.equals(id) && !QUERY_NAME.equals(id)) return false;
+        if (!OPEN.equals(id) && !QUERY_NAME.equals(id) && !TAKE_XP.equals(id)) return false;
         var source = player.createCommandSourceStack();
-        if (!(payload.orElse(null) instanceof CompoundTag data) || !allowed(source)
+        if (!org.leavesmc.leaves.LeavesConfig.protocol.leavesCarpetSupport
+                || !(payload.orElse(null) instanceof CompoundTag data) || !allowed(source)
                 || !CarpetOrgPages.acceptVersion(player, data)) return true;
         UUID uuid;
         try {
@@ -195,7 +199,11 @@ final class CarpetOrgFinderOffline implements CarpetOrgFinder.Query {
             return true;
         }
         var known = source.getServer().services().nameToIdCache().get(uuid);
-        if (QUERY_NAME.equals(id)) {
+        if (TAKE_XP.equals(id)) {
+            if (!CarpetOrgOfflineExperience.take(player, known.orElseGet(() -> new NameAndId(uuid, uuid.toString())))) {
+                player.sendSystemMessage(Component.literal("Offline experience unavailable"));
+            }
+        } else if (QUERY_NAME.equals(id)) {
             player.sendSystemMessage(Component.literal(known.map(NameAndId::name).orElse(uuid.toString())));
         } else if (CarpetCommandPermissions.canUse(source, FakePlayerCompatConfig.commandPlayer)) {
             boolean ender = data.getBooleanOr("ender", data.getStringOr("inventory_type", "").equals("ender_chest"));

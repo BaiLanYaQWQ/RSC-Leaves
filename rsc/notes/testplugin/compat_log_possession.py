@@ -1,0 +1,248 @@
+"""Only use with a disposable offline 26.3 loopback server, an OP named CarpetTester and an unused AttachProbe.
+Run at the workspace root after applying the source patches. Does not require a modded client.
+    python3 -B -u notes/testplugin/compat_log_possession.py PORT\nTo also exercise a whitelisted CarpetGuest, temporary commandPossession toggles and disconnects,\nuse COMPAT_POSSESSION_EXTENDED=1 with the default commandPossession ops setting.
+"""
+import hashlib
+import os
+import runpy
+import struct
+import sys
+import time
+import uuid
+from pathlib import Path
+
+port = int(sys.argv[1])
+assert port != 25565
+account, bot = "CarpetTester", os.environ.get("COMPAT_POSSESSION_BOT", "AttachProbe")
+assert bot.isascii() and bot.isalnum() and len(bot) <= 16 and bot != account
+sys.argv = [sys.argv[0], str(port), account, "_compat_helpers"]
+mc = runpy.run_path(str(Path(__file__).with_name("batch2wire.py")))
+ids, send, recv, vi, read, string = (mc[key] for key in ("ids", "send", "recv", "vi", "read", "string"))
+offline = uuid.UUID(bytes=hashlib.md5(("OfflinePlayer:" + account).encode()).digest(), version=3).bytes
+
+
+def issue(text):
+    time.sleep(0.14)
+    send(ids["SERVERBOUND_CHAT_COMMAND"], string(text))
+
+
+def play():
+    key, data = recv()
+    if key == ids["CLIENTBOUND_DISCONNECT"]:
+        raise ValueError(data.read(380))
+    if key == ids["CLIENTBOUND_KEEP_ALIVE"]:
+        send(ids["SERVERBOUND_KEEP_ALIVE"], data.read())
+    elif key == ids["CLIENTBOUND_PING"]:
+        send(ids["SERVERBOUND_PONG"], data.read())
+    elif key == ids["CLIENTBOUND_CHUNK_BATCH_FINISHED"]:
+        send(ids["SERVERBOUND_CHUNK_BATCH_RECEIVED"], struct.pack(">f", 12.0))
+    elif key == ids["CLIENTBOUND_PLAYER_POSITION"]:
+        tid = read(data)
+        position = data.read(24)
+        data.read(24)
+        send(ids["SERVERBOUND_ACCEPT_TELEPORTATION"], vi(tid) + position + data.read(8))
+        send(ids["SERVERBOUND_PLAYER_LOADED"])
+    return key, data.read()
+
+
+def check(text, *expected):
+    issue(text)
+    sentinel = "compat-end-" + str(time.monotonic_ns())
+    issue('tellraw @s "' + sentinel + '"')
+    messages = bytearray()
+    until = time.monotonic() + 8
+    while time.monotonic() < until:
+        key, data = play()
+        if key == ids["CLIENTBOUND_SYSTEM_CHAT"]:
+            if sentinel.encode() in data:
+                break
+            messages += data
+        if key == ids["CLIENTBOUND_START_CONFIGURATION"]:
+            raise AssertionError(("unexpected switch", text, messages[:500]))
+    else:
+        raise AssertionError((text, messages[:500]))
+    for value in expected:
+        assert value.encode() in messages, (text, value, messages[:500])
+    print("PASS", text, len(messages))
+    return messages
+
+
+def switch(text, attaching):
+    issue(text)
+    messages = bytearray()
+    until = time.monotonic() + 10
+    while time.monotonic() < until:
+        key, data = play()
+        if key == ids["CLIENTBOUND_START_CONFIGURATION"]:
+            print("START", text)
+            send(ids["SERVERBOUND_CONFIGURATION_ACKNOWLEDGED"])
+            break
+        if key == ids["CLIENTBOUND_SYSTEM_CHAT"]:
+            messages += data
+    else:
+        raise AssertionError((text, "no start", messages[:500]))
+    while time.monotonic() < until:
+        key, data = recv()
+        if key == 2:
+            raise ValueError(data.read(400))
+        if key == 4:
+            send(4, data.read())
+        elif key == 3:
+            send(3)
+            break
+    else:
+        raise AssertionError((text, "no finish"))
+    entity_id = None
+    positioned = confirmed = tab = False
+    chunks = 0
+    owner = bot if attaching else account
+    until = time.monotonic() + 20
+    while time.monotonic() < until:
+        key, data = play()
+        if key == ids["CLIENTBOUND_LOGIN"]:
+            entity_id = struct.unpack(">i", data[:4])[0]
+        elif key == ids["CLIENTBOUND_PLAYER_INFO_UPDATE"]:
+            tab = tab or offline + string(owner) in data
+        elif key == ids["CLIENTBOUND_PLAYER_POSITION"]:
+            positioned = True
+        elif key == ids["CLIENTBOUND_LEVEL_CHUNK_WITH_LIGHT"]:
+            chunks += 1
+        elif key == ids["CLIENTBOUND_SYSTEM_CHAT"]:
+            messages += data
+            confirmed = confirmed or (b"attached" if attaching else b"detached") in data.lower()
+        if entity_id is not None and tab and positioned and confirmed and chunks > 0:
+            print("PASS", text, "id", entity_id, "tab", owner, "chunks", chunks, "teleport acknowledged")
+            return entity_id
+    raise AssertionError((text, entity_id, tab, positioned, confirmed, chunks, messages[:800]))
+
+
+def slot(player, value, label):
+    check('execute if data entity ' + player + ' {SelectedItemSlot:' + str(value) + '} run tellraw @s "' + label + '"', label)
+
+
+def guest_denied():
+    guest = os.environ.get("COMPAT_LOG_GUEST", "CarpetGuest")
+    assert guest.isalnum() and guest != account
+    previous = sys.argv[2]
+    sys.argv[2] = guest
+    try:
+        other = runpy.run_path(str(Path(__file__).with_name("batch2wire.py")))
+    finally:
+        sys.argv[2] = previous
+    try:
+        other["send"](ids["SERVERBOUND_CHAT_COMMAND"], string("possession attach " + bot))
+        until = time.monotonic() + 8
+        while time.monotonic() < until:
+            key, packet = other["recv"]()
+            if key == ids["CLIENTBOUND_KEEP_ALIVE"]:
+                other["send"](ids["SERVERBOUND_KEEP_ALIVE"], packet.read())
+            elif key == ids["CLIENTBOUND_SYSTEM_CHAT"] and b"fake" in packet.read():
+                print("PASS non-owner guest denied despite commandPossession true")
+                return
+            elif key in (ids["CLIENTBOUND_DISCONNECT"], ids["CLIENTBOUND_START_CONFIGURATION"]):
+                raise AssertionError(("unexpected guest response", key, packet.read(300)))
+        raise AssertionError("guest error not received")
+    finally:
+        other["raw"].close()
+        other["conn"].close()
+
+
+def reconnect():
+    global mc, send, recv
+    mc["raw"].close()
+    mc["conn"].close()
+    time.sleep(0.7)
+    mc = runpy.run_path(str(Path(__file__).with_name("batch2wire.py")))
+    send, recv = mc["send"], mc["recv"]
+    check("player list", bot)
+
+
+def dropped_configuration():
+    issue("possession attach " + bot)
+    until = time.monotonic() + 8
+    while time.monotonic() < until:
+        key, data = play()
+        if key == ids["CLIENTBOUND_START_CONFIGURATION"]:
+            send(ids["SERVERBOUND_CONFIGURATION_ACKNOWLEDGED"])
+            while time.monotonic() < until:
+                key, data = recv()
+                if key == 3:
+                    reconnect()
+                    print("PASS reconnect after dropping a configuration exchange")
+                    return
+                if key == 4:
+                    send(4, data.read())
+                if key == 2:
+                    raise ValueError(data.read(300))
+    raise AssertionError("configuration exchange not reached")
+
+
+def run():
+    assert bot.encode() not in check("player list")
+    check("possession attach " + account, "fake")
+    check("possession detach", "attached")
+    # Choose a different selected slot than the real player. Never alter the account inventory.
+    initial = None
+    for n in range(9):
+        key = "account-slot-" + str(n)
+        if key.encode() in check('execute if data entity @s {SelectedItemSlot:' + str(n) + '} run tellraw @s "' + key + '"'):
+            initial = n
+            break
+    assert initial is not None
+    target = (initial + 4) % 9
+    created = attached = changed = False
+    try:
+        check("player " + bot + " spawn", bot)
+        created = True
+        check("player list", bot)
+        body_id = switch("possession attach " + bot, True)
+        attached = True
+        check('execute if entity @s[name=' + account + '] run tellraw @s "sender-ok"', "sender-ok")
+        check("possession attach " + bot, "attach")
+        send(ids["SERVERBOUND_SET_CARRIED_ITEM"], struct.pack(">h", target))
+        send(ids["SERVERBOUND_CLIENT_TICK_END"])
+        slot(bot, target, "body-ok")
+        slot("@s", initial, "account-ok")
+        account_id = switch("possession detach", False)
+        attached = False
+        assert account_id != body_id
+        slot(bot, target, "body-after")
+        slot("@s", initial, "account-after")
+        if os.environ.get("COMPAT_POSSESSION_EXTENDED"):
+            changed = True
+            check("carpet commandPossession true", "commandPossession")
+            guest_denied()
+            assert switch("possession attach " + bot, True) == body_id
+            attached = True
+            assert switch("carpet commandPossession false", False) == account_id
+            attached = False
+            check("carpet commandPossession ops", "commandPossession")
+            changed = False
+            dropped_configuration()
+            assert switch("possession attach " + bot, True) == body_id
+            reconnect()
+            print("PASS account rejoined after disconnecting during active possession")
+        assert switch("possession attach " + bot, True) == body_id
+        attached = True
+        restored = switch("player " + bot + " kill", False)
+        assert restored != body_id
+        if not os.environ.get("COMPAT_POSSESSION_EXTENDED"):
+            assert restored == account_id
+        created = attached = False
+        assert bot.encode() not in check("player list")
+        slot("@s", initial, "account-restored")
+        check("possession detach", "attached")
+    finally:
+        if attached:
+            issue("possession detach")
+            time.sleep(0.35)
+        if created:
+            issue("player " + bot + " kill")
+            time.sleep(0.3)
+    print("PASS account command identity, bot-only inventory input, repeated reconfiguration and forced return on removal")
+
+
+try:
+    run()
+finally:
+    mc["conn"].close()

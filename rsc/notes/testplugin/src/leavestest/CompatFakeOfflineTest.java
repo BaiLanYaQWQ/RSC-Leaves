@@ -32,13 +32,19 @@ final class CompatFakeOfflineTest {
         Path file = list.playerIo.getPlayerDir().toPath().resolve(target.id() + ".dat");
         Path backup = file.resolveSibling(file.getFileName() + "_old");
         check(Files.notExists(file) && Files.notExists(backup) && !list.isOp(viewer.nameAndId()), "unused UUIDs");
+        Path viewerFile = file.resolveSibling(viewer.getStringUUID() + ".dat");
+        Path viewerBackup = viewerFile.resolveSibling(viewerFile.getFileName() + "_old");
+        check(Files.notExists(viewerFile) && Files.notExists(viewerBackup), "unused viewer UUID");
         boolean op = false;
         try {
             rules.set("playerCommandOpenPlayerInventory", "true");
             rules.set("playerCommandOpenPlayerInventoryOption", "all_player");
             fixture.getInventory().setItem(2, new ItemStack(Items.GOLD_INGOT, 3));
             fixture.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+            fixture.carpetLoadEnderChest(java.util.List.of(new net.minecraft.world.ItemStackWithSlot(53, new ItemStack(Items.EMERALD, 5))));
+            check(fixture.getBukkitEntity().getEnderChest().getSize() == 54, "expanded Bukkit view");
             fixture.getEnderChestInventory().setItem(4, new ItemStack(Items.BREAD, 2));
+            org.leavesmc.leaves.carpet.CarpetOrgExperience.write(fixture, java.math.BigInteger.valueOf(90));
             list.playerIo.save(fixture);
             PhaseTwoPlayer.remove(fixture);
             fixture = null;
@@ -65,6 +71,8 @@ final class CompatFakeOfflineTest {
             check(open(viewer, target, true) == 1, "open ender chest");
             menu = viewer.containerMenu;
             check(menu.getSlot(4).getItem().getCount() == 2, "decoded ender chest");
+            check(menu.getSlot(53).getItem().getCount() == 5 && menu.getType() == net.minecraft.world.inventory.MenuType.GENERIC_9x6,
+                "retained offline high ender slots");
             menu.clicked(4, 0, ContainerInput.PICKUP, viewer);
             menu.clicked(6, 0, ContainerInput.PICKUP, viewer);
             var ender = read(file);
@@ -84,6 +92,8 @@ final class CompatFakeOfflineTest {
             menu.clicked(5, 0, ContainerInput.PICKUP, viewer);
             check(menu.getCarried().isEmpty() && viewer.getInventory().isEmpty() && concurrent.equals(read(file))
                 && !menu.stillValid(viewer), "stale edit rollback");
+            viewer.closeContainer();
+            offlineXp(viewer, target, file, viewerFile, viewerBackup);
             Bukkit.getLogger().info("[FAKE] PASS offline access, equipment decoding, backup, login invalidation and stale edit rollback");
         } finally {
             viewer.closeContainer();
@@ -92,9 +102,46 @@ final class CompatFakeOfflineTest {
             PhaseTwoPlayer.remove(fixture);
             Files.deleteIfExists(file);
             Files.deleteIfExists(backup);
+            Files.deleteIfExists(viewerFile);
+            Files.deleteIfExists(viewerBackup);
             rules.set("playerCommandOpenPlayerInventory", "false");
             rules.set("playerCommandOpenPlayerInventoryOption", "fake_player");
         }
+    }
+
+    private void offlineXp(ServerPlayer viewer, NameAndId target, Path file, Path viewerFile, Path viewerBackup) throws Exception {
+        var id = net.minecraft.resources.Identifier.fromNamespaceAndPath("carpet-org-addition", "take_offline_experience");
+        var data = new CompoundTag();
+        data.putString("uuid", target.id().toString());
+        data.putInt("data_version", 1);
+        var source = viewer.createCommandSourceStack();
+        var finder = server.getCommands().getDispatcher().getRoot().getChild("finder");
+        Runnable click = () -> org.leavesmc.leaves.carpet.CarpetOrgPages.customClick(viewer, id, java.util.Optional.of(data));
+        rules.set("commandXpTransfer", "false");
+        click.run();
+        check(read(file).getIntOr("XpLevel", -1) > 0 && Files.notExists(viewerFile), "XP disabled");
+        rules.set("commandXpTransfer", "ops");
+        if (!finder.getChild("xp").canUse(source)) {
+            click.run();
+            check(read(file).getIntOr("XpLevel", -1) > 0 && Files.notExists(viewerFile), "hidden XP disabled");
+            return;
+        }
+        click.run();
+        var claimed = org.leavesmc.leaves.carpet.CarpetOrgExperience.read(viewer);
+        check(read(file).getIntOr("XpLevel", -1) == 0 && claimed.intValueExact() == 90, "XP claim");
+        click.run();
+        check(org.leavesmc.leaves.carpet.CarpetOrgExperience.read(viewer).equals(claimed), "XP duplicate");
+        // Restore the viewer state just before the first credit. The source save already holds its debit.
+        var key = new org.bukkit.NamespacedKey("leaves", "carpet_org_xp_claim");
+        String token = read(viewerBackup).getCompoundOrEmpty("BukkitValues").getStringOr(key.toString(), "");
+        check(!token.isEmpty(), "XP saved receipt");
+        viewer.getBukkitEntity().getPersistentDataContainer().set(key, org.bukkit.persistence.PersistentDataType.STRING, token);
+        org.leavesmc.leaves.carpet.CarpetOrgExperience.write(viewer, java.math.BigInteger.ZERO);
+        viewer.getBukkitEntity().saveData();
+        click.run();
+        check(org.leavesmc.leaves.carpet.CarpetOrgExperience.read(viewer).equals(claimed)
+                && !read(viewerFile).getCompoundOrEmpty("BukkitValues").contains(key.toString()), "XP recovery");
+        Bukkit.getLogger().info("[FAKE] PASS opt-in offline XP permission, atomic debit, duplicate rejection and restart recovery");
     }
 
     private int open(ServerPlayer viewer, NameAndId target, boolean ender) throws Exception {

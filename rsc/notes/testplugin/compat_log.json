@@ -77,5 +77,9 @@
   "synchronizedLightThread": "每个世界刻开始时等待先前提交的光照任务，同时处理所依赖的区块任务。不能与 suppressed 或 off 同时开启。",
   "poiUpdates": "控制方块状态变化是否增删村民工作站、床和传送门等兴趣点记录。",
   "totallyNoBlockUpdate": "禁用队列式和即时邻居更新器的方块更新与状态更新。",
-  "commandPossession": "控制 /possession 命令的权限。用 attach <假人> 接管自己可管理且权限不高于自己的在线 Carpet 假人，聊天和命令由原账号执行。用 detach 回到原账号，假人离线或权限变化时自动返回。"
+  "commandPossession": "控制 /possession 命令的权限。用 attach <假人> 接管自己可管理且权限不高于自己的在线 Carpet 假人，聊天和命令由原账号执行。用 detach 回到原账号，假人离线或权限变化时自动返回。",
+  "antiCheatDisabled": "放宽 Carpet 涵盖的玩家及载具位移和悬空检查，允许耐久足够的鞘翅直接滑翔，并将方块和实体交互距离下限提升至 32 格。",
+  "fastRedstoneDust": "启用 Carpet 红石粉广度优先更新算法，减少重复通知并保留插件红石事件。关闭时继续使用当前世界的 Paper 红石实现。",
+  "fasterMovement": "将玩家移动速度设为 Ⅰ 至 Ⅴ 对应的 0.2 至 0.6。VANILLA 继续使用玩家移动速度属性。",
+  "fasterMovementController": "控制快速移动的生效维度，可选主世界、下界、末地或所有维度。"
 }

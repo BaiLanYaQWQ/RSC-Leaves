@@ -101,6 +101,7 @@ final class CompatCounterTest implements Listener, CommandSource {
             new CompatCounterPortalTest(this).run(player);
             new CompatCounterTisTest(this).run(player);
             new CompatCounterBarrelTest(this).run(player);
+            new CompatCounterAmsTest(this).run(player);
         } finally {
             HandlerList.unregisterAll(this);
             PhaseTwoPlayer.remove(player);

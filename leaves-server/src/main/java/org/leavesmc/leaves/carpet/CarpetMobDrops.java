@@ -2,20 +2,29 @@
 // Adapted from Lophine's Carpet AMS death hooks for the synchronous Paper event pipeline.
 package org.leavesmc.leaves.carpet;
 
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.entity.monster.Witch;
 import net.minecraft.world.entity.monster.skeleton.WitherSkeleton;
 import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ResolvableProfile;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 
 /** Adds to Paper's captured drops, after the loot table and before equipment or plugin changes. */
 public final class CarpetMobDrops {
     private CarpetMobDrops() {
+    }
+
+    public static ItemStack playerHead(Player player) {
+        ItemStack head = new ItemStack(Items.PLAYER_HEAD);
+        head.set(DataComponents.PROFILE, ResolvableProfile.createResolved(player.getGameProfile()));
+        return head;
     }
 
     public static void apply(LivingEntity mob, ServerLevel level) {

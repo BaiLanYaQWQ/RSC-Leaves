@@ -43,12 +43,16 @@ final class CompatFakePersistenceTest implements Listener {
             rules.set("fakePlayerUseOfflinePlayerUUID", false);
             rules.set("fakePlayerKeepInventory", true);
             rules.set("fakePlayerKeepInventoryCondition", "unconditional");
+            rules.set("largeEnderChest", true);
             ServerBot actor = spawn(owner);
             actor.selectCarpetSlot(2);
             actor.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_INGOT, 6));
             actor.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.TOTEM_OF_UNDYING));
             actor.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
             actor.getEnderChestInventory().setItem(4, new ItemStack(Items.DIAMOND, 3));
+            check(actor.getEnderChestInventory().getContainerSize() == 54, "expanded fake ender chest");
+            actor.getEnderChestInventory().setItem(53, new ItemStack(Items.EMERALD, 11));
+            rules.set("largeEnderChest", false);
             actor.experienceLevel = 3;
             actor.totalExperience = 31;
             actor.die(actor.damageSources().generic());
@@ -60,9 +64,13 @@ final class CompatFakePersistenceTest implements Listener {
             rules.set("fakePlayerUseOfflinePlayerUUID", true);
             actor = spawn(owner);
             checkSaved(actor);
+            check(actor.getEnderChestInventory().getContainerSize() == 54
+                    && actor.getEnderChestInventory().getItem(53).getCount() == 11, "restored high ender slot");
+            actor.getEnderChestInventory().setItem(53, ItemStack.EMPTY);
             check(command(owner, "kill") == 1, "disconnect");
             actor = spawn(owner);
             checkSaved(actor);
+            check(actor.getEnderChestInventory().getContainerSize() == 27, "shrunk empty ender rows");
             rules.set("fakePlayerKeepInventoryCondition", "killed_by_player_or_the_void");
             actor.die(actor.damageSources().fellOutOfWorld());
             actor = spawn(owner);

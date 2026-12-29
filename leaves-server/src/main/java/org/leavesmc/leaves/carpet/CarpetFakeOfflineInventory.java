@@ -59,7 +59,19 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
     private boolean clicking;
 
     private CarpetFakeOfflineInventory(int id, Inventory inventory, NameAndId target, Path file, CompoundTag data, boolean ender) {
-        super(ender ? MenuType.GENERIC_9x3 : MenuType.GENERIC_9x6, id, inventory, new SimpleContainer(ender ? 27 : 54), ender ? 3 : 6);
+        this(id, inventory, target, file, data, ender, ender ? enderSize(data) : 54);
+    }
+
+    private static int enderSize(CompoundTag data) {
+        if (GeneralCompatConfig.largeEnderChest) return 54;
+        for (var tag : data.getListOrEmpty("EnderItems")) {
+            if (tag instanceof CompoundTag item && item.getIntOr("Slot", 0) >= 27) return 54;
+        }
+        return 27;
+    }
+
+    private CarpetFakeOfflineInventory(int id, Inventory inventory, NameAndId target, Path file, CompoundTag data, boolean ender, int size) {
+        super(size == 27 ? MenuType.GENERIC_9x3 : MenuType.GENERIC_9x6, id, inventory, new SimpleContainer(size), size / 9);
         this.viewer = (ServerPlayer) inventory.player;
         this.server = viewer.level().getServer();
         this.target = target;
@@ -67,7 +79,7 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
         this.baseline = data;
         this.ops = viewer.registryAccess().createSerializationContext(NbtOps.INSTANCE);
         this.key = ender ? "EnderItems" : "Inventory";
-        this.capacity = ender ? 27 : Inventory.INVENTORY_SIZE;
+        this.capacity = ender ? size : Inventory.INVENTORY_SIZE;
         readItems();
         if (ender) return;
         for (int index = 36; index < 54; index++) {
@@ -142,14 +154,19 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
 
     // PrepareSpawnTask loads both spawn data and the final player. Neither may race a menu commit.
     public static void beforeLogin(MinecraftServer server, NameAndId profile) {
-        if (OPEN.isEmpty()) return;
+        if (OPEN.isEmpty() && !CarpetOrgOfflineExperience.active()) return;
         synchronized (server.getPlayerList().playerIo) {
+            CarpetOrgOfflineExperience.beforeLogin(profile);
             OPEN.remove(profile.id());
             OPEN.remove(UUIDUtil.createOfflinePlayerUUID(profile.name()));
         }
     }
 
-    private static CompoundTag read(Path file) throws IOException {
+    static boolean editing(UUID player) {
+        return OPEN.containsKey(player);
+    }
+
+    static CompoundTag read(Path file) throws IOException {
         return NbtIo.readCompressed(file, NbtAccounter.create(64L << 20));
     }
 
@@ -220,23 +237,27 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
             if (OPEN.get(target.id()) != this || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || !baseline.equals(read(file))) {
                 throw new IOException("The player logged in or the saved data changed");
             }
-            Path update = Files.createTempFile(file.getParent(), "carpet-inventory-", ".tmp");
+            replace(file, baseline, next);
+            baseline = next;
+        }
+    }
+
+    static void replace(Path file, CompoundTag baseline, CompoundTag next) throws IOException {
+        Path update = Files.createTempFile(file.getParent(), "carpet-inventory-", ".tmp");
+        try {
+            NbtIo.writeCompressed(next, update);
+            Path backup = Files.createTempFile(file.getParent(), "carpet-backup-", ".tmp");
             try {
-                NbtIo.writeCompressed(next, update);
-                Path backup = Files.createTempFile(file.getParent(), "carpet-backup-", ".tmp");
-                try {
-                    Files.copy(file, backup, StandardCopyOption.REPLACE_EXISTING);
-                    if (!baseline.equals(read(backup))) throw new IOException("The player data changed before backup");
-                    Files.move(backup, file.resolveSibling(file.getFileName() + "_old"),
-                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                    Files.move(update, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                    baseline = next;
-                } finally {
-                    cleanup(backup);
-                }
+                Files.copy(file, backup, StandardCopyOption.REPLACE_EXISTING);
+                if (!baseline.equals(read(backup))) throw new IOException("The player data changed before backup");
+                Files.move(backup, file.resolveSibling(file.getFileName() + "_old"),
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(update, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } finally {
-                cleanup(update);
+                cleanup(backup);
             }
+        } finally {
+            cleanup(update);
         }
     }
 

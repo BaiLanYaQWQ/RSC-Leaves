@@ -75,7 +75,10 @@ final class PhaseOneTest {
                 if (failures.getSuppressed().length != 0) throw failures;
             }
             AssertionError failures = new AssertionError("Phase 3/4 regression");
-            if (Boolean.getBoolean("carpet.phase3.test")) {
+            if (Boolean.getBoolean("carpet.phase3.test") && org.leavesmc.leaves.carpet.CarpetScriptCommand.fullEnabled()) {
+                try { CompatScarpetTest.run(); }
+                catch (Exception | AssertionError failure) { failures.addSuppressed(failure); }
+            } else if (Boolean.getBoolean("carpet.phase3.test")) {
                 for (Fixture fixture : List.<Fixture>of(new PhaseThreeScriptTest(test)::run,
                     new PhaseThreeEntityTest(test)::run, new PhaseThreeInventoryTest(test)::run,
                     new PhaseThreeScoreboardTest(test)::run, new PhaseThreeEnvironmentTest(test)::run)) {

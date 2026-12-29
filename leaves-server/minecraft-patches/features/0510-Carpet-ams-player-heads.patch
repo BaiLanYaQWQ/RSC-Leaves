@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Carpet AMS player heads
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index cb0b4447e99971c6395542ea2f669ced029f6262..ce333b0c015e3ca6e9a24f35bd013e0eddf2a1b5 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -1165,6 +1165,13 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         }
+         List<DefaultDrop> loot = new java.util.ArrayList<>(this.getInventory().getContainerSize()); // Paper - Restore vanilla drops behavior
+         boolean keepInventory = this.level().getGameRules().get(GameRules.KEEP_INVENTORY) || this.isSpectator();
++        // Leaves - AMS headHunter follows Paper's cancellable death event and mutable drop list.
++        if (!keepInventory && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.headHunter) {
++            loot.add(new DefaultDrop(org.leavesmc.leaves.carpet.CarpetMobDrops.playerHead(this), stack -> {
++                var head = this.spawnAtLocation(this.level(), stack);
++                if (head != null && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.playerDropsNotDespawning) head.setUnlimitedLifetime();
++            }));
++        }
+         if (!keepInventory) {
+             for (ItemStack item : this.getInventory().getContents()) {
+                 if (!item.isEmpty() && !EnchantmentHelper.has(item, net.minecraft.world.item.enchantment.EnchantmentEffectComponents.PREVENT_EQUIPMENT_DROP)) {
+diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
+index 3416e096b8147dbfc566a4698e49abccc07b8c8c..253adbbe68bcda4ea75b94a6f2f4f9700e903e31 100644
+--- a/net/minecraft/world/entity/player/Player.java
++++ b/net/minecraft/world/entity/player/Player.java
+@@ -605,6 +605,10 @@ public abstract class Player extends Avatar implements ContainerUser {
+         super.dropEquipment(level);
+         if (!level.getGameRules().get(GameRules.KEEP_INVENTORY)) {
+             this.destroyVanishingCursedItems();
++            if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.headHunter) {
++                var head = this.spawnAtLocation(level, org.leavesmc.leaves.carpet.CarpetMobDrops.playerHead(this));
++                if (head != null && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.playerDropsNotDespawning) head.setUnlimitedLifetime();
++            }
+             this.inventory.dropAll();
+         }
+     }

@@ -5,6 +5,9 @@ package org.leavesmc.leaves.carpet;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -12,8 +15,11 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractBedBlock;
 import net.minecraft.world.level.block.AbstractChestBlock;
+import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ChiseledBookShelfBlock;
+import net.minecraft.world.level.block.CrafterBlock;
 import net.minecraft.world.level.block.DirectionalBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.DoorBlock;
@@ -23,6 +29,7 @@ import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.ObserverBlock;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.ShelfBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.piston.MovingPistonBlock;
@@ -52,7 +59,28 @@ public final class CarpetBlockRotator {
         if (!level.mayInteract(player, pos) || level.getBlockState(pos) != state) return false;
         BlockState flipped = flip(state, hit, player.isSecondaryUseActive());
         // Only this same-block change is silent. Leave normal placement and dispenser updates alone.
-        return flipped != state && level.setBlock(pos, flipped, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SKIP_ON_PLACE);
+        if (flipped == state || !level.setBlock(pos, flipped, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SKIP_ON_PLACE)) {
+            return false;
+        }
+        playFlipSound(player, level);
+        return true;
+    }
+
+    private static void playFlipSound(Player player, Level level) {
+        int mode = GeneralCompatConfig.flippinCactusSoundEffect;
+        if (mode < 1 || mode > 5) return;
+        SoundEvent sound = switch (mode) {
+            case 4 -> SoundEvents.VILLAGER_AMBIENT;
+            case 5 -> SoundEvents.ENDERMAN_TELEPORT;
+            default -> SoundEvents.LEVER_CLICK;
+        };
+        float pitch = switch (mode) {
+            case 1 -> 0.95F;
+            case 2 -> 2.5F;
+            case 3 -> 0.75F;
+            default -> 1.0F;
+        };
+        level.playSound(null, player.blockPosition(), sound, SoundSource.BLOCKS, 1.0F, pitch);
     }
 
     // Never rotate one part of a bed, door, chest or piston assembly in isolation.
@@ -74,6 +102,17 @@ public final class CarpetBlockRotator {
     private static BlockState flip(BlockState state, BlockHitResult hit, boolean sneaking) {
         Block block = state.getBlock();
         if (isProtectedTarget(block)) return state;
+        if (GeneralCompatConfig.flippinCactusExtras) {
+            if (block instanceof BarrelBlock) {
+                return state.setValue(BarrelBlock.FACING, state.getValue(BarrelBlock.FACING).getOpposite());
+            }
+            if (block instanceof CrafterBlock || block instanceof ChiseledBookShelfBlock) {
+                return state.rotate(Rotation.CLOCKWISE_180);
+            }
+            if (block instanceof ShelfBlock) {
+                return state.setValue(ShelfBlock.FACING, state.getValue(ShelfBlock.FACING).getClockWise());
+            }
+        }
         if (block instanceof ObserverBlock || block instanceof EndRodBlock || block instanceof DispenserBlock
             || (block instanceof PistonBaseBlock && !state.getValue(PistonBaseBlock.EXTENDED))) {
             Direction facing = state.getValue(DirectionalBlock.FACING);

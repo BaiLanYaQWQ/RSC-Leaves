@@ -46,6 +46,7 @@ final class CompatLogAdvancedTest {
     void run(ServerPlayer player, List<Packet<?>> sink, BlockPos pos) throws Exception {
         var level = player.level();
         codecs();
+        new CompatLogMovementTest(rules).run(player, pos);
         player(player, sink, pos);
         updates(level, pos);
         lighting(level, pos);

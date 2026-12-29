@@ -93,7 +93,9 @@ final class CarpetBotInventoryStore {
     private static List<ItemStack> decode(ServerBot bot, CompoundTag data, String key, Container target) {
         var ops = bot.registryAccess().createSerializationContext(NbtOps.INSTANCE);
         var items = ItemStack.OPTIONAL_CODEC.listOf().parse(ops, data.get(key)).getOrThrow();
-        if (items.size() != target.getContainerSize() || !target.isEmpty()) {
+        boolean sizeMatches = "EnderItems".equals(key)
+            ? items.size() == 27 || items.size() == 54 : items.size() == target.getContainerSize();
+        if (!sizeMatches || !target.isEmpty()) {
             throw new IllegalArgumentException("The destination inventory size or contents changed");
         }
         return items;
@@ -121,7 +123,8 @@ final class CarpetBotInventoryStore {
                 bot.totalExperience = data.getIntOr("XpTotal", 0);
                 bot.experienceProgress = data.getFloatOr("XpP", 0);
             }
-            for (int i = 0; i < chest.size(); i++) ender.setItem(i, chest.get(i));
+            bot.carpetLoadEnderChest(java.util.stream.IntStream.range(0, chest.size())
+                .filter(i -> !chest.get(i).isEmpty()).mapToObj(i -> new net.minecraft.world.ItemStackWithSlot(i, chest.get(i))).toList());
             Files.delete(file);
             return true;
         } catch (Exception failure) {

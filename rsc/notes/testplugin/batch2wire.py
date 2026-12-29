@@ -249,7 +249,7 @@ if mode=='menu':
  chat('carpet', '/carpet list creative', '[已接入]', '/carpet list implemented', '语言 (language)')
  chat('carpet list', '/carpet list 2', '495')
  names=sorted(re.findall(r'^\| `(\w+)` .*?\| (?:已接入|Leaves 共享) \|$', Path('notes/Carpet规则索引.md').read_text(),re.M))
- assert len(names)==416
+ assert len(names)==438
  pages=(len(names)+7)//8
  for p in range(1,pages+1):
   r=chat('carpet list implemented '+str(p),'返回分类',f'{p}/{pages}',f'已接入 ({len(names)})',*names[(p-1)*8:p*8])
@@ -289,7 +289,7 @@ if mode=='menu':
  chat('carpet blueSkullController','/carpet removeDefault blueSkullController','[never]','[surely]','moreBlueSkulls')
  chat('carpet easyCompost','/carpet removeDefault easyCompost','增加一层')
  chat('carpet itemAntiExplosion','/carpet removeDefault itemAntiExplosion','[no_blast_wave]','击退')
- chat('carpet fastRedstoneDust','/carpet removeDefault fastRedstoneDust','仅保存和同步')
+ chat('carpet testRule','/carpet removeDefault testRule','仅保存和同步')
  print(f'PASS {pages} pages, {len(names)} implemented, descriptions, unsupported label')
 if mode=='profile':
  chat('profile health 20','world total','Profiling health for 20 ticks','Average tick work','20 ticks','chunks','entities','scheduled blocks/fluids')
@@ -528,7 +528,7 @@ if mode=='languages':
     chat('carpet '+rule,'/carpet removeDefault '+rule,t['rule.'+rule+'.name'],t['rule.'+rule+'.desc'])
    chat('carpet flippinCactus','/carpet removeDefault flippinCactus',t['rule.flippinCactus.desc'])
    chat('carpet fakePlayerAutoFish','/carpet removeDefault fakePlayerAutoFish',t['rule.fakePlayerAutoFish.desc'])
-   chat('carpet fastRedstoneDust','/carpet removeDefault fastRedstoneDust',t['menu.storage'])
+   chat('carpet testRule','/carpet removeDefault testRule',t['menu.storage'])
    chat('carpet language unsupported','zh_tw, auto',t['error.options'].split('%s')[0])
    assert ('  language: '+code+'\n') in Path('.verify/carpet/general.yml').read_text()
    chat('carpet NotARule','NotARule',t['error.unknownRule']%'NotARule')

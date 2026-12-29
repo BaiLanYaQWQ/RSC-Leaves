@@ -62,6 +62,7 @@ public final class CarpetOrgCommands {
         CarpetOrgFinder.tick(player);
         CarpetOrgNavigation.tick(player);
         CarpetOrgMail.observe(player);
+        CarpetOrgOfflineExperience.observe(player);
     }
 
     static boolean available(ServerPlayer target) {
