@@ -21,6 +21,7 @@ public class TestPlugin extends JavaPlugin {
         if (Boolean.getBoolean("carpet.testWire")) {
             apiTest = new CompatApiTest(this);
             apiTest.start();
+            Bukkit.getPluginManager().registerEvents(new CompatScarpetEventsTest(), this);
         }
         Bukkit.getPluginManager().registerEvents(new CarpetTest(), this);
         // LivingEntity.isPushable() requires an entity-ticking chunk even on an empty server.

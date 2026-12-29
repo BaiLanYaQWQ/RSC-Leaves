@@ -317,3 +317,107 @@ watch(e) -> (
     1
 );
 """, damage)
+
+
+def explosions():
+    require('unless entity @e[tag=rsc_sc_blast]')
+    try:
+        issue('setblock 8 220 8 glass')
+        issue('summon cow 9.5 220 8.5 {NoGravity:1b,NoAI:1b,Silent:1b,Tags:["rsc_sc_blast"]}')
+        for attempt in [1, 2]:
+            issue('summon tnt 8.5 220.5 8.5 {fuse:4s,explosion_power:2.0f,NoGravity:1b,Tags:["rsc_sc_blast"]}')
+            time.sleep(.86)
+            value('[global_attempt, global_outcome]', f'[{attempt}, {attempt-1}]')
+            if attempt == 1:
+                require('if block 8 220 8 glass if entity @e[type=cow,tag=rsc_sc_blast]')
+                value("query(entity_selector('@e[tag=rsc_sc_blast,type=cow,limit=1]'):0,'health')", '10')
+            else:
+                require('if block 8 220 8 air')
+                value('[global_power, global_glass, global_targets > 0]', '[2, true, true]')
+        print('PASS native TNT cancellation protects blocks and entities, accepted outcome includes both')
+        issue('setblock 8 220 8 glass')
+        # Direct command evaluation suppresses nested events. Independent tasks can publish events.
+        value("create_explosion(8.5,220.5,8.5,2,'keep')", 'true')
+        value('[global_attempt, global_outcome]', '[2, 1]')
+        require('if block 8 220 8 glass')
+        for attempt in [3, 4]:
+            value("task_join(task(_() -> create_explosion(8.5,220.5,8.5,2,'destroy')))", 'true')
+            value('[global_attempt, global_outcome]', f'[{attempt}, {1 if attempt == 3 else 2}]')
+            require('if block 8 220 8 ' + ('glass' if attempt == 3 else 'air'))
+        value('[global_power, global_glass, global_mode]', '[2, true, destroy]')
+        issue('setblock 8 220 8 glass')
+        value("task_join(task(_() -> create_explosion(8.5,220.5,8.5,2,'keep')))", 'true')
+        value('[global_attempt, global_outcome, global_glass, global_mode]', '[5, 3, false, keep]')
+        require('if block 8 220 8 glass')
+        print('PASS script explosion cancellation, completed destroy/keep outcomes and preserved blocks')
+    finally:
+        issue('kill @e[tag=rsc_sc_blast]')
+
+
+if mode == 'explosions':
+    fixture("""
+global_attempt = 0; global_outcome = 0; global_glass = false;
+global_power = 0; global_targets = 0; global_mode = '';
+__on_explosion(pos, power, direct, attacker, mode, fire) -> (
+    global_attempt += 1; if(global_attempt == 1 || global_attempt == 3, 'cancel')
+);
+__on_explosion_outcome(pos, power, direct, attacker, mode, fire, blocks, entities) -> (
+    global_outcome += 1; global_mode = mode; global_power = power;
+    global_glass = length(filter(blocks, _ == 'glass')) > 0; global_targets = length(entities)
+);
+""", explosions)
+
+
+def vetoes():
+    require('if block 8 219 10 air unless entity @e[tag=rsc_sc_guard]')
+    operations = ['click', 'place', 'entity', 'damage', 'death']
+    for key in operations:
+        require(f'unless entity @s[tag=rsc_seen_{key}] unless entity @s[tag=rsc_probe_{key}]')
+    try:
+        issue('setblock 8 219 10 stone')
+        issue('gamemode survival')
+        value("modify(player(),'hunger',11);modify(player(),'health',20);1", '1')
+        for key in operations[:-1]:
+            issue('tag @s add rsc_probe_' + key)
+        issue('item replace entity @s weapon.mainhand with glass 2')
+        time.sleep(.24)
+        place(219, 17)
+        time.sleep(.6)
+        require('if block 8 220 8 air if items entity @s weapon.mainhand glass[count=2]')
+        value('[global_attempt, global_post]', '[1, 0]')
+        issue('summon cow 8.5 220 8.5 {NoAI:1b,Silent:1b,Tags:["rsc_sc_guard"]}')
+        issue('item replace entity @s weapon.mainhand with bucket')
+        interact(entity_id('rsc_sc_guard'))
+        time.sleep(.42)
+        require('if items entity @s weapon.mainhand bucket')
+        value('global_interactions', '0')
+        issue('damage @s 3 generic')
+        time.sleep(.55)
+        value("[global_hits,query(player(),'health')]", '[0, 20]')
+        issue('tag @s remove rsc_probe_damage')
+        issue('tag @s add rsc_probe_death')
+        issue('kill @s')
+        time.sleep(.8)
+        value("[global_deaths,query(player(),'health')]", '[0, 13]')
+        for key in operations:
+            require(f'if entity @s[tag=rsc_seen_{key}] unless entity @s[tag=rsc_duplicate_{key}]')
+        print('PASS Bukkit vetoes, one event per action, no false placement or death callbacks')
+    finally:
+        for key in operations:
+            for tag in ['probe', 'seen', 'duplicate']:
+                issue(f'tag @s remove rsc_{tag}_{key}')
+        issue('kill @e[type=cow,tag=rsc_sc_guard]')
+        issue('gamemode creative')
+        issue('setblock 8 219 10 air')
+        issue("script run modify(player(),'hunger',20);modify(player(),'health',20)")
+
+
+if mode == 'vetoes':
+    fixture("""
+global_attempt = 0; global_post = 0; global_interactions = 0; global_hits = 0; global_deaths = 0;
+__on_player_placing_block(p, item, hand, block) -> global_attempt += 1;
+__on_player_places_block(p, item, hand, block) -> global_post += 1;
+__on_player_interacts_with_entity(p, target, hand) -> global_interactions += 1;
+__on_player_takes_damage(target, amount, source, attacker) -> global_hits += 1;
+__on_player_dies(target) -> global_deaths += 1;
+""", vetoes)
