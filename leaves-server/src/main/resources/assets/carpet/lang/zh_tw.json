@@ -33,6 +33,8 @@
   "menu.home": "返回分類",
   "menu.next": "下一頁",
   "menu.options": "可選值",
+  "menu.temporary": "暫時生效",
+  "menu.pending": "尚未儲存",
   "menu.persist": "點擊修改並儲存",
   "menu.previous": "上一頁",
   "menu.readOnly": "唯讀",

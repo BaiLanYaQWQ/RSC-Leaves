@@ -33,6 +33,8 @@
   "menu.home": "Categorias",
   "menu.next": "Próxima",
   "menu.options": "Opções",
+  "menu.temporary": "Temporário",
+  "menu.pending": "Não salvo",
   "menu.persist": "Clique para alterar e salvar",
   "menu.previous": "Anterior",
   "menu.readOnly": "Somente leitura",

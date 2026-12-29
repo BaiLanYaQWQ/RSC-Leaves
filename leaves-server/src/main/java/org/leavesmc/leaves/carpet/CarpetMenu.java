@@ -77,6 +77,25 @@ record CarpetMenu(Player player, CarpetTranslations lang, @Nullable CommandSourc
         return line.build();
     }
 
+    void confirm(String name, Object value, boolean persisted) {
+        var message = row(name, value);
+        if (!persisted && !value.equals(CarpetConfigLifecycle.savedValue(name))) {
+            // Use the canonical value, not the original command text. Clicking goes through
+            // Brigadier again so permissions, validation and plugin vetoes are rechecked.
+            String command = ROOT + " setDefault " + name + " " + format(value);
+            String file = CarpetConfigHooks.SHARED.containsKey(name) ? "leaves.yml" : "carpet/general.yml";
+            var save = text("[" + lang.tr("settings.command.change_permanently") + "]", AQUA)
+                .clickEvent(runCommand(command))
+                .hoverEvent(text(lang.tr("settings.command.change_permanently_tooltip", file), GRAY)
+                    .appendNewline().append(text(command, YELLOW)));
+            String status = get(name).restart() ? "menu.pending" : "menu.temporary";
+            message = message.append(text("  " + lang.tr(status) + " ", GRAY)).append(save);
+        } else {
+            message = message.append(text("  " + lang.tr("menu.saved"), GRAY));
+        }
+        player.sendMessage(message);
+    }
+
     Component row(String name, Object value) {
         String title = lang.title(name);
         String label = title.equals(name) ? name : title + " (" + name + ")";
@@ -99,13 +118,13 @@ record CarpetMenu(Player player, CarpetTranslations lang, @Nullable CommandSourc
             if (active) button = button.decorate(TextDecoration.UNDERLINED);
             String hint = lang.tr(active ? "settings.command.current_value" : "menu.persist") + ": " + option;
             if (name.equals("language") && option.equals(CarpetTranslations.AUTO)) hint += "\n" + lang.tr("menu.auto");
-            line.append(text(" ")).append(button.clickEvent(runCommand(command + " " + option)).hoverEvent(text(hint, GRAY)));
+            line.append(text(" ")).append(button.clickEvent(runCommand(ROOT + " setDefault " + name + " " + option)).hoverEvent(text(hint, GRAY)));
         }
         if (name.equals("language")) line.append(text(" (" + languageLabel() + ")", GRAY));
         if (!choices.contains(selected)) line.append(text(" [" + selected + "]", GREEN, TextDecoration.UNDERLINED));
         if (choices.isEmpty() || !CarpetRuleMetadata.get(name).strict() && get(name).field().getType() != boolean.class) {
             line.append(text(" [" + lang.tr("menu.edit") + "]", AQUA)
-                .clickEvent(ClickEvent.suggestCommand(command + " ")));
+                .clickEvent(ClickEvent.suggestCommand(ROOT + " setDefault " + name + " ")));
         }
         if (get(name).restart()) {
             line.append(text(" (" + lang.tr("menu.restart") + ")", GRAY));

@@ -238,7 +238,7 @@ while True:
   tid=read(b); xyz=b.read(24);b.read(24); rot=b.read(8);time.sleep(.12);send(ids['SERVERBOUND_ACCEPT_TELEPORTATION'],vi(tid)+xyz+rot);send(ids['SERVERBOUND_PLAYER_LOADED']);break
  if i==ids['CLIENTBOUND_DISCONNECT']:raise ValueError(b.read(250))
 
-def chat(command,until,*expect):
+def chat(command,until,*expect,components=None):
  time.sleep(.15);send(ids['SERVERBOUND_CHAT_COMMAND'],string(command)); r=b''; messages=[];deadline=time.time()+6
  while time.time()<deadline:
   i,b=recv()
@@ -247,7 +247,11 @@ def chat(command,until,*expect):
   if i!=ids['CLIENTBOUND_SYSTEM_CHAT']:continue
   m=b.read();r+=m;messages.append(m)
   if until.encode() in m:break
- else:raise ValueError((command,r[:600]))
+ else:raise ValueError((command,r[-650:]))
+ if components is not None:
+  from carpet_wire import read_tag
+  assert messages[-1][-1]==0, 'unexpected overlay'
+  components.append(read_tag(messages[-1][:-1]))
  print(command,'->',len(messages),'chat lines,',len(r),'bytes')
  for e in expect:
   assert e.encode() in r,(command,e,r[:420])
@@ -255,6 +259,25 @@ def chat(command,until,*expect):
   words=[s.decode('utf8','replace') for s in re.findall(b'\x08\x00\x04text..([^\x00-\x1f]+)',m)]
   if words: print(' ',''.join(words)[:240])
  return r
+def button(component, label):
+ children=component.get('extra',[]) if isinstance(component,dict) else component
+ assert isinstance(children,list),component
+ matches=[part for part in children if isinstance(part,dict) and part.get('text')=='['+label+']']
+ assert len(matches)==1,(label,component)
+ target=matches[0]
+ assert target['click_event']['action']=='run_command' and target['hover_event']['action']=='show_text',target
+ return target['click_event']['command']
+
+def change_offer(key, value, code='en_us', pending=False, expected=None):
+ t=translations(code); parts=[]
+ command='/carpet setDefault '+key+' '+(expected or value)
+ file='leaves.yml' if key in ('hopperCounters','movableAmethyst') else 'carpet/general.yml'
+ response=chat('carpet '+key+' '+value, t['settings.command.change_permanently'],command,file,
+               t['menu.pending' if pending else 'menu.temporary'],components=parts)
+ target=button(parts[0],t['settings.command.change_permanently'])
+ assert target==command,(target,command,response[-320:])
+ return target[1:]
+
 def message(msg, expected):
  send(ids['SERVERBOUND_CHAT'],string(msg)+struct.pack('>qq',int(time.time()*1000),0)+bytes(6))
  deadline=time.time()+6
@@ -534,7 +557,7 @@ if mode=='languages':
   chat('player','/player list',t['player.spawnHint'],'/player Steve spawn')
  def check_setting(command,mode,code):
   t=translations(code)
-  r=chat(command,'/carpet language auto',t['rule.language.name'],t['rule.language.desc'],t['menu.language']+': '+('auto → ' if mode=='auto' else '')+code,'['+mode+']')
+  r=chat(command,'/carpet setDefault language auto',t['rule.language.name'],t['rule.language.desc'],t['menu.language']+': '+('auto → ' if mode=='auto' else '')+code,'['+mode+']')
   assert r.count(b'underlined')==1 and b'dark_green' not in r
   assert ('  language: '+mode+'\n') in Path('.verify/carpet/general.yml').read_text()
  check_home('zh_cn')
@@ -542,7 +565,10 @@ if mode=='languages':
   send(ids['SERVERBOUND_CLIENT_INFORMATION'],client_info('zh_cn'))
   for code in packs:
    t=translations(code)
-   check_setting('carpet language '+('EN-US' if code=='en_us' else code),code,code)
+   check_setting('carpet setDefault language '+('EN-US' if code=='en_us' else code),code,code)
+   change_offer('stringDupeReintroduced','true',code)
+   reset=chat('carpet stringDupeReintroduced false','stringDupeReintroduced')
+   assert t['settings.command.change_permanently'].encode() not in reset,code
    check_home(code)
    chat('carpet language','/carpet removeDefault language',t['menu.default'],t['menu.saved'],t['menu.reset'],t['menu.auto'])
    chat('carpet list implemented 2','/carpet list implemented 3',t['menu.previous'],t['menu.next'],t['menu.home'])
@@ -567,7 +593,7 @@ if mode=='languages':
    assert t['menu.storage'].encode() not in ams,code
    chat('player NoSuchBot stop','NoSuchBot',t['player.noAccess']%'NoSuchBot')
    print('PASS fixed',code)
-  check_setting('carpet language auto','auto','zh_cn')
+  check_setting('carpet setDefault language auto','auto','zh_cn')
   for locale,code in [('zh_tw','zh_tw'),('de_de','en_us'),('fr_ca','fr_fr')]:
    send(ids['SERVERBOUND_CLIENT_INFORMATION'],client_info(locale));check_home(code,True)
   chat('carpet list poussée',translations('fr_fr')['menu.home'],'pushLimit')
@@ -575,8 +601,42 @@ if mode=='languages':
   check_home('fr_fr',True)
   check_setting('carpet removeDefault language','en_us','en_us')
   check_home('en_us')
- finally:check_setting('carpet language zh_cn','zh_cn','zh_cn')
+ finally:check_setting('carpet setDefault language zh_cn','zh_cn','zh_cn')
  print('PASS six fixed locales, live auto mode, two simultaneous clients, validation, reset and persistence')
+if mode=='saveclick':
+ assert port!=25565 and op
+ rules=Path('.verify/carpet/general.yml')
+ invalid=chat('carpet xpTrackingDistance 128.5','0 to 128')
+ assert translations('en_us')['settings.command.change_permanently'].encode() not in invalid
+ for key,val,default,canonical in [('stringDupeReintroduced','true','false','true'),('testRule','true','false','true'),
+                                   ('xpTrackingDistance','64.50','8.0','64.5'),('largeShulkerBox','true','false','true')]:
+  before=rules.read_text()
+  assert ('\n  '+key+': '+default+'\n') in before,key
+  try:
+   target=change_offer(key,val,pending=key=='largeShulkerBox',expected=canonical)
+   assert rules.read_text()==before,'save before click '+key
+   saved=chat(target,key)
+   assert ('\n  '+key+': '+canonical+'\n') in rules.read_text(),key
+   assert translations('en_us')['settings.command.change_permanently'].encode() not in saved
+  finally:
+   chat('carpet removeDefault '+key,key)
+  assert ('\n  '+key+': '+default+'\n') in rules.read_text(),key
+ before=Path('.verify/leaves.yml').read_text()
+ try:
+  target=change_offer('hopperCounters','true')
+  assert Path('.verify/leaves.yml').read_text()==before
+  chat(target,'hopperCounters')
+  assert Path('.verify/leaves.yml').read_text()!=before
+ finally:chat('carpet removeDefault hopperCounters','hopperCounters')
+ parts=[]
+ chat('carpet stringDupeReintroduced','/carpet setDefault stringDupeReintroduced true',components=parts)
+ menu=button(parts[0],'true')
+ assert menu=='/carpet setDefault stringDupeReintroduced true',menu
+ try:
+  chat(menu[1:],'/carpet setDefault stringDupeReintroduced false','Current value: true')
+  assert '\n  stringDupeReintroduced: true\n' in rules.read_text()
+ finally:chat('carpet removeDefault stringDupeReintroduced','stringDupeReintroduced')
+ print('PASS permanent chat buttons, typed value normalization, restart-only preview and existing menu save')
 if mode=='playerhelp':
  complete('/player ',['Steve','Alex','list',name],['TestBot001'])
  complete('/player '+name+' ',['shadow','respawn','wakeUp'])
@@ -594,7 +654,10 @@ if mode=='playerhelp':
   check_fishing('true','false')
   chat('carpet:carpet setDefault fakePlayerAutoFish true','fakePlayerAutoFish')
   check_fishing('true','true')
-  chat('carpet fakePlayerAutoFish false','fakePlayerAutoFish')
+  target=change_offer('fakePlayerAutoFish','false')
+  check_fishing('false','true')
+  saved=chat(target,'fakePlayerAutoFish')
+  assert translations('en_us')['settings.command.change_permanently'].encode() not in saved
   check_fishing('false','false')
   chat('carpet:carpet carpetAlwaysSetDefault true','carpetAlwaysSetDefault')
   assert '\n  carpetAlwaysSetDefault: true\n' in Path('.verify/carpet/general.yml').read_text()
@@ -609,7 +672,7 @@ if mode=='playerhelp':
   chat('carpet:carpet removeDefault carpetAlwaysSetDefault','carpetAlwaysSetDefault')
   chat('carpet:carpet removeDefault fakePlayerAutoFish','fakePlayerAutoFish')
  check_fishing('false','false')
- print('PASS namespaced temporary edits, explicit save, Leaves save and automatic defaults')
+ print('PASS temporary chat and namespaced edits, permanent click, explicit save and automatic defaults')
  complete('/carpet:player St',['Steve'])
  chat('carpet:player Steve spawn','Steve spawned','Carpet player Steve spawned')
  try:

@@ -40,7 +40,7 @@ public final class CarpetCompatCommand extends RootNode {
         return command("carpet", true);
     }
 
-    /** Lophine changes live values by default. Leaves keeps its existing save-on-click command. */
+    /** Both player command roots edit live values. Menu buttons use an explicit setDefault. */
     public static void registerNamespaced(CommandDispatcher<net.minecraft.commands.CommandSourceStack> dispatcher) {
         dispatcher.register(command("carpet:carpet", false));
     }
@@ -87,7 +87,8 @@ public final class CarpetCompatCommand extends RootNode {
     private static int execute(CommandSourceStack source, String input, boolean persist) {
         CommandSender sender = source.getSender();
         try {
-            return run(sender, input, Cause.COMMAND, sender::sendMessage, persist, source);
+            // Retain the existing /carpet console behavior and the independent clientCommand policy.
+            return run(sender, input, Cause.COMMAND, sender::sendMessage, persist && !(sender instanceof Player), source);
         } catch (IllegalArgumentException e) {
             sender.sendMessage("Carpet: " + e.getMessage());
             return 0;
@@ -202,10 +203,16 @@ public final class CarpetCompatCommand extends RootNode {
             persist = name.equals("carpetAlwaysSetDefault") ? Boolean.parseBoolean(value)
                 : GeneralCompatConfig.carpetAlwaysSetDefault;
         }
+        if (viewer != null && !persist && CarpetRuleRegistry.isAvailable(name) && get(name).restart()) {
+            // Restart-only switches cannot be previewed. Validate the input and offer the same
+            // explicit save command without writing a pending value behind the player's back.
+            new CarpetMenu(viewer, lang, source).confirm(name, get(name).parse(value), false);
+            return 1;
+        }
         String message = CarpetRuleChanges.change(name, value, cause, lang, persist, source);
-        if (viewer == null) output.accept(message);
+        if (viewer == null || name.equals("microTimingDyeMarker") && "clear".equals(value)) output.accept(message);
         // Resolve again after the mutation so changing language also translates the confirmation.
-        else viewer.sendMessage(new CarpetMenu(viewer, source).row(name, persist ? CarpetConfigLifecycle.savedValue(name) : get(name).value()));
+        else new CarpetMenu(viewer, source).confirm(name, persist ? CarpetConfigLifecycle.savedValue(name) : get(name).value(), persist);
         return 1;
     }
 }
