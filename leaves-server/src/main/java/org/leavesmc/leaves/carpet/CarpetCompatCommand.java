@@ -37,20 +37,20 @@ public final class CarpetCompatCommand extends RootNode {
     @Override
     protected LiteralArgumentBuilder<CommandSourceStack> compile() {
         CommandUtils.registerPermissions(List.of(PERMISSION));
-        return command("carpet");
+        return command("carpet", true);
     }
 
-    /** Keep Leaves' Paper command and expose the same implementation to the native dispatcher. */
+    /** Lophine changes live values by default. Leaves keeps its existing save-on-click command. */
     public static void registerNamespaced(CommandDispatcher<net.minecraft.commands.CommandSourceStack> dispatcher) {
-        dispatcher.register(command("carpet:carpet"));
+        dispatcher.register(command("carpet:carpet", false));
     }
 
-    private static <S extends CommandSourceStack> LiteralArgumentBuilder<S> command(String name) {
+    private static <S extends CommandSourceStack> LiteralArgumentBuilder<S> command(String name, boolean persist) {
         return LiteralArgumentBuilder.<S>literal(name).requires(source -> canUse(source.getSender()))
-            .executes(ctx -> execute(ctx.getSource(), ""))
+            .executes(ctx -> execute(ctx.getSource(), "", persist))
             .then(RequiredArgumentBuilder.<S, String>argument("arguments", StringArgumentType.greedyString())
                 .suggests((ctx, builder) -> suggest(builder))
-                .executes(ctx -> execute(ctx.getSource(), StringArgumentType.getString(ctx, "arguments"))));
+                .executes(ctx -> execute(ctx.getSource(), StringArgumentType.getString(ctx, "arguments"), persist)));
     }
 
     private static CompletableFuture<Suggestions> suggest(SuggestionsBuilder builder) {
@@ -84,10 +84,10 @@ public final class CarpetCompatCommand extends RootNode {
         return handle.level().getServer().getProfilePermissions(handle.nameAndId()).level().id() >= Integer.parseInt(level);
     }
 
-    private static int execute(CommandSourceStack source, String input) {
+    private static int execute(CommandSourceStack source, String input, boolean persist) {
         CommandSender sender = source.getSender();
         try {
-            return run(sender, input, Cause.COMMAND, sender::sendMessage, true, source);
+            return run(sender, input, Cause.COMMAND, sender::sendMessage, persist, source);
         } catch (IllegalArgumentException e) {
             sender.sendMessage("Carpet: " + e.getMessage());
             return 0;
@@ -199,7 +199,7 @@ public final class CarpetCompatCommand extends RootNode {
         String message = CarpetRuleChanges.change(name, value, cause, lang, persist, source);
         if (viewer == null) output.accept(message);
         // Resolve again after the mutation so changing language also translates the confirmation.
-        else viewer.sendMessage(new CarpetMenu(viewer, source).row(name, CarpetConfigLifecycle.savedValue(name)));
+        else viewer.sendMessage(new CarpetMenu(viewer, source).row(name, persist ? CarpetConfigLifecycle.savedValue(name) : get(name).value()));
         return 1;
     }
 }

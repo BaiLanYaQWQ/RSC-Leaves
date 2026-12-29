@@ -572,7 +572,26 @@ if mode=='playerhelp':
  complete('/player Steve ',['spawn','attack','move','kill'])
  chat('player','/player list','/player Steve spawn','suggest_command','/player <name> attack')
  chat('player list','/player list','Carpet (0)','/player Steve spawn')
- chat('carpet:carpet fakePlayerAutoFish','/carpet removeDefault fakePlayerAutoFish','fakePlayerAutoFish')
+ def check_fishing(current, saved):
+  chat('carpet:carpet fakePlayerAutoFish','/carpet removeDefault fakePlayerAutoFish',
+       'Current value: '+current+'  Default: false  Saved: '+saved)
+  assert '\n  fakePlayerAutoFish: '+saved+'\n' in Path('.verify/carpet/general.yml').read_text()
+ check_fishing('false','false')
+ try:
+  chat('carpet:carpet fakePlayerAutoFish true','fakePlayerAutoFish','Current value: true')
+  check_fishing('true','false')
+  chat('carpet:carpet setDefault fakePlayerAutoFish true','fakePlayerAutoFish')
+  check_fishing('true','true')
+  chat('carpet fakePlayerAutoFish false','fakePlayerAutoFish')
+  check_fishing('false','false')
+  chat('carpet:carpet setDefault carpetAlwaysSetDefault true','carpetAlwaysSetDefault')
+  chat('carpet:carpet fakePlayerAutoFish true','fakePlayerAutoFish')
+  check_fishing('true','true')
+ finally:
+  chat('carpet:carpet removeDefault carpetAlwaysSetDefault','carpetAlwaysSetDefault')
+  chat('carpet:carpet removeDefault fakePlayerAutoFish','fakePlayerAutoFish')
+ check_fishing('false','false')
+ print('PASS namespaced temporary edits, explicit save, Leaves save and automatic defaults')
  complete('/carpet:player St',['Steve'])
  chat('carpet:player Steve spawn','Steve spawned','Carpet player Steve spawned')
  try:
