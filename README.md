@@ -6,7 +6,7 @@
 
 | 范围 | 状态 |
 | --- | --- |
-| 可回退版本 | [`carpet-156`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-156) 已通过构建、隔离服回归和重启检查 |
+| 可回退版本 | [`carpet-267`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-267) 和原始 [`carpet-156`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-156) 已通过构建、隔离服回归和重启检查 |
 | Carpet 规则 | 已接入 267/494 项实际行为，含 7 项 Leaves 共享设置。游戏内用 `/carpet list implemented` 查看，详情见[规则索引](rsc/notes/Carpet规则索引.md) |
 | 假人和脚本 | 保留 Leaves `/bot`、假人背包动作按钮及权限配置。基线有 `/player`、Scarpet 脚本和权限回归记录 |
 | 正在移植 | 在 `port/carpet-26.3` 分支对照 Lophine 26.3，补齐尚未接入的游戏机制并做实服回归 |
