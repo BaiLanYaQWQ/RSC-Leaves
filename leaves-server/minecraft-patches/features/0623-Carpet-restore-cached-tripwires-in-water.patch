@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Wed, 30 Dec 2026 00:56:20 +0800
+Subject: [PATCH] Carpet restore cached tripwires in water
+
+Restore both cached strings when adjacent waterlogged trapdoors release water together. As in Lophine AMS, the neighbouring armed string must also be restored. Retain the Paper switch and leave solid plugin replacements alone.
+
+diff --git a/net/minecraft/world/level/block/TripWireHookBlock.java b/net/minecraft/world/level/block/TripWireHookBlock.java
+index 7e59306bec3b35d7b210842b016f5c1157a5e3fa..139e2e1b9a4d84f2bb8b0b470a46581691fc7072 100644
+--- a/net/minecraft/world/level/block/TripWireHookBlock.java
++++ b/net/minecraft/world/level/block/TripWireHookBlock.java
+@@ -198,11 +198,15 @@ public class TripWireHookBlock extends Block {
+                             level.setBlockAndUpdate(testPos, wireData.trySetValue(ATTACHED, attached));
+                             level.getBlockState(testPos);
+                         } else {
+-                        BlockState testPosState = level.getBlockState(testPos);
+-                        if (testPosState.is(Blocks.TRIPWIRE) || testPosState.is(Blocks.TRIPWIRE_HOOK)
+-                            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.stringDupeReintroduced && testPosState.isAir()) { // Leaves - restore removed strings, never overwrite a plugin's replacement
+-                            if (!io.papermc.paper.configuration.GlobalConfiguration.get().blockUpdates.disableTripwireUpdates || !testPosState.is(Blocks.TRIPWIRE)) level.setBlockAndUpdate(testPos, wireData.trySetValue(ATTACHED, attached)); // Paper - prevent tripwire from updating
+-                        }
++                            BlockState testPosState = level.getBlockState(testPos);
++                            // Leaves start - Carpet AMS: restore the whole cached span, including the unsheared neighbour.
++                            // Water can wash out both wires during a nested update. Keep plugin replacement blocks intact.
++                            boolean restoreString = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.stringDupeReintroduced
++                                && (testPosState.isAir() || testPosState.is(Blocks.WATER));
++                            if (restoreString || testPosState.is(Blocks.TRIPWIRE) || testPosState.is(Blocks.TRIPWIRE_HOOK)) {
++                                if (!io.papermc.paper.configuration.GlobalConfiguration.get().blockUpdates.disableTripwireUpdates || !testPosState.is(Blocks.TRIPWIRE)) level.setBlockAndUpdate(testPos, wireData.trySetValue(ATTACHED, attached)); // Paper - prevent tripwire from updating
++                            }
++                            // Leaves end - Carpet AMS
+                         }
+                         // Leaves end - MC-59471
+                     }
