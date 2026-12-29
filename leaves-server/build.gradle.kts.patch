@@ -82,13 +82,14 @@
  configurations.named(log4jPlugins.compileClasspathConfigurationName) {
      extendsFrom(configurations.compileClasspath.get())
  }
-@@ -109,7 +_,19 @@
+@@ -109,7 +_,20 @@
  }
  
  dependencies {
 -    implementation(project(":paper-api"))
 +    implementation(project(":leaves-api")) // Leaves - build change
 +    implementation("commons-lang:commons-lang:2.6") // Leaves - build change
++    implementation("net.objecthunter:exp4j:0.4.8") // Carpet - simpleInGameCalculator
 +    // Leaves start - BLinear
 +    implementation("com.github.luben:zstd-jni:1.5.4-1")
 +    // lz4-java is provided by mache (at.yawk.lz4:lz4-java) since Paper 26.1 - Leaves

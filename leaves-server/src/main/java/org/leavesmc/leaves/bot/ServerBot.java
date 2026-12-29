@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableMap;
 import com.mojang.authlib.GameProfile;
 import io.papermc.paper.adventure.PaperAdventure;
 import io.papermc.paper.event.entity.EntityKnockbackEvent;
+import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
@@ -20,6 +21,7 @@ import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerPlayerGameMode;
 import net.minecraft.server.network.ServerPlayerConnection;
 import net.minecraft.stats.ServerStatsCounter;
 import net.minecraft.stats.Stat;
@@ -40,6 +42,7 @@ import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.gamerules.GameRules;
@@ -54,14 +57,18 @@ import net.minecraft.world.phys.Vec3;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.leavesmc.leaves.LeavesConfig;
+import org.leavesmc.leaves.carpet.config.modules.FakePlayerCompatConfig;
+import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 import org.leavesmc.leaves.LeavesLogger;
 import org.leavesmc.leaves.bot.agent.Actions;
 import org.leavesmc.leaves.bot.agent.Configs;
 import org.leavesmc.leaves.bot.agent.actions.AbstractBotAction;
+import org.leavesmc.leaves.bot.agent.actions.ServerMoveAction;
 import org.leavesmc.leaves.bot.agent.configs.AbstractBotConfig;
 import org.leavesmc.leaves.entity.bot.CraftBot;
 import org.leavesmc.leaves.event.bot.BotActionScheduleEvent;
@@ -88,6 +95,70 @@ public class ServerBot extends ServerPlayer {
     private final List<AbstractBotAction<?>> actions;
     private final Map<String, AbstractBotConfig<?>> configs;
 
+    private final boolean carpet;
+    private final CarpetBotSupplies carpetSupplies;
+
+    public boolean isCarpetBot() {
+        return this.carpet;
+    }
+
+    @Override
+    public boolean allowsListing() {
+        return this.carpet ? GeneralCompatConfig.allowListingFakePlayers : super.allowsListing();
+    }
+
+    public boolean canOpenInventory() {
+        return this.carpet ? FakePlayerCompatConfig.openFakePlayerInventory : LeavesConfig.modify.fakeplayer.canOpenInventory;
+    }
+
+    public boolean isResident() {
+        return this.carpet ? FakePlayerCompatConfig.fakePlayerResident : LeavesConfig.modify.fakeplayer.canResident;
+    }
+
+    public boolean scheduleCarpetAction(AbstractBotAction<?> next, CommandSender sender) {
+        // A rejected replacement must not stop the current action. Stop callbacks run on the next tick.
+        if (!this.carpet || !this.addBotAction(next, sender)) return false;
+        for (var action : this.actions) {
+            if (action == next || action.isCancelled()) continue;
+            if (action instanceof ServerMoveAction oldMove && next instanceof ServerMoveAction newMove) {
+                if (oldMove.isForwardAxis() == newMove.isForwardAxis()) action.setCancelled(true);
+            } else if (action.getName().equals(next.getName())
+                    || (next.getName().equals("attack") && action.getName().equals("break"))
+                    || (next.getName().equals("break") && action.getName().equals("attack"))) {
+                action.setCancelled(true);
+            }
+        }
+        return true;
+    }
+
+    public void stopCarpetMovement() {
+        if (!this.carpet) return;
+        for (var action : this.actions) {
+            if (action instanceof ServerMoveAction || action.getName().equals("sneak")) action.setCancelled(true);
+        }
+        this.zza = this.xxa = 0;
+        this.setShiftKeyDown(false);
+        this.setSprinting(false);
+    }
+
+    public void stopCarpetActions() {
+        if (!this.carpet) return;
+        this.stopCarpetMovement();
+        this.actions.forEach(action -> action.setCancelled(true));
+    }
+
+    public void selectCarpetSlot(int slot) {
+        if (!this.carpet || slot < 0 || slot >= 9) return;
+        if (this.isUsingItem() && this.getUsedItemHand() == InteractionHand.MAIN_HAND) this.stopUsingItem();
+        this.getInventory().setSelectedSlot(slot);
+        this.connection.send(new net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket(slot));
+        this.detectEquipmentUpdates();
+    }
+
+    public boolean canUseActions() {
+        return this.carpet || LeavesConfig.modify.fakeplayer.canUseAction;
+    }
+
     public boolean resume = false;
     public BotCreateState createState;
     public UUID createPlayer;
@@ -102,7 +173,13 @@ public class ServerBot extends ServerPlayer {
     public int removeTaskId = -1;
 
     public ServerBot(MinecraftServer server, ServerLevel world, GameProfile profile) {
+        this(server, world, profile, false);
+    }
+
+    ServerBot(MinecraftServer server, ServerLevel world, GameProfile profile, boolean carpet) {
         super(server, world, profile, ClientInformation.createDefault());
+        this.carpet = carpet;
+        this.carpetSupplies = carpet ? new CarpetBotSupplies() : null;
         this.entityData.set(Player.DATA_PLAYER_MODE_CUSTOMISATION, (byte) -2);
 
         this.gameMode = new ServerBotGameMode(this);
@@ -123,6 +200,31 @@ public class ServerBot extends ServerPlayer {
         this.notSleepTicks = 0;
         this.fauxSleeping = LeavesConfig.modify.fakeplayer.inGame.canSkipSleep;
         this.getBukkitEntity().setSimulationDistance(LeavesConfig.modify.fakeplayer.inGame.getSimulationDistance(this));
+    }
+
+    // ServerBotGameMode hard-wires survival (including its block interactions). Only non-survival
+    // Carpet bots need vanilla mode-aware interactions. Keep the mode immutable like other bots.
+    private static final class CarpetGameMode extends ServerPlayerGameMode {
+        CarpetGameMode(ServerBot bot, GameType mode) {
+            super(bot);
+            super.setGameModeForPlayer(mode, null);
+        }
+
+        @Override
+        public @Nullable PlayerGameModeChangeEvent changeGameModeForPlayer(GameType mode,
+                PlayerGameModeChangeEvent.Cause cause, @Nullable net.kyori.adventure.text.Component message) {
+            return null;
+        }
+    }
+
+    void initCarpetMode(GameType mode, boolean flying) {
+        if (!this.carpet || mode == GameType.SURVIVAL) return;
+        this.gameMode = new CarpetGameMode(this, mode);
+        this.getAbilities().flying = mode == GameType.SPECTATOR || mode == GameType.CREATIVE && flying;
+        if (mode == GameType.SPECTATOR) {
+            this.noPhysics = true;
+            this.updateInvisibilityStatus();
+        }
     }
 
     @Override
@@ -154,7 +256,7 @@ public class ServerBot extends ServerPlayer {
             this.notSleepTicks++;
         }
 
-        if (LeavesConfig.modify.fakeplayer.regenAmount > 0.0 && getServer().getTickCount() % 20 == 0) {
+        if (!this.carpet && LeavesConfig.modify.fakeplayer.regenAmount > 0.0 && getServer().getTickCount() % 20 == 0) {
             float regenAmount = (float) (LeavesConfig.modify.fakeplayer.regenAmount * 20);
             this.setHealth(Math.min(this.getHealth() + regenAmount, this.getMaxHealth()));
         }
@@ -171,8 +273,8 @@ public class ServerBot extends ServerPlayer {
                 this.xxa > 0,
                 this.xxa < 0,
                 input.jump(),
-                input.shift(),
-                input.sprint()
+                this.carpet ? this.isShiftKeyDown() : input.shift(),
+                this.carpet ? this.isSprinting() : input.sprint()
             )
         );
     }
@@ -334,9 +436,13 @@ public class ServerBot extends ServerPlayer {
         ItemStack item = this.getItemInHand(hand);
 
         if (!item.isEmpty()) {
-            BotUtil.replenishment(item, getInventory().getNonEquipmentItems());
-            if (BotUtil.isDamage(item, 10)) {
-                BotUtil.replaceTool(hand == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND, this);
+            if (this.carpet) {
+                CarpetBotSupplies.updateHand(this, hand, item);
+            } else {
+                BotUtil.replenishment(item, getInventory().getNonEquipmentItems());
+                if (BotUtil.isDamage(item, 10)) {
+                    BotUtil.replaceTool(hand == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND, this);
+                }
             }
         }
         this.detectEquipmentUpdates();
@@ -344,8 +450,12 @@ public class ServerBot extends ServerPlayer {
 
     @Override
     public @NotNull InteractionResult interact(@NotNull Player player, @NotNull InteractionHand hand, @NotNull net.minecraft.world.phys.Vec3 location) {
-        if (LeavesConfig.modify.fakeplayer.canOpenInventory) {
+        if (this.canOpenInventory()) {
             if (player instanceof ServerPlayer player1 && player.getMainHandItem().isEmpty()) {
+                // Opening the inventory also grants use of its action buttons.
+                if (this.carpet && !this.gameMode().isSurvival() && !Commands.LEVEL_GAMEMASTERS.check(player1.permissions())) {
+                    return InteractionResult.FAIL;
+                }
                 BotInventoryOpenEvent event = new BotInventoryOpenEvent(this.getBukkitEntity(), player1.getBukkitEntity());
                 getServer().server.getPluginManager().callEvent(event);
                 if (!event.isCancelled()) {
@@ -366,7 +476,10 @@ public class ServerBot extends ServerPlayer {
     @Override
     public void addAdditionalSaveData(@NotNull ValueOutput nbt) {
         super.addAdditionalSaveData(nbt);
-        nbt.putBoolean("isShiftKeyDown", this.isShiftKeyDown());
+        if (!this.carpet || FakePlayerCompatConfig.fakePlayerReloadAction) {
+            nbt.putBoolean("isShiftKeyDown", this.isShiftKeyDown());
+            if (this.carpet) nbt.putBoolean("carpetSprint", this.isSprinting());
+        }
 
         CompoundTag createNbt = new CompoundTag();
         createNbt.putString("rawName", this.createState.rawName());
@@ -381,12 +494,13 @@ public class ServerBot extends ServerPlayer {
             createNbt.put("skin", skin);
         }
 
+        if (this.carpet && this.createPlayer != null) createNbt.putString("owner", this.createPlayer.toString());
         nbt.store("createStatus", CompoundTag.CODEC, createNbt);
 
-        if (!this.actions.isEmpty()) {
+        if (!this.actions.isEmpty() && (!this.carpet || FakePlayerCompatConfig.fakePlayerReloadAction)) {
             ValueOutput.TypedOutputList<CompoundTag> actionNbt = nbt.list("actions", CompoundTag.CODEC);
             for (AbstractBotAction<?> action : this.actions) {
-                actionNbt.add(action.save(new CompoundTag()));
+                if (!this.carpet || !action.isCancelled()) actionNbt.add(action.save(new CompoundTag()));
             }
         }
 
@@ -401,7 +515,15 @@ public class ServerBot extends ServerPlayer {
     @Override
     public void readAdditionalSaveData(@NotNull ValueInput nbt) {
         super.readAdditionalSaveData(nbt);
-        this.setShiftKeyDown(nbt.getBooleanOr("isShiftKeyDown", false));
+        if (this.carpet) {
+            // ServerBotGameMode ignores the vanilla loadGameTypes setter. Restore the saved mode,
+            // not the current command defaults, with survival as the legacy fallback.
+            GameType saved = GameType.byId(nbt.getIntOr("playerGameType", GameType.SURVIVAL.getId()));
+            this.initCarpetMode(saved, this.getAbilities().flying);
+        }
+        boolean reloadActions = !this.carpet || FakePlayerCompatConfig.fakePlayerReloadAction;
+        this.setShiftKeyDown(reloadActions && nbt.getBooleanOr("isShiftKeyDown", false));
+        if (this.carpet) this.setSprinting(reloadActions && nbt.getBooleanOr("carpetSprint", false));
 
         CompoundTag createNbt = nbt.read("createStatus", CompoundTag.CODEC).orElseThrow();
         BotCreateState.Builder createBuilder = BotCreateState
@@ -426,7 +548,8 @@ public class ServerBot extends ServerPlayer {
         this.gameProfile = BotList.createBotProfile(this.getUUID(), this.createState.fullName(), this.createState.skin());
 
 
-        if (nbt.list("actions", CompoundTag.CODEC).isPresent()) {
+        if (this.carpet) this.createPlayer = createNbt.getString("owner").map(UUID::fromString).orElse(null);
+        if (reloadActions && nbt.list("actions", CompoundTag.CODEC).isPresent()) {
             ValueInput.TypedInputList<CompoundTag> actionNbt = nbt.list("actions", CompoundTag.CODEC).orElseThrow();
             actionNbt.forEach(actionTag -> {
                 Actions<?> holder = Actions.getByName(actionTag.getString("actionName").orElseThrow());
@@ -452,7 +575,10 @@ public class ServerBot extends ServerPlayer {
     }
 
     public void sendPlayerInfo(ServerPlayer player) {
-        player.connection.send(new ClientboundPlayerInfoUpdatePacket(EnumSet.of(ClientboundPlayerInfoUpdatePacket.Action.ADD_PLAYER, ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LISTED, ClientboundPlayerInfoUpdatePacket.Action.UPDATE_DISPLAY_NAME), List.of(this)));
+        var actions = EnumSet.of(ClientboundPlayerInfoUpdatePacket.Action.ADD_PLAYER, ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LISTED,
+            ClientboundPlayerInfoUpdatePacket.Action.UPDATE_DISPLAY_NAME);
+        if (this.carpet) actions.add(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_GAME_MODE);
+        player.connection.send(new ClientboundPlayerInfoUpdatePacket(actions, List.of(this)));
     }
 
     public boolean needSendFakeData(ServerPlayer player) {
@@ -665,14 +791,25 @@ public class ServerBot extends ServerPlayer {
     }
 
     private void runAction() {
-        if (LeavesConfig.modify.fakeplayer.canUseAction) {
-            this.actions.forEach(action -> action.tryTick(this));
+        if (this.canUseActions()) {
+            if (this.carpet) {
+                if (this.isRemoved()) return;
+                this.carpetSupplies.tickFishing(this);
+                // Plugin callbacks may issue a replacement command. New actions start next tick.
+                if (this.actions.isEmpty()) return;
+                for (var action : List.copyOf(this.actions)) {
+                    if (this.isRemoved()) return;
+                    action.tryTick(this);
+                }
+            } else {
+                this.actions.forEach(action -> action.tryTick(this));
+            }
             this.actions.removeIf(AbstractBotAction::isCancelled);
         }
     }
 
     public boolean addBotAction(AbstractBotAction<?> action, CommandSender sender) {
-        if (!LeavesConfig.modify.fakeplayer.canUseAction) {
+        if (!this.canUseActions()) {
             return false;
         }
 

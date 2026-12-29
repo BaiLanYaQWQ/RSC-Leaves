@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sat, 26 Dec 2026 23:58:12 +0800
+Subject: [PATCH] Carpet summonNaturalLightning
+
+Adapted from Lophine be99dfe (0131-Carpet-features) for Leaves 26.3.
+
+diff --git a/net/minecraft/server/commands/SummonCommand.java b/net/minecraft/server/commands/SummonCommand.java
+index c318f1f0a57d315786a02265d45605a69c675151..a0e5d3e06640bbeac41d8bfddcb3241bdbc6651e 100644
+--- a/net/minecraft/server/commands/SummonCommand.java
++++ b/net/minecraft/server/commands/SummonCommand.java
+@@ -22,8 +22,12 @@ import net.minecraft.world.entity.Entity;
+ import net.minecraft.world.entity.EntitySpawnReason;
+ import net.minecraft.world.entity.EntitySpawnRequest;
+ import net.minecraft.world.entity.EntityType;
++import net.minecraft.world.entity.EntityTypes;
++import net.minecraft.world.entity.LightningBolt;
+ import net.minecraft.world.entity.Mob;
++import net.minecraft.world.entity.animal.equine.SkeletonHorse;
+ import net.minecraft.world.level.Level;
++import net.minecraft.world.level.gamerules.GameRules;
+ import net.minecraft.world.phys.Vec3;
+ 
+ public class SummonCommand {
+@@ -104,8 +108,30 @@ public class SummonCommand {
+ 
+         if (!level.tryAddFreshEntityWithPassengers(entity, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.COMMAND)) { // CraftBukkit - pass a spawn reason of "COMMAND"
+             throw ERROR_DUPLICATE_UUID.create();
+-        } else {
+-            return entity;
++        }
++
++        // tryAddFreshEntityWithPassengers checks UUIDs, but the COMMAND strike can still be vetoed.
++        if (entity instanceof LightningBolt bolt && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.summonNaturalLightning
++            && bolt.inWorld && !bolt.isRemoved()) {
++            trySpawnSkeletonTrap(level, bolt);
++        }
++        return entity;
++    }
++
++    private static void trySpawnSkeletonTrap(final ServerLevel level, final LightningBolt bolt) {
++        if (!level.getGameRules().get(GameRules.SPAWN_MOBS)) return;
++
++        BlockPos pos = bolt.blockPosition();
++        double chance = level.getCurrentDifficultyAt(pos).getEffectiveDifficulty()
++            * level.paperConfig().entities.spawning.skeletonHorseThunderSpawnChance.or(0.01);
++        if (level.getRandom().nextDouble() < chance && !level.getBlockState(pos.below()).is(net.minecraft.tags.BlockTags.LIGHTNING_RODS)) {
++            SkeletonHorse horse = EntityTypes.SKELETON_HORSE.create(level, EntitySpawnReason.EVENT);
++            if (horse != null) {
++                horse.setTrap(true);
++                horse.setAge(0);
++                horse.setPos(bolt.position());
++                level.addFreshEntity(horse, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.LIGHTNING);
++            }
+         }
+     }
+ 

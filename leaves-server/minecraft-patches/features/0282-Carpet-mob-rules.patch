@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 00:30:00 +0800
+Subject: [PATCH] Carpet bat, creeper, leader zombie and wither rules
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+
+diff --git a/net/minecraft/world/entity/ambient/Bat.java b/net/minecraft/world/entity/ambient/Bat.java
+index 5dd0c83e44eb68d90cda5743bc24d97044a02f6e..c9c0bb7f2174d91fccbc8b85f5c06157581baf84 100644
+--- a/net/minecraft/world/entity/ambient/Bat.java
++++ b/net/minecraft/world/entity/ambient/Bat.java
+@@ -223,6 +223,9 @@ public class Bat extends AmbientCreature {
+     public static boolean checkBatSpawnRules(
+         final EntityType<Bat> type, final LevelAccessor level, final EntitySpawnReason spawnReason, final BlockPos pos, final RandomSource random
+     ) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.disableBatCanSpawn) {
++            return false;
++        }
+         return pos.getY() < level.getHeightmapPos(Heightmap.Types.WORLD_SURFACE, pos).getY()
+             && !random.nextBoolean()
+             && level.getMaxLocalRawBrightness(pos) <= random.nextInt(4)
+diff --git a/net/minecraft/world/entity/boss/wither/WitherBoss.java b/net/minecraft/world/entity/boss/wither/WitherBoss.java
+index 7c2d06d07b36f2c7fa509600477522e9eae4357a..80ee5c6202a692fcf1d7c879d1bf23fff7a2f83c 100644
+--- a/net/minecraft/world/entity/boss/wither/WitherBoss.java
++++ b/net/minecraft/world/entity/boss/wither/WitherBoss.java
+@@ -306,7 +306,9 @@ public class WitherBoss extends Monster implements RangedAttackMob {
+             for (int i = 1; i < 3; i++) {
+                 if (this.tickCount >= this.nextHeadUpdate[i - 1]) {
+                     this.nextHeadUpdate[i - 1] = this.tickCount + 10 + this.random.nextInt(10);
+-                    if ((level.getDifficulty() == Difficulty.NORMAL || level.getDifficulty() == Difficulty.HARD) && this.idleHeadUpdates[i - 1]++ > 15) {
++                    if (!"never".equalsIgnoreCase(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.blueSkullController)
++                        && (level.getDifficulty() == Difficulty.NORMAL || level.getDifficulty() == Difficulty.HARD)
++                        && this.idleHeadUpdates[i - 1]++ > 15) {
+                         float hrange = 10.0F;
+                         float vrange = 5.0F;
+                         double xt = Mth.nextDouble(this.random, this.getX() - 10.0, this.getX() + 10.0);
+@@ -468,7 +470,8 @@ public class WitherBoss extends Monster implements RangedAttackMob {
+         Vec3 direction = new Vec3(xd, yd, zd);
+         WitherSkull entity = new WitherSkull(this.level(), this, direction.normalize());
+         entity.setOwner(this);
+-        if (dangerous) {
++        String mode = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.blueSkullController;
++        if ("surely".equalsIgnoreCase(mode) || (dangerous && !"never".equalsIgnoreCase(mode))) {
+             entity.setDangerous(true);
+         }
+ 
+diff --git a/net/minecraft/world/entity/monster/Creeper.java b/net/minecraft/world/entity/monster/Creeper.java
+index 6b28924efd7294bfc826da5d6626bff62d7a944a..1e18373497806ef24fa1f7505e4d97a2cd30ab73 100644
+--- a/net/minecraft/world/entity/monster/Creeper.java
++++ b/net/minecraft/world/entity/monster/Creeper.java
+@@ -153,6 +153,9 @@ public class Creeper extends Monster {
+ 
+     @Override
+     public boolean setTarget(final @Nullable LivingEntity target, org.bukkit.event.entity.EntityTargetEvent.@Nullable TargetReason reason) { // CraftBukkit
++        if (target != null && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.peacefulCreeper) {
++            return false;
++        }
+         if (!(target instanceof Goat)) {
+             return super.setTarget(target, reason); // CraftBukkit
+         }
+@@ -171,7 +174,8 @@ public class Creeper extends Monster {
+ 
+     @Override
+     public boolean killedEntityPreEvent(final ServerLevel level, final LivingEntity entity, final DamageSource source) { // Paper
+-        if (this.shouldDropLoot(level) && this.isPowered() && !this.droppedSkulls) {
++        if (this.shouldDropLoot(level) && this.isPowered()
++            && (!this.droppedSkulls || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.superChargedCreeper)) {
+             entity.dropFromLootTable(level, source, false, BuiltInLootTables.CHARGED_CREEPER, itemStack -> {
+                 entity.spawnAtLocation(level, itemStack);
+                 entity.postDeathEventTasks.add(() -> this.droppedSkulls = true); // Paper
+diff --git a/net/minecraft/world/entity/monster/zombie/Zombie.java b/net/minecraft/world/entity/monster/zombie/Zombie.java
+index 980e120e9b21f9fc614c3a12923374002f438638..dd382079d04b5fe7a8994f86602e0bd93b35e215 100644
+--- a/net/minecraft/world/entity/monster/zombie/Zombie.java
++++ b/net/minecraft/world/entity/monster/zombie/Zombie.java
+@@ -566,7 +566,8 @@ public class Zombie extends Monster {
+                 .addOrReplacePermanentModifier(
+                     new AttributeModifier(LEADER_ZOMBIE_BONUS_ID, this.random.nextDouble() * 3.0 + 1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL)
+                 );
+-            if (spawnReason != EntitySpawnReason.CONVERSION && spawnReason != EntitySpawnReason.LOAD && spawnReason != EntitySpawnReason.DIMENSION_TRAVEL) {
++            if (spawnReason != EntitySpawnReason.CONVERSION && spawnReason != EntitySpawnReason.LOAD && spawnReason != EntitySpawnReason.DIMENSION_TRAVEL
++                && !org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.leaderZombieSpawnWithMaxHealthDisabled) {
+                 this.setHealth(this.getMaxHealth());
+             }
+ 

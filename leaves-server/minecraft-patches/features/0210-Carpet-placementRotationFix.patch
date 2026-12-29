@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sat, 26 Dec 2026 22:38:48 +0800
+Subject: [PATCH] Carpet placementRotationFix
+
+Adapted from Lophine be99dfe, 0131-Carpet-features (Bacteriawa), for Leaves 26.3.
+
+diff --git a/net/minecraft/core/Direction.java b/net/minecraft/core/Direction.java
+index c0fdc0a577f34159dc7d047790e26a7c0d4a0d79..a32eb0b9e7354b6a8172b25921707ef275cf3d33 100644
+--- a/net/minecraft/core/Direction.java
++++ b/net/minecraft/core/Direction.java
+@@ -136,7 +136,8 @@ public enum Direction implements Directional, StringRepresentable, ca.spottedlea
+ 
+     public static Direction[] orderedByNearest(final Entity entity) {
+         float pitch = entity.getViewXRot(1.0F) * Mth.DEG_TO_RAD;
+-        float yaw = -entity.getViewYRot(1.0F) * Mth.DEG_TO_RAD;
++        float yaw = -(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.placementRotationFix
++            ? entity.getYRot(1.0F) : entity.getViewYRot(1.0F)) * Mth.DEG_TO_RAD;
+         float pitchSin = Mth.sin(pitch);
+         float pitchCos = Mth.cos(pitch);
+         float yawSin = Mth.sin(yaw);

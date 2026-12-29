@@ -1,0 +1,153 @@
+package org.leavesmc.leaves.carpet;
+
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.leavesmc.leaves.event.carpet.CarpetRuleChangeEvent.Cause;
+import org.leavesmc.leaves.protocol.CarpetServerProtocol;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.leavesmc.leaves.carpet.CarpetRuleRegistry.format;
+import static org.leavesmc.leaves.carpet.CarpetRuleRegistry.get;
+
+/** Independent of Leaves' settings.* tree, whose cleanup pass removes unknown keys. */
+public final class CarpetConfigLifecycle {
+    private static Path file;
+    private static YamlConfiguration yaml;
+    private static final Map<String, Object> saved = new HashMap<>();
+
+    private CarpetConfigLifecycle() {}
+
+    public static void init(Path leavesFile) {
+        file = leavesFile.toAbsolutePath().resolveSibling("carpet/general.yml");
+        prepareReload().run();
+        new CarpetCompatCommand().register();
+    }
+
+    static boolean initialized() { return yaml != null; }
+
+    public static Object savedValue(String name) { return saved.get(name); }
+
+    static void save(CarpetRuleRegistry.Binding binding, Object value) {
+        var candidate = new HashMap<>(saved);
+        candidate.put(binding.name(), value);
+        CarpetRuleRegistry.validateTogether(candidate);
+        Object old = yaml.get(binding.path());
+        yaml.set(binding.path(), value);
+        try {
+            write(yaml);
+        } catch (IOException e) {
+            yaml.set(binding.path(), old);
+            throw new IllegalArgumentException("Cannot save " + file + ": " + e.getMessage(), e);
+        }
+        saved.put(binding.name(), value);
+    }
+
+    private static void write(YamlConfiguration config) throws IOException {
+        Files.createDirectories(file.getParent());
+        Path temp = Files.createTempFile(file.getParent(), "general-", ".tmp");
+        try {
+            config.save(temp.toFile());
+            Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    /** Validate first, then let Leaves refresh its own settings before sampling shared values. */
+    public static Runnable prepareReload() {
+        var next = new YamlConfiguration();
+        Map<String, Object> values = new LinkedHashMap<>();
+        try {
+            boolean existing = Files.exists(file);
+            if (existing) next.load(file.toFile());
+            boolean phaseZero = next.options().getHeader().stream().anyMatch(line -> line != null && line.startsWith("Leaves Carpet Phase 0:"));
+            boolean phaseOne = next.options().getHeader().stream().anyMatch(line -> line != null && line.startsWith("Leaves Carpet Phase 1。"));
+            if (!existing || phaseZero || phaseOne) next.options().setHeader(List.of(
+                "Leaves Carpet Phase 2。未移植的行为仅保存和同步规则。",
+                "Carpet 假人规则独立保存，不修改 Leaves /bot 的设置。",
+                "下列共享项仅在 leaves.yml 保存：" + String.join(", ", CarpetConfigHooks.SHARED.keySet().stream().sorted().toList()),
+                "experimentalMinecartEnabled、largeShulkerBox 重启生效。carpetCommandPermissionLevel 仅可在文件中修改。"));
+            boolean missing = phaseZero || phaseOne;
+            boolean migrateShared = false;
+            for (String name : List.of("renewableDeepslate", "renewableSponges")) {
+                String path = get(name).path();
+                if (next.contains(path)) {
+                    next.set(path, null);
+                    migrateShared = true;
+                }
+            }
+            for (String section : List.of("carpet", "ams", "org", "tis")) {
+                if (next.contains(section) && !next.isConfigurationSection(section)) {
+                    throw new IllegalArgumentException("Expected a section: " + section);
+                }
+            }
+            for (String name : CarpetRuleRegistry.names()) {
+                var binding = get(name);
+                if (CarpetConfigHooks.SHARED.containsKey(name)) continue;
+                if (name.equals("removed")) continue; // Luminol's removed-config marker, not a setting.
+                Object raw = next.get(binding.path());
+                if (raw == null) {
+                    // Migrate the formerly shared value once. New installations use the Carpet default.
+                    raw = phaseZero && name.equals("openFakePlayerInventory")
+                        ? org.leavesmc.leaves.LeavesConfig.modify.fakeplayer.canOpenInventory : binding.defaultValue();
+                    next.set(binding.path(), raw);
+                    missing = true;
+                }
+                try {
+                    boolean invalidList = raw instanceof List<?> list && (binding.field().getType() != List.class
+                        || list.stream().anyMatch(item -> !(item instanceof String)));
+                    if (invalidList || next.isConfigurationSection(binding.path())) {
+                        throw new IllegalArgumentException("Invalid YAML value type");
+                    }
+                    values.put(name, binding.parse(format(raw)));
+                } catch (IllegalArgumentException e) {
+                    throw new IllegalArgumentException(binding.path() + ": " + e.getMessage(), e);
+                }
+            }
+            CarpetRuleRegistry.validateTogether(values);
+            if (migrateShared) {
+                // Former placeholders must not silently override the live Leaves settings.
+                Path backup = file.resolveSibling("general.pre-phase2.yml.bak");
+                if (!Files.exists(backup)) Files.copy(file, backup);
+            }
+            if (missing || migrateShared) write(next);
+        } catch (IOException | InvalidConfigurationException e) {
+            throw new IllegalArgumentException("Cannot load " + file + ": " + e.getMessage(), e);
+        }
+        return () -> apply(next, values);
+    }
+
+    private static void apply(YamlConfiguration next, Map<String, Object> values) {
+        boolean startup = !initialized();
+        for (String name : CarpetConfigHooks.SHARED.keySet()) values.put(name, CarpetConfigHooks.read(name));
+        yaml = next;
+        saved.clear();
+        saved.putAll(values);
+        saved.put("removed", get("removed").defaultValue());
+        Map<String, Object> previous = new LinkedHashMap<>();
+        values.forEach((name, value) -> {
+            var binding = get(name);
+            if (!startup && binding.restart()) return;
+            if (!binding.value().equals(value)) {
+                previous.put(name, binding.value());
+                binding.apply(value);
+            }
+        });
+        if (!startup) {
+            CarpetServerProtocol.refreshSessions();
+            CarpetRuleObservers.changed(previous, Cause.RELOAD);
+        }
+    }
+
+    static void sharedChanged(String name, Object value) {
+        saved.put(name, value);
+    }
+}

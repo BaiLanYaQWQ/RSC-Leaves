@@ -43,7 +43,7 @@ public class ListCommand extends BotSubcommand {
             .orElseGet(() -> text("No bots on the server", GRAY));
         context.getSender().sendMessage(join(noSeparators(),
             text("Total bot number: ", GRAY),
-            text(BotList.INSTANCE.bots.size(), AQUA).hoverEvent(showText(text("current bot count"))),
+            text(BotList.INSTANCE.bots.stream().filter(bot -> !bot.isCarpetBot()).count(), AQUA).hoverEvent(showText(text("current bot count"))),
             text("/", GRAY),
             text(LeavesConfig.modify.fakeplayer.limit, AQUA).hoverEvent(showText(text("bot count limit")))
         ));
@@ -53,7 +53,7 @@ public class ListCommand extends BotSubcommand {
 
     protected static @Nullable Component getBotListMessage(@NotNull World world) {
         List<ServerBot> botsInLevel = BotList.INSTANCE.bots.stream()
-            .filter((bot) -> bot.getBukkitEntity().getWorld().equals(world))
+            .filter((bot) -> !bot.isCarpetBot() && bot.getBukkitEntity().getWorld().equals(world))
             .toList();
         if (botsInLevel.isEmpty()) {
             return null;

@@ -1,0 +1,20 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sat, 26 Dec 2026 22:38:48 +0800
+Subject: [PATCH] Carpet sculkSensorRange
+
+Adapted from Lophine be99dfe, 0131-Carpet-features (Bacteriawa), for Leaves 26.3.
+
+diff --git a/net/minecraft/world/level/block/entity/SculkSensorBlockEntity.java b/net/minecraft/world/level/block/entity/SculkSensorBlockEntity.java
+index 2b88743d22b9fcfdf1626081526f6a757dfd3afa..66a9883eddfcb8d469866b84064874639e66b4be 100644
+--- a/net/minecraft/world/level/block/entity/SculkSensorBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/SculkSensorBlockEntity.java
+@@ -95,6 +95,8 @@ public class SculkSensorBlockEntity extends BlockEntity implements GameEventList
+ 
+         @Override
+         public int getListenerRadius() {
++            int range = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.sculkSensorRange;
++            if (range != 8) return range;
+             if (SculkSensorBlockEntity.this.rangeOverride != null) return SculkSensorBlockEntity.this.rangeOverride; // Paper - Configurable sculk sensor listener range
+             return 8;
+         }

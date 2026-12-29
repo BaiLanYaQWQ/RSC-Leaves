@@ -25,7 +25,7 @@ public class BotArgumentType implements CustomArgumentType.Converted<@NotNull Se
 
     @Override
     public <S> @NotNull CompletableFuture<Suggestions> listSuggestions(com.mojang.brigadier.context.@NotNull CommandContext<S> context, @NotNull SuggestionsBuilder builder) {
-        Collection<ServerBot> bots = BotList.INSTANCE.bots;
+        Collection<ServerBot> bots = BotList.INSTANCE.bots.stream().filter(bot -> !bot.isCarpetBot()).toList();
         if (bots.isEmpty()) {
             return builder
                 .suggest("<NO BOT EXISTS>", net.minecraft.network.chat.Component.literal("There are no bots in the server, create one first."))
@@ -38,7 +38,7 @@ public class BotArgumentType implements CustomArgumentType.Converted<@NotNull Se
     @Override
     public ServerBot convert(String nativeType) throws CommandSyntaxException {
         ServerBot bot = BotList.INSTANCE.getBotByName(nativeType);
-        if (bot == null) {
+        if (bot == null || bot.isCarpetBot()) {
             throw new CommandSyntaxException(
                 CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownArgument(),
                 Component.literal("Bot with name '" + nativeType + "' does not exist")

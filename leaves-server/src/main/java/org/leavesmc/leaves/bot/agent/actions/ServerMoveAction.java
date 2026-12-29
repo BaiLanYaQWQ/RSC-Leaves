@@ -1,5 +1,6 @@
 package org.leavesmc.leaves.bot.agent.actions;
 
+import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.NotNull;
 import org.leavesmc.leaves.bot.ServerBot;
 import org.leavesmc.leaves.bot.agent.ExtraData;
@@ -49,6 +50,26 @@ public class ServerMoveAction extends AbstractStateBotAction<ServerMoveAction> {
     public String getActionDataString(@NotNull ExtraData data) {
         data.add("direction", direction.name);
         return super.getActionDataString(data);
+    }
+
+    public boolean isForwardAxis() {
+        return direction == MoveDirection.FORWARD || direction == MoveDirection.BACKWARD;
+    }
+
+    @Override
+    public @NotNull CompoundTag save(@NotNull CompoundTag tag) {
+        super.save(tag);
+        tag.putString("direction", direction.name);
+        return tag;
+    }
+
+    @Override
+    public void load(@NotNull CompoundTag tag) {
+        super.load(tag);
+        String saved = tag.getStringOr("direction", "forward");
+        for (var candidate : MoveDirection.values()) {
+            if (candidate.name.equals(saved)) direction = candidate;
+        }
     }
 
     public MoveDirection getDirection() {

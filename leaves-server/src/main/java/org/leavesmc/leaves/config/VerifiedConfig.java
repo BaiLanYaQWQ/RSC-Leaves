@@ -5,15 +5,22 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.leavesmc.leaves.LeavesConfig;
 import org.leavesmc.leaves.LeavesLogger;
+import org.leavesmc.leaves.carpet.CarpetConfigHooks;
 import org.leavesmc.leaves.config.annotations.GlobalConfig;
 import org.leavesmc.leaves.config.api.ConfigValidator;
 import org.leavesmc.leaves.config.api.impl.AutoConfigValidator;
+import org.leavesmc.leaves.event.carpet.CarpetRuleChangeEvent.Cause;
 
+import java.io.IOException;
 import java.lang.reflect.Field;
 
 public record VerifiedConfig(ConfigValidator<? super Object> validator, boolean lock, Field field, Object upstreamField, String path) {
 
     public void set(String stringValue) throws IllegalArgumentException {
+        set(stringValue, Cause.CONFIGURATION);
+    }
+
+    public void set(String stringValue, Cause cause) throws IllegalArgumentException {
         Object value;
         try {
             value = validator.stringConvert(stringValue);
@@ -24,12 +31,19 @@ public record VerifiedConfig(ConfigValidator<? super Object> validator, boolean 
         validator.verify(this.get(), value);
 
         try {
+            Object previous = LeavesConfig.config.get(path);
             LeavesConfig.config.set(path, validator.saveConvert(value));
-            LeavesConfig.save();
+            try {
+                LeavesConfig.saveChecked();
+            } catch (IOException e) {
+                LeavesConfig.config.set(path, previous);
+                throw new IllegalArgumentException("Cannot save " + path, e);
+            }
             if (lock) {
                 throw new IllegalArgumentException("locked, will load after restart");
             }
             field.set(upstreamField, value);
+            CarpetConfigHooks.afterSet(this, cause);
         } catch (IllegalAccessException e) {
             throw new IllegalArgumentException(e.getMessage());
         }

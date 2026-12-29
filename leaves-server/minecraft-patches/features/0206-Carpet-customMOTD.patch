@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sat, 26 Dec 2026 22:38:48 +0800
+Subject: [PATCH] Carpet customMOTD
+
+Adapted from Lophine be99dfe, 0131-Carpet-features (Bacteriawa), for Leaves 26.3.
+
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index 9a70f4c991fa04315e18354a7f101230fecbb1b9..4a2f93207fda9e1407f42a208191c9e5ce6bf813 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1720,7 +1720,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+     private ServerStatus buildServerStatus() {
+         ServerStatus.Players players = this.buildPlayerStatus();
+         return new ServerStatus(
+-            io.papermc.paper.adventure.PaperAdventure.asVanilla(this.motd), // Paper - Adventure
++            io.papermc.paper.adventure.PaperAdventure.asVanilla(this.motd()), // Paper - Adventure
+             Optional.of(players),
+             Optional.of(ServerStatus.Version.current()),
+             Optional.ofNullable(this.statusIcon),
+@@ -2123,7 +2123,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+ 
+     @Override
+     public String getMotd() {
+-        return net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().serialize(this.motd); // Paper - Adventure
++        return net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().serialize(this.motd()); // Paper - Adventure
+     }
+ 
+     public void setMotd(final String motd) {
+@@ -2132,7 +2132,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+     }
+ 
+     public net.kyori.adventure.text.Component motd() {
+-        return this.motd;
++        String custom = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.customMOTD;
++        return "_".equals(custom) ? this.motd : net.kyori.adventure.text.Component.text(custom);
+     }
+ 
+     public void motd(final net.kyori.adventure.text.Component motd) {

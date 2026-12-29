@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Mon, 28 Dec 2026 17:18:03 +0800
+Subject: [PATCH] Carpet mob timing
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+Enable breeding cooldown, piglin admiration and turtle egg hatch controls.
+
+diff --git a/net/minecraft/world/entity/AgeableMob.java b/net/minecraft/world/entity/AgeableMob.java
+index 6541fe108f60d2c55a47f0bb5ba3b17f270cd5fa..f15cf212a30213621ad0f9fbc23dd561a7b5401c 100644
+--- a/net/minecraft/world/entity/AgeableMob.java
++++ b/net/minecraft/world/entity/AgeableMob.java
+@@ -152,6 +152,9 @@ public abstract class AgeableMob extends PathfinderMob {
+     }
+ 
+     public void setAge(final int newAge) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.breedingCooldownDisabled && this.age == 0 && newAge > 0) {
++            return;
++        }
+         int oldAge = this.getAge();
+         this.age = newAge;
+         if (oldAge < 0 && newAge >= 0 || oldAge >= 0 && newAge < 0) {
+diff --git a/net/minecraft/world/entity/monster/piglin/PiglinAi.java b/net/minecraft/world/entity/monster/piglin/PiglinAi.java
+index e3135eff77f7b258592407995f8dbaf6c2b38dd9..0736c3ea17404290e8f6133249b5f1a232d1f431 100644
+--- a/net/minecraft/world/entity/monster/piglin/PiglinAi.java
++++ b/net/minecraft/world/entity/monster/piglin/PiglinAi.java
+@@ -816,7 +816,8 @@ public class PiglinAi {
+     }
+ 
+     private static void admireGoldItem(final LivingEntity body) {
+-        body.getBrain().setMemoryWithExpiry(MemoryModuleType.ADMIRING_ITEM, true, 119L);
++        long time = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.customPiglinBarteringTime;
++        body.getBrain().setMemoryWithExpiry(MemoryModuleType.ADMIRING_ITEM, true, time < 0 ? 119L : time);
+     }
+ 
+     private static boolean isAdmiringItem(final Piglin body) {
+diff --git a/net/minecraft/world/level/block/TurtleEggBlock.java b/net/minecraft/world/level/block/TurtleEggBlock.java
+index a3505920ca171827f9042bb888513af2606cbc9c..7a006c28dd4b42368f62c95ac7acdaa70763121f 100644
+--- a/net/minecraft/world/level/block/TurtleEggBlock.java
++++ b/net/minecraft/world/level/block/TurtleEggBlock.java
+@@ -152,6 +152,7 @@ public class TurtleEggBlock extends Block {
+     }
+ 
+     private boolean shouldUpdateHatchLevel(final Level level, final BlockPos pos) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.turtleEggFastHatch) return true;
+         float chance = level.environmentAttributes().getValue(EnvironmentAttributes.TURTLE_EGG_HATCH_CHANCE, pos);
+         return chance > 0.0F && level.getRandom().nextFloat() < chance;
+     }

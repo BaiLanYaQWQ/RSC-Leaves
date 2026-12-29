@@ -1,0 +1,9 @@
+The Leaves Scarpet language core in org.leavesmc.leaves.carpet.script is adapted
+from gnembon/fabric-carpet (Copyright (c) 2020 gnembon, MIT, see LICENSE in
+this directory), via LophineLabs/Lophine be99dfe9b989066eaa3438ed7e0ede73d1361247
+(lophine-server/src/main/java/carpet/script). Lophine modifications are under
+GPL-3.0 per its LICENSE.md; see script-GPL-3.0.txt. This port retains the
+expression parser, operator and function implementations and core value types.
+This port omits the Folia execution bridge and background tasks. The Leaves
+command host adds cooperative execution limits, local module loading and a
+read-only subset of the world, entity, inventory, NBT and scoreboard APIs.

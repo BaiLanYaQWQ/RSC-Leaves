@@ -8,6 +8,8 @@ import org.leavesmc.leaves.entity.bot.actions.CraftBotAction;
 
 public class ServerAttackAction extends AbstractTimerBotAction<ServerAttackAction> {
 
+    private ServerBreakBlockAction mining;
+
     public ServerAttackAction() {
         super("attack");
     }
@@ -15,12 +17,25 @@ public class ServerAttackAction extends AbstractTimerBotAction<ServerAttackActio
     @Override
     public boolean doTick(@NotNull ServerBot bot) {
         EntityHitResult hitResult = bot.getEntityHitResult(target -> target.isAttackable() && !target.skipAttackInteraction(bot));
+        if (bot.isCarpetBot()) {
+            if (hitResult == null) {
+                if (mining == null) mining = new ServerBreakBlockAction();
+                return mining.doTick(bot);
+            }
+            if (mining != null) mining.resetProgress(bot);
+        }
         if (hitResult == null) {
             return false;
         } else {
             bot.attack(hitResult.getEntity());
             return true;
         }
+    }
+
+    @Override
+    public void stop(@NotNull ServerBot bot, org.leavesmc.leaves.event.bot.BotActionStopEvent.Reason reason) {
+        if (mining != null) mining.resetProgress(bot);
+        super.stop(bot, reason);
     }
 
     @Override

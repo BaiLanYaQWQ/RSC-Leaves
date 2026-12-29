@@ -18,7 +18,12 @@ public class ReloadCommand extends LeavesSubcommand {
 
     @Override
     protected boolean execute(@NotNull CommandContext context) throws CommandSyntaxException {
-        LeavesConfig.reload();
+        try {
+            LeavesConfig.reload();
+        } catch (IllegalArgumentException e) {
+            context.getSender().sendMessage("Carpet reload failed: " + e.getMessage());
+            return false;
+        }
         CommandSender sender = context.getSender();
         sender.sendMessage(text("Leaves config reload complete", GREEN));
         Bukkit.getOnlinePlayers().stream()

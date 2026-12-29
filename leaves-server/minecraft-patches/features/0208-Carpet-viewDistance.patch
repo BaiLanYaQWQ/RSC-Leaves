@@ -1,0 +1,20 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sat, 26 Dec 2026 22:38:48 +0800
+Subject: [PATCH] Carpet viewDistance
+
+Adapted from Lophine be99dfe, 0131-Carpet-features (Bacteriawa), for Leaves 26.3.
+
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 1b5eedfd46573334c3beb854846df73384e67bef..1f3571ddd9d2509ecf28571ae95d2dfdb3579b14 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -686,7 +686,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+             server.getStructureTemplateManager(),
+             executor,
+             generator,
+-            this.spigotConfig.viewDistance, // Spigot
++            org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.viewDistance >= 2 ? org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.viewDistance : this.spigotConfig.viewDistance,
+             this.spigotConfig.simulationDistance, // Spigot
+             syncWrites,
+             null // Paper - rewrite chunk system

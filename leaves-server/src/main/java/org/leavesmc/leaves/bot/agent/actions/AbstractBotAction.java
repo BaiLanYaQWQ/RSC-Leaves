@@ -106,6 +106,10 @@ public abstract class AbstractBotAction<E extends AbstractBotAction<E>> {
             BotActionExecuteEvent event = new BotActionExecuteEvent(bot.getBukkitEntity(), name, uuid);
 
             event.callEvent();
+            if (bot.isCarpetBot() && this.cancel) {
+                this.stop(bot, BotActionStopEvent.Reason.PLUGIN);
+                return;
+            }
             if (event.getResult() == BotActionExecuteEvent.Result.SOFT_CANCEL) {
                 this.tickToNext = this.getDoIntervalTick();
                 return;
@@ -135,8 +139,13 @@ public abstract class AbstractBotAction<E extends AbstractBotAction<E>> {
                 if (this.onSuccess != null) {
                     this.onSuccess.accept((E) this);
                 }
-            } else if (this.onFail != null) {
-                this.onFail.accept((E) this);
+            } else {
+                // Carpet schedules inputs, not successes: a missed click consumes its attempt too.
+                if (bot.isCarpetBot()) {
+                    if (this.numberRemaining > 0) this.numberRemaining--;
+                    this.tickToNext = this.getDoIntervalTick();
+                }
+                if (this.onFail != null) this.onFail.accept((E) this);
             }
         } else {
             this.tickToNext--;

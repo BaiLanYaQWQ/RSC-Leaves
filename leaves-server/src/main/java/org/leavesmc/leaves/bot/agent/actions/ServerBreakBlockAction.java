@@ -83,6 +83,17 @@ public class ServerBreakBlockAction extends AbstractTimerBotAction<ServerBreakBl
         return false;
     }
 
+    void resetProgress(ServerBot bot) {
+        if (lastPos != null) bot.level().destroyBlockProgress(bot.getId(), lastPos, -1);
+        finalBreak();
+    }
+
+    @Override
+    public void stop(@NotNull ServerBot bot, org.leavesmc.leaves.event.bot.BotActionStopEvent.Reason reason) {
+        if (bot.isCarpetBot()) resetProgress(bot);
+        super.stop(bot, reason);
+    }
+
     private void finalBreak() {
         lastPos = null;
         lastItem = null;

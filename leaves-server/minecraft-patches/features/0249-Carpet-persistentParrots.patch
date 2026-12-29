@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sat, 26 Dec 2026 23:56:36 +0800
+Subject: [PATCH] Carpet persistentParrots
+
+Adapted from Lophine be99dfe (0131-Carpet-features) for Leaves 26.3.
+
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index ff329bf0d57fc3bfb7f315b14c554f894551c23f..cb0b4447e99971c6395542ea2f669ced029f6262 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -962,7 +962,8 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     public void handleShoulderEntities() {
+         this.playShoulderEntityAmbientSound(this.getShoulderEntityLeft());
+         this.playShoulderEntityAmbientSound(this.getShoulderEntityRight());
+-        if (this.fallDistance > 0.5 || this.isInWater() || this.getAbilities().flying || this.isSleeping() || this.isInPowderSnow) {
++        if ((this.fallDistance > 0.5 && (!org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.persistentParrots || this.getAbilities().invulnerable))
++            || this.isInWater() || this.getAbilities().flying || this.isSleeping() || this.isInPowderSnow) {
+             if (!this.level().paperConfig().entities.behavior.parrotsAreUnaffectedByPlayerMovement) // Paper - Add option to make parrots stay
+             this.removeEntitiesOnShoulder();
+         }
+diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
+index d4e702473259407af8c42c02496e50ea8c4655c3..fc08c0e5b346f75e190c990a0cc2a40dede05449 100644
+--- a/net/minecraft/world/entity/player/Player.java
++++ b/net/minecraft/world/entity/player/Player.java
+@@ -753,7 +753,14 @@ public abstract class Player extends Avatar implements ContainerUser {
+         // CraftBukkit start - Don't filter out 0 damage
+         boolean damaged = super.hurtServer(level, source, damage);
+         if (damaged) {
+-            this.removeEntitiesOnShoulder();
++            if (!org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.persistentParrots || !(this instanceof ServerPlayer player)) {
++                this.removeEntitiesOnShoulder();
++            } else if (!this.isShiftKeyDown() && !this.isDeadOrDying()) {
++                // Roll each occupied shoulder only after Paper accepts the hit. A vetoed spawn keeps its tag.
++                double chance = damage / 15.0D;
++                if (!player.getShoulderEntityLeft().isEmpty() && this.random.nextFloat() < chance) player.releaseLeftShoulderEntity();
++                if (!player.getShoulderEntityRight().isEmpty() && this.random.nextFloat() < chance) player.releaseRightShoulderEntity();
++            }
+         }
+         return damaged;
+         // CraftBukkit end

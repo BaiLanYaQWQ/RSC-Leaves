@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Mon, 28 Dec 2026 17:17:31 +0800
+Subject: [PATCH] Carpet redstone
+
+Adapted from Lophine be99dfe (0131 and 0134) for Leaves 26.3.
+
+diff --git a/net/minecraft/world/level/block/ComparatorBlock.java b/net/minecraft/world/level/block/ComparatorBlock.java
+index af6a047a4449a82f6945a7059f501b5590fe48e1..7787b2f5b221c74db448f4d65ec136b401faa6a0 100644
+--- a/net/minecraft/world/level/block/ComparatorBlock.java
++++ b/net/minecraft/world/level/block/ComparatorBlock.java
+@@ -52,7 +52,10 @@ public class ComparatorBlock extends DiodeBlock implements EntityBlock {
+         final BlockState neighbourState,
+         final RandomSource random
+     ) {
+-        if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.updater.redstoneIgnoreUpwardsUpdate && directionToNeighbour == Direction.DOWN) return state; // Leaves - behavior to 1.20.1
++        if (directionToNeighbour == Direction.DOWN && (org.leavesmc.leaves.LeavesConfig.modify.oldMC.updater.redstoneIgnoreUpwardsUpdate
++            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.redstoneDustRepeaterComparatorIgnoreUpwardsStateUpdate)) {
++            return state;
++        }
+         return directionToNeighbour == Direction.DOWN && !this.canSurviveOn(level, neighbourPos, neighbourState)
+             ? Blocks.AIR.defaultBlockState()
+             : super.updateShape(state, level, ticks, pos, directionToNeighbour, neighbourPos, neighbourState, random);
+diff --git a/net/minecraft/world/level/block/DiodeBlock.java b/net/minecraft/world/level/block/DiodeBlock.java
+index 529a44b39b5a2f8458c0f00430e84197f1b445d7..b1d150df67ad13464c63396792d96f9f5ce25dc7 100644
+--- a/net/minecraft/world/level/block/DiodeBlock.java
++++ b/net/minecraft/world/level/block/DiodeBlock.java
+@@ -67,7 +67,7 @@ public abstract class DiodeBlock extends HorizontalDirectionalBlock {
+                 // Paper end - Call BlockRedstoneEvent
+                 level.setBlock(pos, state.setValue(POWERED, true), Block.UPDATE_CLIENTS);
+                 if (!shouldTurnOn) {
+-                    level.scheduleTick(pos, this, this.getDelay(state), TickPriority.VERY_HIGH);
++                    level.scheduleTick(pos, this, this.getCarpetDelay(level, pos, state), TickPriority.VERY_HIGH);
+                 }
+             }
+         }
+@@ -104,7 +104,7 @@ public abstract class DiodeBlock extends HorizontalDirectionalBlock {
+                     priority = TickPriority.VERY_HIGH;
+                 }
+ 
+-                level.scheduleTick(pos, this, this.getDelay(state), priority);
++                level.scheduleTick(pos, this, this.getCarpetDelay(level, pos, state), priority);
+             }
+         }
+     }
+@@ -221,5 +221,14 @@ public abstract class DiodeBlock extends HorizontalDirectionalBlock {
+         return isDiode(oppositeState) && oppositeState.getValue(FACING) != direction;
+     }
+ 
++    private int getCarpetDelay(final Level level, final BlockPos pos, final BlockState state) {
++        int delay = this.getDelay(state);
++        if (this instanceof RepeaterBlock && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.repeaterHalfDelay
++            && level.getBlockState(pos.below()).is(Blocks.REDSTONE_ORE)) {
++            return Math.max(1, delay / 2);
++        }
++        return delay;
++    }
++
+     protected abstract int getDelay(BlockState state);
+ }
+diff --git a/net/minecraft/world/level/block/ObserverBlock.java b/net/minecraft/world/level/block/ObserverBlock.java
+index 3993a6f028a31d0319651af24abf0456c95207a5..bca663b84a440abe82e785fd98a5f6fdd73d160f 100644
+--- a/net/minecraft/world/level/block/ObserverBlock.java
++++ b/net/minecraft/world/level/block/ObserverBlock.java
+@@ -83,6 +83,9 @@ public class ObserverBlock extends DirectionalBlock {
+     }
+ 
+     private void startSignal(final LevelReader level, final ScheduledTickAccess ticks, final BlockPos pos) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.observerNoDetection) {
++            return;
++        }
+         if (!level.isClientSide() && !ticks.getBlockTicks().hasScheduledTick(pos, this)) {
+             ticks.scheduleTick(pos, this, 2);
+         }
+diff --git a/net/minecraft/world/level/block/RedstoneWireBlock.java b/net/minecraft/world/level/block/RedstoneWireBlock.java
+index 56e37412d65131cae2c9984da47d1ec037332717..67174c65aa7568ae6e6b05aaa48a336a48dd4ddd 100644
+--- a/net/minecraft/world/level/block/RedstoneWireBlock.java
++++ b/net/minecraft/world/level/block/RedstoneWireBlock.java
+@@ -172,7 +172,9 @@ public class RedstoneWireBlock extends Block {
+         final RandomSource random
+     ) {
+         if (directionToNeighbour == Direction.DOWN) {
+-            return org.leavesmc.leaves.LeavesConfig.modify.oldMC.updater.redstoneIgnoreUpwardsUpdate ? state : !this.canSurviveOn(level, neighbourPos, neighbourState) ? Blocks.AIR.defaultBlockState() : state; // Leaves - behavior to 1.19
++            return org.leavesmc.leaves.LeavesConfig.modify.oldMC.updater.redstoneIgnoreUpwardsUpdate
++                || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.redstoneDustRepeaterComparatorIgnoreUpwardsStateUpdate
++                || this.canSurviveOn(level, neighbourPos, neighbourState) ? state : Blocks.AIR.defaultBlockState();
+         }
+ 
+         if (directionToNeighbour == Direction.UP) {
+diff --git a/net/minecraft/world/level/block/RepeaterBlock.java b/net/minecraft/world/level/block/RepeaterBlock.java
+index 57c3a907fa8059e5d5ce0de626e83361245c7a25..c0d9b95a8e227f71eeeda3fff29ab82baece9ca1 100644
+--- a/net/minecraft/world/level/block/RepeaterBlock.java
++++ b/net/minecraft/world/level/block/RepeaterBlock.java
+@@ -65,7 +65,10 @@ public class RepeaterBlock extends DiodeBlock {
+         final BlockState neighbourState,
+         final RandomSource random
+     ) {
+-        if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.updater.redstoneIgnoreUpwardsUpdate && directionToNeighbour == Direction.DOWN) return state; // Leaves - behavior to 1.20.1
++        if (directionToNeighbour == Direction.DOWN && (org.leavesmc.leaves.LeavesConfig.modify.oldMC.updater.redstoneIgnoreUpwardsUpdate
++            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.redstoneDustRepeaterComparatorIgnoreUpwardsStateUpdate)) {
++            return state;
++        }
+         if (directionToNeighbour == Direction.DOWN && !this.canSurviveOn(level, neighbourPos, neighbourState)) {
+             return Blocks.AIR.defaultBlockState();
+         } else {

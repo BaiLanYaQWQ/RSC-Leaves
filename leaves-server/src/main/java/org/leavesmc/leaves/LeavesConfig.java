@@ -15,9 +15,11 @@ import org.bukkit.plugin.PluginManager;
 import org.jetbrains.annotations.NotNull;
 import org.leavesmc.leaves.bot.BotList;
 import org.leavesmc.leaves.bot.ServerBot;
+import org.leavesmc.leaves.carpet.CarpetConfigLifecycle;
 import org.leavesmc.leaves.command.bot.BotCommand;
 import org.leavesmc.leaves.command.leaves.LeavesCommand;
 import org.leavesmc.leaves.config.GlobalConfigManager;
+import org.leavesmc.leaves.config.LeavesConfigComments;
 import org.leavesmc.leaves.config.annotations.GlobalConfig;
 import org.leavesmc.leaves.config.annotations.GlobalConfigCategory;
 import org.leavesmc.leaves.config.annotations.TransferConfig;
@@ -69,6 +71,8 @@ public final class LeavesConfig {
         config = new YamlConfiguration();
         config.options().setHeader(Collections.singletonList(CONFIG_HEADER));
         config.options().copyDefaults(true);
+        // Leaves - 不解析读入的注释，否则 Paper 默认会把旧注释原样再写一遍，注释会越存越多
+        config.options().parseComments(false);
 
         if (!file.exists()) {
             try {
@@ -88,9 +92,12 @@ public final class LeavesConfig {
             }
         }
 
+        // Leaves - load() 会按读到的内容覆盖 header，关掉注释解析后 header 会变空，这里补回来
+        config.options().setHeader(Collections.singletonList(CONFIG_HEADER));
         LeavesConfig.config.set("config-version", CURRENT_CONFIG_VERSION);
 
         GlobalConfigManager.init();
+        CarpetConfigLifecycle.init(file.toPath());
 
         LeavesCommand.INSTANCE.register();
     }
@@ -100,22 +107,30 @@ public final class LeavesConfig {
             throw new RuntimeException("Leaves config file not found, please restart the server");
         }
 
+        Runnable applyCarpet = CarpetConfigLifecycle.prepareReload();
         try {
             config.load(LeavesConfig.configFile);
+            config.options().setHeader(Collections.singletonList(CONFIG_HEADER));
         } catch (final Exception ex) {
             LeavesLogger.LOGGER.error("Failure to reload leaves config", ex);
             throw new RuntimeException(ex);
         }
 
         GlobalConfigManager.reload();
+        applyCarpet.run();
     }
 
     public static void save() {
         try {
-            config.save(LeavesConfig.configFile);
+            saveChecked();
         } catch (final Exception ex) {
             LeavesLogger.LOGGER.error("Unable to save leaves config", ex);
         }
+    }
+
+    public static void saveChecked() throws IOException {
+        config.save(LeavesConfig.configFile);
+        LeavesConfigComments.inject(LeavesConfig.configFile);
     }
 
     public static ModifyConfig modify = new ModifyConfig();
@@ -140,7 +155,7 @@ public final class LeavesConfig {
                             BotCommand.INSTANCE.register();
                         } else {
                             BotCommand.INSTANCE.unregister();
-                            BotList.INSTANCE.removeAll();
+                            BotList.INSTANCE.removeLeavesBots();
                         }
                     }
                 }
@@ -456,15 +471,8 @@ public final class LeavesConfig {
 
         @TransferConfig("budding-amethyst-can-push-by-piston")
         @TransferConfig("modify.budding-amethyst-can-push-by-piston")
-        @GlobalConfig(value = "movable-budding-amethyst", validator = MovableBuddingAmethystValidator.class)
+        @GlobalConfig("movable-budding-amethyst")
         public boolean movableBuddingAmethyst = false;
-
-        private static class MovableBuddingAmethystValidator extends BooleanConfigValidator {
-            @Override
-            public void verify(Boolean old, Boolean value) throws IllegalArgumentException {
-                CarpetRules.register(CarpetRule.of("carpet", "movableAmethyst", value));
-            }
-        }
 
         @TransferConfig("spectator-dont-get-advancement")
         @GlobalConfig("spectator-dont-get-advancement")
@@ -625,15 +633,8 @@ public final class LeavesConfig {
         @GlobalConfig("despawn-enderman-with-block")
         public boolean despawnEndermanWithBlock = false;
 
-        @GlobalConfig(value = "creative-no-clip", validator = CreativeNoClipValidator.class)
+        @GlobalConfig("creative-no-clip")
         public boolean creativeNoClip = false;
-
-        private static class CreativeNoClipValidator extends BooleanConfigValidator {
-            @Override
-            public void verify(Boolean old, Boolean value) throws IllegalArgumentException {
-                CarpetRules.register(CarpetRule.of("carpet", "creativeNoClip", value));
-            }
-        }
 
         @GlobalConfig("shave-snow-layers")
         public boolean shaveSnowLayers = true;
@@ -738,18 +739,11 @@ public final class LeavesConfig {
         @GlobalConfig("renewable-sponges")
         public boolean renewableSponges = false;
 
-        @GlobalConfig(value = "renewable-coral", validator = RenewableCoralValidator.class)
+        @GlobalConfig("renewable-coral")
         public RenewableCoralType renewableCoral = RenewableCoralType.FALSE;
 
         public enum RenewableCoralType {
             FALSE, TRUE, EXPANDED
-        }
-
-        private static class RenewableCoralValidator extends EnumConfigValidator<RenewableCoralType> {
-            @Override
-            public void verify(RenewableCoralType old, RenewableCoralType value) throws IllegalArgumentException {
-                CarpetRules.register(CarpetRule.of("carpet", "renewableCoral", value));
-            }
         }
 
         @GlobalConfig("disable-vault-blacklist")

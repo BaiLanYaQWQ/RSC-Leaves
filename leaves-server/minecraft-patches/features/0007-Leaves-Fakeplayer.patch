@@ -697,7 +697,7 @@ index c223581e30414842ce24079b47c82639d36b7e73..7cae98fcdf752660a3a05306b45ffa9e
          if (containerInput == ContainerInput.QUICK_CRAFT) {
              int expectedStatus = this.quickcraftStatus;
              this.quickcraftStatus = getQuickcraftHeader(buttonNum);
-@@ -686,6 +687,22 @@ public abstract class AbstractContainerMenu {
+@@ -686,6 +687,28 @@ public abstract class AbstractContainerMenu {
          };
      }
  
@@ -712,6 +712,12 @@ index c223581e30414842ce24079b47c82639d36b7e73..7cae98fcdf752660a3a05306b45ffa9e
 +        net.minecraft.world.item.component.CustomData customData = itemStack.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
 +        if (customData != null && customData.contains("Leaves.Gui.Placeholder")) {
 +            return !customData.copyTag().getBoolean("Leaves.Gui.Placeholder").orElse(false);
++        }
++        if (customData != null && customData.contains("Leaves.Gui.Action")) {
++            if (slot.container instanceof org.leavesmc.leaves.bot.BotInventoryContainer botContainer) {
++                botContainer.handleButtonClick(player, customData.copyTag().getString("Leaves.Gui.Action").orElse(""), containerInput == ContainerInput.QUICK_MOVE);
++            }
++            return false;
 +        }
 +        return true;
 +    }

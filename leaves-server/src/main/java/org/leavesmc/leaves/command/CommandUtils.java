@@ -24,17 +24,25 @@ import java.util.Map;
 public class CommandUtils {
 
     public static void registerPermissions(String base, @NotNull List<? extends CommandNode> children) {
+        registerPermissions(base, children, PermissionDefault.OP);
+    }
+
+    public static void registerPermissions(String base, @NotNull List<? extends CommandNode> children, @NotNull PermissionDefault permissionDefault) {
         List<String> permissions = new ArrayList<>();
         permissions.add(base);
         permissions.addAll(children.stream().map((it) -> base + "." + it.getName()).toList());
-        registerPermissions(permissions);
+        registerPermissions(permissions, permissionDefault);
     }
 
     public static void registerPermissions(@NotNull List<String> permissions) {
+        registerPermissions(permissions, PermissionDefault.OP);
+    }
+
+    public static void registerPermissions(@NotNull List<String> permissions, @NotNull PermissionDefault permissionDefault) {
         PluginManager pluginManager = Bukkit.getServer().getPluginManager();
         for (String perm : permissions) {
             if (pluginManager.getPermission(perm) == null) {
-                pluginManager.addPermission(new Permission(perm, PermissionDefault.OP));
+                pluginManager.addPermission(new Permission(perm, permissionDefault));
             }
         }
     }
