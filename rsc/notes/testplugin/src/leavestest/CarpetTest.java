@@ -10,6 +10,8 @@ import org.bukkit.permissions.PermissionDefault;
 import org.leavesmc.leaves.LeavesConfig;
 import org.leavesmc.leaves.carpet.CarpetCompatCommand;
 import org.leavesmc.leaves.carpet.CarpetConfigLifecycle;
+import org.leavesmc.leaves.carpet.CarpetOrgFinder;
+import org.leavesmc.leaves.carpet.CarpetRuleMetadata;
 import org.leavesmc.leaves.carpet.CarpetRuleRegistry;
 import org.leavesmc.leaves.event.carpet.CarpetRuleChangeEvent;
 import org.leavesmc.leaves.protocol.CarpetServerProtocol;
@@ -18,6 +20,39 @@ import org.leavesmc.leaves.protocol.core.LeavesProtocolManager;
 import java.util.Set;
 
 public final class CarpetTest implements Listener {
+    static final Set<String> ORG_HIDDEN = Set.of(
+        "applyToolEffectsImmediately", "forceRestock", "autoSyncPlayerStatus", "totemOfUndyingInvincibleTime",
+        "experienceOrbMerge", "quickShulker", "disableFurnaceDropExperience", "itemPickupRangeExpand",
+        "itemPickupRangeExpandPlayerControl", "truePeacefulMode", "fakePlayerAutoRestock", "noToolBreak"
+    );
+
+    private static void hiddenCommands(boolean enabled) {
+        var sender = Bukkit.getConsoleSender();
+        var cause = CarpetRuleChangeEvent.Cause.COMMAND;
+        check(CarpetRuleMetadata.categories().contains("hidden") == enabled, "hidden category");
+        if (enabled) {
+            check(CarpetCompatCommand.run(sender, "list hidden", cause, line -> {}) == ORG_HIDDEN.size(), "hidden list");
+        }
+        for (String name : ORG_HIDDEN) {
+            check(CarpetRuleRegistry.isAvailable(name) == enabled, "availability " + name);
+            if (enabled) {
+                check(CarpetCompatCommand.run(sender, name, cause, line -> {}) == 1, "visible " + name);
+                continue;
+            }
+            var binding = CarpetRuleRegistry.get(name);
+            var value = CarpetRuleRegistry.format(binding.value());
+            var saved = CarpetConfigLifecycle.savedValue(name);
+            for (String input : java.util.List.of(name, name + " " + value, "setDefault " + name + " " + CarpetRuleRegistry.format(saved))) {
+                try {
+                    CarpetCompatCommand.run(sender, input, cause, line -> {}, false);
+                    throw new AssertionError("accepted hidden command " + input);
+                } catch (IllegalArgumentException expected) {}
+            }
+            check(saved.equals(CarpetConfigLifecycle.savedValue(name)) && value.equals(CarpetRuleRegistry.format(binding.value())),
+                "hidden command changed " + name);
+        }
+    }
+
     @EventHandler
     public void onCommand(org.bukkit.event.player.PlayerCommandPreprocessEvent event) {
         if (!Boolean.getBoolean("carpet.testWire")) return;
@@ -41,6 +76,12 @@ public final class CarpetTest implements Listener {
         check(names.size() == 495 && names.containsAll(Set.of("removed", "pushLimit", "creativeNoClip",
             "commandPlayer", "hopperCountersUnlimitedSpeed", "largeShulkerBox", "commandFinder")), "registry");
         check(Bukkit.getPluginManager().getPermission("leaves.command.carpet").getDefault() == PermissionDefault.OP, "permission");
+        boolean hiddenEnabled = CarpetOrgFinder.hidden();
+        var available = CarpetRuleRegistry.availableNames();
+        var expectedNames = new java.util.TreeSet<>(names);
+        if (!hiddenEnabled) expectedNames.removeAll(ORG_HIDDEN);
+        check(available.equals(expectedNames), "visible rule inventory");
+        hiddenCommands(hiddenEnabled);
         var data = new CompoundTag();
         CarpetServerProtocol.CarpetRules.write(data);
         var rules = data.getCompound("Rules").orElseThrow();
@@ -50,7 +91,7 @@ public final class CarpetTest implements Listener {
             if (binding.restart()) restart++;
             check(binding.parse(CarpetRuleRegistry.format(binding.defaultValue())).equals(binding.defaultValue()), "default: " + name);
             check(CarpetConfigLifecycle.savedValue(name) != null, "saved: " + name);
-            if (name.equals("removed")) continue;
+            if (name.equals("removed") || !available.contains(name)) continue;
             var nbt = rules.getCompound(name).orElseThrow();
             String expected = CarpetRuleRegistry.format(binding.value());
             if (name.equals("tickCommandPermission")) {
@@ -64,20 +105,22 @@ public final class CarpetTest implements Listener {
             check(nbt.getString("Rule").orElseThrow().equals(name) && nbt.getString("Value").orElseThrow()
                 .equals(expected), "sync: " + name);
         }
-        check(restart == 2 && !rules.contains("removed") && rules.size() == 903
+        check(restart == 2 && !rules.contains("removed") && rules.size() == (hiddenEnabled ? 903 : 879)
             && rules.contains("avoidAnvilTooExpensive") && rules.contains("pcaSyncPlayerEntity")
             && rules.contains("pcaSyncProtocol"), "wire inventory " + rules.size());
         var identities = new java.util.HashSet<String>();
         for (String wireKey : rules.keySet()) {
             var entry = rules.getCompound(wireKey).orElseThrow();
-            String identity = entry.getString("Manager").orElseThrow() + "/" + entry.getString("Rule").orElseThrow();
+            var name = entry.getString("Rule").orElseThrow();
+            check(hiddenEnabled || !ORG_HIDDEN.contains(name), "hidden wire entry " + name);
+            String identity = entry.getString("Manager").orElseThrow() + "/" + name;
             check(identities.add(identity), "duplicate manager/rule " + identity);
         }
         check(CarpetCompatCommand.run(Bukkit.getConsoleSender(), "list", CarpetRuleChangeEvent.Cause.COMMAND,
-            line -> {}) == 495, "list");
+            line -> {}) == available.size(), "list");
         check(names.stream().filter(CarpetRuleRegistry::implemented).count() == 492, "implemented rule count");
         check(CarpetCompatCommand.run(Bukkit.getConsoleSender(), "list implemented", CarpetRuleChangeEvent.Cause.COMMAND,
-            line -> {}) == names.stream().filter(CarpetRuleRegistry::implemented).count(), "implemented filter");
+            line -> {}) == available.stream().filter(CarpetRuleRegistry::implemented).count(), "implemented filter");
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
         try {
             LeavesProtocolManager.encode(buffer, new CarpetServerProtocol.CarpetPayload(data));

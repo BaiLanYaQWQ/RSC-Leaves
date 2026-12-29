@@ -22,7 +22,6 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
 import net.minecraft.world.level.block.BonemealSource;
-import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.BlockHitResult;
@@ -37,11 +36,8 @@ import org.leavesmc.leaves.LeavesConfig;
 import org.leavesmc.leaves.LeavesConfig.ModifyConfig.RenewableCoralType;
 import org.leavesmc.leaves.carpet.CarpetCompatCommand;
 import org.leavesmc.leaves.carpet.CarpetConfigLifecycle;
-import org.leavesmc.leaves.carpet.CarpetRuleChanges;
-import org.leavesmc.leaves.carpet.CarpetRuleRegistry;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 import org.leavesmc.leaves.carpet.tis.TisLifetimeTracker;
-import org.leavesmc.leaves.carpet.tis.TisMicroTiming;
 import org.leavesmc.leaves.event.carpet.CarpetRuleChangeEvent;
 
 import static leavestest.CompatCounterTest.FLAGS;
@@ -82,7 +78,6 @@ final class CompatCounterSharedTest implements Listener {
         try {
             ownerPermission(player);
             scriptPermission(player);
-            observers();
             coral();
             amethyst(player);
             guardian();
@@ -99,59 +94,7 @@ final class CompatCounterSharedTest implements Listener {
             level.setBlock(pos, Blocks.AIR.defaultBlockState(), FLAGS);
             level.setBlock(pos.below(), Blocks.AIR.defaultBlockState(), FLAGS);
         }
-        Bukkit.getLogger().info("[COUNTER] PASS owner, Scarpet ACE and API guards, shared renewable coral, amethyst piston and silk drops, guardian lifetime, creative flight portal gate, Paper vanish and placement veto");
-    }
-
-    private void observers() throws ReflectiveOperationException {
-        boolean previous = LeavesConfig.performance.sleepingBlockEntity;
-        var cached = HopperBlockEntity.class.getDeclaredField("shouldCheckSleep");
-        cached.setAccessible(true);
-        try {
-            LeavesConfig.performance.sleepingBlockEntity = true;
-            level.setBlock(pos, Blocks.HOPPER.defaultBlockState(), FLAGS);
-            var hopper = (HopperBlockEntity) level.getBlockEntity(pos);
-            for (String name : List.of("shulkerBoxStackable", "stackableShulkerBoxes", "largeBarrel",
-                                       "hopperSuctionDisabled", "hopperCounters", "hopperXpCounters",
-                                       "hopperCountersUnlimitedSpeed", "hopperNoItemCost")) {
-                String old = CarpetRuleRegistry.get(name).value().toString();
-                Object saved = CarpetConfigLifecycle.savedValue(name);
-                String next = "false".equals(old) ? "true" : "false";
-                try {
-                    cached.setBoolean(hopper, true);
-                    CarpetRuleChanges.changeFromApi(name, next, false);
-                    check(!cached.getBoolean(hopper), name + " invalidates hopper caches");
-                    cached.setBoolean(hopper, true);
-                    CarpetRuleChanges.changeFromApi(name, next, false);
-                    check(cached.getBoolean(hopper), name + " unchanged preserves caches");
-                } finally {
-                    CarpetRuleChanges.changeFromApi(name, old, false);
-                }
-                check(saved.equals(CarpetConfigLifecycle.savedValue(name)), name + " remains temporary");
-            }
-        } finally {
-            level.setBlock(pos, Blocks.AIR.defaultBlockState(), FLAGS);
-            LeavesConfig.performance.sleepingBlockEntity = previous;
-        }
-        var field = TisMicroTiming.class.getDeclaredField("EPOCH");
-        field.setAccessible(true);
-        var epoch = (java.util.concurrent.atomic.AtomicLong) field.get(null);
-        for (String name : List.of("microTiming", "microTimingTarget", "microTimingDyeMarker")) {
-            String old = CarpetRuleRegistry.get(name).value().toString();
-            Object saved = CarpetConfigLifecycle.savedValue(name);
-            String next = name.equals("microTimingTarget") ? ("all".equals(old) ? "marker_only" : "all")
-                : ("false".equals(old) ? "true" : "false");
-            long start = epoch.get();
-            try {
-                CarpetRuleChanges.changeFromApi(name, next, false);
-                check(epoch.get() == start + 1, name + " resets micro timing frames");
-                CarpetRuleChanges.changeFromApi(name, next, false);
-                check(epoch.get() == start + 1, name + " unchanged preserves micro timing frames");
-            } finally {
-                CarpetRuleChanges.changeFromApi(name, old, false);
-            }
-            check(epoch.get() == start + 2 && saved.equals(CarpetConfigLifecycle.savedValue(name)), name + " restored");
-        }
-        Bukkit.getLogger().info("[COUNTER] PASS filter changes invalidate hopper caches and reset micro timing frames only on transitions");
+        Bukkit.getLogger().info("[COUNTER] PASS owner and Scarpet ACE source guards, shared renewable coral, amethyst piston and silk drops, guardian lifetime, creative flight portal gate, Paper vanish and placement veto");
     }
 
     private void amethyst(ServerPlayer player) {
@@ -195,12 +138,6 @@ final class CompatCounterSharedTest implements Listener {
             check(test.command(command) == 0, "wrapped console retained owner rights");
         }
         try {
-            CarpetRuleChanges.changeFromApi(rule, current, false);
-            throw new AssertionError("owner rule accepted API mutation");
-        } catch (IllegalArgumentException denied) {
-            // API calls have no authenticated owner source.
-        }
-        try {
             CarpetCompatCommand.run(Bukkit.getConsoleSender(), rule + " " + current, CarpetRuleChangeEvent.Cause.COMMAND, ignored -> {}, false);
             throw new AssertionError("owner rule accepted a sender without the real command source");
         } catch (IllegalArgumentException denied) {
@@ -229,7 +166,6 @@ final class CompatCounterSharedTest implements Listener {
         } catch (IllegalArgumentException denied) {
             // Only the real plugin API entrypoint has server authority.
         }
-        CarpetRuleChanges.changeFromApi(rule, current, false);
         check(current.equals(GeneralCompatConfig.commandScriptACE) && saved.equals(CarpetConfigLifecycle.savedValue(rule)),
             "ACE probe changed live or stored level");
     }

@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 
 /** Uses Phase 2's disconnected packet receiver. Never writes a real account or saves a new subscription. */
@@ -42,7 +43,7 @@ final class CompatLogAccessTest {
             subscriptions(player, packets);
             var result = new ArrayList<String>();
             check(TisDebugSettings.audit(result::add), "ultraSecretSetting mixin_audit " + result);
-            Bukkit.getLogger().info("[LOG-ACCESS] PASS tick switches, command gates, sampling, subscription restore, HUD and " + result.getFirst());
+            Bukkit.getLogger().info("[LOG-ACCESS] PASS tick switches, command gates, sampling, first subscription, subscription restore, HUD and " + result.getFirst());
         } finally {
             for (var entry : original.entrySet()) rules.set(entry.getKey(), entry.getValue());
         }
@@ -131,6 +132,30 @@ final class CompatLogAccessTest {
         return (Map<UUID, Map<String, String>>) field.get(null);
     }
 
+    private static void sampleBeforeSubscribe(ServerPlayer player) throws Exception {
+        check(!CarpetLoggerProtocol.hasSubscribers("lightQueue") && !CarpetLoggerProtocol.hasSubscribers("entityIdCounter"),
+            "idle sampling fixture");
+        var level = player.level();
+        var queue = level.getChunkSource().getLightEngine().starlight$getLightEngine().getServerLightQueue();
+        TisSamplingLoggers.reset();
+        TisSamplingLoggers.globalTick(level.getServer());
+        level.getNextEntityId();
+        // Mark both activity counters. Real lighting workers can add samples concurrently.
+        long marker = 1L << 42;
+        try {
+            for (String name : List.of("carpetEnqueuedTasks", "carpetExecutedTasks")) {
+                var field = queue.getClass().getDeclaredField(name);
+                field.setAccessible(true);
+                ((AtomicLong) field.get(queue)).addAndGet(marker);
+            }
+            TisSamplingLoggers.globalTick(level.getServer());
+            long[] idle = queue.carpetDrainLightStatistics();
+            check(idle[0] < marker && idle[1] < marker, "idle light activity leaked into the first sample");
+        } finally {
+            queue.carpetDrainLightStatistics();
+        }
+    }
+
     private void subscriptions(ServerPlayer player, List<Packet<?>> packets) throws Exception {
         var saved = map(CarpetLoggerStorage.class, "VALUES");
         var sessions = map(CarpetLoggerProtocol.class, "SUBSCRIPTIONS");
@@ -141,9 +166,16 @@ final class CompatLogAccessTest {
         set("loggerMovement", "false");
         set("HUDLoggerUpdateInterval", 3);
         try {
-            saved.put(id, Map.of("tps", "", "movement", "@a", "tnt", "bad", "unknown", "full"));
+            sampleBeforeSubscribe(player);
+            var restored = Map.of("tps", "", "entityIdCounter", "hud", "lightQueue", "dynamic");
+            var configured = new LinkedHashMap<>(restored);
+            configured.putAll(Map.of("movement", "@a", "tnt", "bad", "unknown", "full"));
+            saved.put(id, Map.copyOf(configured));
             CarpetLoggerProtocol.onPlayerJoin(player);
-            check(CarpetLoggerProtocol.subscriptions(name).equals(Map.of("tps", "")), "restored, gated and invalid options");
+            check(CarpetLoggerProtocol.subscriptions(name).equals(restored), "restored, gated and invalid options");
+            CarpetLoggerProtocol.onHudTick();
+            var first = tab(packets).footer().getString();
+            check(first.lines().anyMatch(line -> line.matches("EID .* [1-9][0-9]*/s")), "first entity sample " + first);
             packets.clear();
             CarpetLoggerProtocol.onGlobalTick(4);
             check(packets.stream().noneMatch(ClientboundTabListPacket.class::isInstance), "HUD cadence");
@@ -159,7 +191,7 @@ final class CompatLogAccessTest {
             set("persistentLoggerSubscription", false);
             saved.put(id, Map.of("packets", ""));
             CarpetLoggerProtocol.onPlayerJoin(player);
-            check(CarpetLoggerProtocol.subscriptions(name).equals(Map.of("tps", "")), "same process reconnect");
+            check(CarpetLoggerProtocol.subscriptions(name).equals(restored), "same process reconnect");
         } finally {
             CarpetLoggerProtocol.onPlayerLeave(player);
             sessions.remove(id);
