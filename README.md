@@ -10,7 +10,7 @@
 | Carpet 规则 | [规则索引](rsc/notes/Carpet规则索引.md)列出 494 项配置，492 项已接入行为，含 7 项 Leaves 共享设置。默认隐藏 12 项 Org 规则，`/carpet list implemented` 显示 480 项 |
 | 假人 | 保留 Leaves 的 `/bot` 和背包动作按钮。Carpet 使用 `/player`，两套常驻数据分开保存。关闭常驻时也保存背包。支持玩家离线时的影子接管和重连交还 |
 | Scarpet | 完整模式支持应用、异步任务、重载和停服写回。也可切换到原有的受限模式 |
-| 仍在验证 | 已实测放置、实体交互、伤害、死亡、重生和爆炸。正在 `port/carpet-26.3` 验证插件取消、存档故障和两种 Org 配置 |
+| 开发分支 | 2026-12-29 暂停在 [阶段 39](rsc/notes/RSC-Carpet.md)。已验证 8 个内置 Scarpet 应用、协议同步和假人重登取消，最终整包验收待续。`main` 保留 `carpet-267` |
 
 [上次整体验收](rsc/logs/carpet-267-checks.log) · [移植记录](rsc/notes/RSC-Carpet.md) · [验证清单](rsc/notes/carpet-验证清单.md)
 

@@ -1,6 +1,6 @@
 # RSC-Leaves Carpet 规则索引
 
-对照 Lophine 26.3 `211e647`。表中默认值是 Java 声明值，启动时 7 项共享规则以现有 `leaves.yml` 为准。`settings.` 开头的路径在 `leaves.yml`，其余路径在 `carpet/general.yml`。
+对照 Lophine 26.3 `7225891`。表中默认值是 Java 声明值，启动时 7 项共享规则以现有 `leaves.yml` 为准。`settings.` 开头的路径在 `leaves.yml`，其余路径在 `carpet/general.yml`。
 
 **热改只表示规则值能保存、读取和同步，不表示该规则的游戏行为已移植。** 492 项支持命令热改，其中 `carpetCommandPermissionLevel` 只允许 4 级玩家本人或本机控制台通过命令修改。2 项只在重启时应用，另有 1 个只读占位。
 

@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-已对照 Lophine `ver/26.3` 的 `211e647` 移植 Carpet。494 项配置中有 492 项接入行为，默认隐藏其中 12 项。`ctrlQCraftingFix` 和 `testRule` 保留存储和同步。具体功能与限制见 `notes/RSC-Carpet.md` 和 `notes/Carpet规则索引.md`。每次验收以对应版本的 `logs/` 摘要为准。
+已对照 Lophine `ver/26.3` 的 `7225891` 移植 Carpet。494 项配置中有 492 项接入行为，默认隐藏其中 12 项。`ctrlQCraftingFix` 和 `testRule` 保留存储和同步。具体功能与限制见 `notes/RSC-Carpet.md` 和 `notes/Carpet规则索引.md`。每次验收以对应版本的 `logs/` 摘要为准。
 
 | 位置 | 用途 |
 | --- | --- |

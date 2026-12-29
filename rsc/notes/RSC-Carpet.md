@@ -2,18 +2,25 @@
 
 这份记录对应 Minecraft 26.3，供 RSC 服升级和回退时核对。原始工作保存在 `carpet-156`，后续在 `port/carpet-26.3` 集成。可用 `/carpet list implemented` 或[规则索引](Carpet规则索引.md)区分已经影响游戏的规则和仅支持保存、同步的规则。
 
-## 2026-12-29 暂停交接
+## 2026-12-29 第二次暂停交接
 
-开发分支 `port/carpet-26.3` 已保存到阶段 32（代码至 `a350fb9`）。此时保留 `main` 的 `carpet-267` 版本，尚未更新正式服。当前规则索引包含 492 项行为实现，另有 2 项只保存和同步。数量按源码核对，尚未逐项实测。
+代码到 `0dc3a3a`，测试工具到 `2dc6a73`，保存在 `port/carpet-26.3`。`main` 留在 `carpet-267`，没有替换正式服核心或存档。当前索引列出 494 项有效配置，492 项标为已接入，默认显示其中 480 项。数量按源码登记，未逐项验证全部玩法。
 
-- 上一轮 `ff762a9` 的隔离服全流程和冷重启通过。Gradle 的 API 测试有 1 项失败，服务端有 3 项失败、7 项跳过。
-- 本次补齐 API 空值声明后，独立执行同一组 API 测试 479 项均通过。离线背包、邮件草稿和物品影子的独立重启、冲突恢复测试通过。假人视线、Minecraft 补丁 0612 和 Paper 补丁 0235 仍待合并构建验证。
-- 恢复工作后先排查 `MinecraftCommandPermissionsTest`，核对 Carpet 命令、命名空间和自定义别名的权限注册。用 JDK 25 重新运行 `./gradlew applyAllPatches`、`./gradlew :leaves-api:test :leaves-server:test --continue` 和 `./gradlew :leaves-server:createBundlerJar`。重点复核 `AnnotationTest`、`PlayerInventoryTest`、`MaterialReroutingTest` 和上述命令权限测试。
-- 在仓库根目录用 `python3 -B rsc/verify.py --mode all --eula-file <已接受协议的测试服文件路径>` 回归。物品影子四轮测试尚需接入该脚本。离线菜单投掷在存档成功后、实体创建前若突然中断，物品仍可能丢失，后续需要验证恢复方案。
+- 修复上次的 API 和服务端测试失败，补齐命令权限、Org 别名及旧权限读取。加入 `/carpet:carpet` 临时改值路径，保留 Leaves 菜单、`/carpet` 和 `carpet:rule` 的写盘行为。
+- 新增 Scarpet 同名加载失败清理、事件顺序、停服和跨维度会话检查。脚本能区分真人、假人和影子玩家。8 个内置应用已在隔离服验证装卸。
+- 已处理假人补货和交易、定时重登间隙取消、离线菜单投掷恢复、背包放不下时的退还和 `.dat_old` 自动回退隔离。若日志提示 `leaves:carpet_org_menu_drops_quarantine`，先核对玩家与掉落实体，避免重复发放物品。手工覆盖为可读旧存档时无法自动识别。
+- Minecraft 补丁已到 `0619`。最近核对了 TIS 红石粉与活板门、猪灵和铁傀儡掉落、凋灵骷髅额外头颅和 `lagFreeSpawning` 的区块生成碰撞检查。生成快路遇到特殊形状、边界或包装区块会走普通扫描。
+- [阶段验证记录](../logs/carpet-stage39-checks.log)区分了各轮产物。`0dc3a3a` 的 Bundler 已通过冷启动 487 个独立配置默认值检查、假人、插件探针、协议用例及应用数据和规则的冷重启恢复。先前的完整 Gradle 构建、存档测试和 Leavesclip 启动分别使用较早提交，仍需在同一份最终构建上一起重跑。
+
+### 继续时
+
+1. 先检查开发分支和本地 Git 状态。周期重登的取消恢复已经修复。下一步检查周期重登时的 TAB 短暂消失和进退服广播，保留普通 `/bot`、`/player` 与 Bukkit 事件，验证失败时不残留旧记录。
+2. 用 JDK 25 重新应用补丁，执行 `./gradlew build :leaves-server:createLeavesclipJar --continue`，再运行 `python3 -B rsc/verify.py --mode all --eula-file <已接受协议的测试服文件路径> --keep`。测试会创建独立回环世界。`python3 -B rsc/check_reference.py <Lophine目录> --jar leaves-server/build/libs/leaves-bundler-26.3-R0.1-SNAPSHOT.jar` 可只读对照模块、资源和 API。
+3. 同一提交完成全套验收后再更新稳定分支与交付文件。复核 `fakePlayerReloadAction` 的既有关闭语义和 `/spawn rates` 单线程上限，并在部署说明中说明差异。
 
 ## 对照基线
 
-本轮使用 [Lophine 26.3 的 211e647](https://github.com/LophineLabs/Lophine/tree/211e64763776447a794098c6ab215ff399785b6b)。上游重排过补丁，以下按这次核对的源码命名。
+本轮使用 [Lophine 26.3 的 7225891](https://github.com/LophineLabs/Lophine/tree/7225891d0a68f87adcf2a5729cca796abb5cfe12)。上游重排过补丁，以下按这次核对的源码命名。
 
 | 上游路径 | 负责内容 |
 | --- | --- |
