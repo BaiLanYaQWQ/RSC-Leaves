@@ -96,6 +96,7 @@ final class CompatCounterPersistenceTest {
             } catch (CharacterCodingException expected) {}
             check(first.equals(Files.readString(leaves)), "failed encoding changed original");
             carpetFile.set(null, migration);
+            legacyRules(migration, oldGeneral);
             String oldTitle = "Leaves Carpet Phase 2。未移植的行为仅保存和同步规则。";
             for (String title : List.of(oldTitle, oldTitle + " (custom)")) {
                 var config = new YamlConfiguration();
@@ -181,6 +182,68 @@ final class CompatCounterPersistenceTest {
             for (var file : List.of(general, leaves, target, migration, dir)) Files.deleteIfExists(file);
         }
         Bukkit.getLogger().info("[COUNTER] PASS atomic configuration, comments, read-only migration, two-file validation, access, symlinks, strict UTF-8 read/write and rollback");
+    }
+
+    private static void legacyRules(Path file, YamlConfiguration original) throws Exception {
+        String recording = "org.recordServerCommand";
+        String old = "org.recordPlayerCommand";
+        String older = "general.recordPlayerCommand";
+        String height = "tis.naturalSpawningUse13Heightmap";
+        String extra = height + "Extra";
+        String dispenser = "tis.dispenserNoItemCost";
+        String dropper = "tis.dropperNoItemCost";
+        var config = new YamlConfiguration();
+        config.loadFromString(original.saveToString());
+        config.set(recording, null);
+        config.set(old, true);
+        config.set(older, false);
+        config.set(dispenser, true);
+        config.set(dropper, null);
+        config.set(height, null);
+        config.set(extra, null);
+        config.set("tis.natualSpawningUse13Heightmap", true);
+        config.set("tis.natualSpawningUse13HeightmapExtra", "true");
+        config.save(file.toFile());
+        CarpetConfigLifecycle.prepareReload();
+        config.load(file.toFile());
+        check("all".equals(config.get(recording)) && !config.contains(old) && !config.contains(older),
+            "Org command recording migration and section priority");
+        check(config.getBoolean(dropper) && config.getBoolean(height) && config.getBoolean(extra),
+            "split TIS item cost and legacy heightmap spelling");
+        String once = Files.readString(file);
+        CarpetConfigLifecycle.prepareReload();
+        check(once.equals(Files.readString(file)), "Carpet migration repeated");
+
+        config.set(old, true);
+        config.set(recording, "only_player");
+        config.set(dropper, false);
+        config.set(extra, false);
+        config.save(file.toFile());
+        CarpetConfigLifecycle.prepareReload();
+        config.load(file.toFile());
+        check("only_player".equals(config.get(recording)) && !config.contains(old)
+                && Boolean.FALSE.equals(config.get(dropper)) && Boolean.FALSE.equals(config.get(extra)),
+            "explicit rules take precedence");
+
+        config.set(recording, null);
+        config.set(older, "FaLsE");
+        config.set(old, "invalid");
+        config.save(file.toFile());
+        CarpetConfigLifecycle.prepareReload();
+        config.load(file.toFile());
+        check("false".equals(config.get(recording)) && "invalid".equals(config.get(old)) && !config.contains(older),
+            "quoted legacy false and unknown input retention");
+        config.set(old, true);
+        config.set(recording, "invalid");
+        config.save(file.toFile());
+        String before = Files.readString(file);
+        try {
+            CarpetConfigLifecycle.prepareReload();
+            throw new AssertionError("invalid current rule silently replaced");
+        } catch (IllegalArgumentException expected) {
+            check(expected.getMessage().contains(recording) && Files.readString(file).equals(before),
+                "migration persisted before validation");
+        }
     }
 
     private static void failed(YamlConfiguration leaves, YamlConfiguration general, Class<? extends Exception> cause) {

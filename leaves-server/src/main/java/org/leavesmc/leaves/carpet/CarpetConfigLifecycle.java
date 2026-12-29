@@ -67,6 +67,44 @@ public final class CarpetConfigLifecycle {
         AtomicConfigFile.write(file, config.saveToString());
     }
 
+    private static Boolean legacyBoolean(YamlConfiguration config, String path) {
+        Object raw = config.get(path);
+        if (raw instanceof Boolean value) return value;
+        if (!(raw instanceof String text)) return null;
+        if ("true".equalsIgnoreCase(text)) return true;
+        if ("false".equalsIgnoreCase(text)) return false;
+        return null;
+    }
+
+    private static boolean migrateLegacyRules(YamlConfiguration config) {
+        boolean changed = false;
+        String recording = get("recordServerCommand").path();
+        for (String legacy : List.of("org.recordPlayerCommand", "general.recordPlayerCommand")) {
+            Boolean value = legacyBoolean(config, legacy);
+            if (value == null) continue;
+            // The original boolean logged commands from all sources, including the console.
+            if (!config.contains(recording)) config.set(recording, value ? "all" : "false");
+            config.set(legacy, null);
+            changed = true;
+        }
+        // Older TIS configurations used one flag for both dispensers and droppers.
+        String dropper = get("dropperNoItemCost").path();
+        Boolean dispenser = legacyBoolean(config, get("dispenserNoItemCost").path());
+        if (!config.contains(dropper) && dispenser != null) {
+            config.set(dropper, dispenser);
+            changed = true;
+        }
+        for (String rule : List.of("naturalSpawningUse13Heightmap", "naturalSpawningUse13HeightmapExtra")) {
+            String path = get(rule).path();
+            Boolean value = legacyBoolean(config, path.replace("natural", "natual"));
+            if (!config.contains(path) && value != null) {
+                config.set(path, value);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
     /** Validate first, then let Leaves refresh its own settings before sampling shared values. */
     public static Runnable prepareReload() {
         var next = new YamlConfiguration();
@@ -100,6 +138,7 @@ public final class CarpetConfigLifecycle {
                     throw new IllegalArgumentException("Expected a section: " + section);
                 }
             }
+            boolean migrated = migrateLegacyRules(next);
             for (String name : CarpetRuleRegistry.names()) {
                 var binding = get(name);
                 if (CarpetConfigHooks.SHARED.containsKey(name)) continue;
@@ -129,7 +168,7 @@ public final class CarpetConfigLifecycle {
                 Path backup = file.resolveSibling("general.pre-phase2.yml.bak");
                 if (!Files.exists(backup)) Files.copy(file, backup);
             }
-            if (missing || migrateShared) {
+            if (missing || migrateShared || migrated) {
                 write(next);
             } else if (title || ownerHeader) {
                 // A cosmetic change alone must not prevent loading a complete read-only file.
