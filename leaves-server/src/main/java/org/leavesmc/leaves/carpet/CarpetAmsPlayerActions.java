@@ -36,6 +36,7 @@ import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.event.player.PlayerToggleSprintEvent;
 import org.leavesmc.leaves.bot.ServerBot;
+import org.leavesmc.leaves.bot.agent.actions.AbstractBotAction;
 import org.leavesmc.leaves.bot.agent.actions.ServerDropAction;
 import org.leavesmc.leaves.carpet.config.modules.FakePlayerCompatConfig;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
@@ -69,6 +70,10 @@ public final class CarpetAmsPlayerActions {
     public static boolean allowed(CommandSourceStack source, ServerPlayer target) {
         if (!connected(target) || GeneralCompatConfig.realPlayerControlDisabled || TisPossession.busy(target)
                 || !CarpetCommandPermissions.canUse(source, FakePlayerCompatConfig.commandPlayer)) return false;
+        return authorized(source, source.getPlayer() == target);
+    }
+
+    static boolean authorized(CommandSourceStack source, boolean self) {
         var server = source.getServer();
         var sender = source.getPlayer();
         if (sender == null) {
@@ -80,7 +85,7 @@ public final class CarpetAmsPlayerActions {
                 || source.source != sender.commandSource() && !(source.source instanceof CarpetClientCommandResult reply && reply.player() == sender)
                 || TisPossession.busy(sender)
                 || !CarpetCommandPermissions.canUse(sender.createCommandSourceStack(), FakePlayerCompatConfig.commandPlayer)) return false;
-        return sender == target || server.getPlayerList().isOp(sender.nameAndId());
+        return self || server.getPlayerList().isOp(sender.nameAndId());
     }
 
     static ServerPlayer find(CommandSourceStack source, String name) {
@@ -189,6 +194,23 @@ public final class CarpetAmsPlayerActions {
         Task previous = actions.tasks.put(key, new Task(source, name, count, delay, interval, perTick, slot));
         if (previous != null) actions.end(player, key);
         return true;
+    }
+
+    static List<AbstractBotAction<?>> transfer(ServerPlayer player) {
+        var actions = ACTIVE.get(player);
+        if (actions == null) return List.of();
+        var result = new java.util.ArrayList<AbstractBotAction<?>>();
+        for (var task : List.copyOf(actions.tasks.values())) {
+            if (task.authorized(player)) {
+                var next = CarpetPlayerCommand.copyAction(task.name, task.slot);
+                next.setStartDelayTick(Math.max(0, task.delay));
+                next.setDoNumber(task.remaining);
+                next.setDoIntervalTick(task.interval - 1);
+                next.setCarpetPerTick(task.perTick);
+                result.add(next);
+            }
+        }
+        return result;
     }
 
     public static void stop(ServerPlayer player) {

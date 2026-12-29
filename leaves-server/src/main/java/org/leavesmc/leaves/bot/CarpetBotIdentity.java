@@ -86,6 +86,7 @@ public final class CarpetBotIdentity {
     }
 
     void join(ServerBot bot) {
+        if (bot.isCarpetShadow()) return;
         String name = bot.getScoreboardName();
         if ("false".equals(current) || members.containsKey(name)) return;
         var board = server.getScoreboard();

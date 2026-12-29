@@ -38,6 +38,7 @@ public final class CarpetFakeMenus {
     private CarpetFakeMenus() {}
 
     public static InteractionResult interact(ServerPlayer viewer, ServerPlayer target, InteractionHand hand) {
+        if (target instanceof ServerBot shadow && shadow.isCarpetShadow()) return InteractionResult.PASS;
         if (CarpetFakeRecipeMenus.interact(viewer, target, hand)) return InteractionResult.SUCCESS;
         String rule = GeneralCompatConfig.openPlayerInventory;
         if ("false".equals(rule) || viewer instanceof ServerBot || viewer.isSpectator()
@@ -57,7 +58,7 @@ public final class CarpetFakeMenus {
         if (viewer == target || viewer.isRemoved() || viewer.isDeadOrDying() || target.isRemoved() || target.isDeadOrDying()
                 || viewer.hasDisconnected() || target.hasDisconnected()) return false;
         boolean admin = Commands.LEVEL_GAMEMASTERS.check(viewer.permissions());
-        if (target instanceof ServerBot bot && (!bot.isCarpetBot() || !admin && !bot.gameMode().isSurvival())) return false;
+        if (target instanceof ServerBot bot && (!bot.isCarpetBot() || bot.isCarpetShadow() || !admin && !bot.gameMode().isSurvival())) return false;
         if (command) {
             if (!CarpetCommandPermissions.canUse(viewer.createCommandSourceStack(), GeneralCompatConfig.playerCommandOpenPlayerInventory))
                 return false;

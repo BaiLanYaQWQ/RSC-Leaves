@@ -79,6 +79,8 @@ public final class CarpetPlayerCommand {
         var target = argument("player", StringArgumentType.word())
             .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(suggestions(ctx.getSource()), builder))
             .then(spawnCommand())
+            .then(literal("shadow").requires(CarpetPlayerCommand::canUseNative)
+                .executes(ctx -> dispatch(ctx, "shadow", null, player -> CarpetFakeShadow.start(ctx.getSource(), player))))
             .then(literal("attach").requires(source -> canUseNative(source) && TisPossessionCommand.enabled(source)
                 && (source.getPlayer() == null || canUseNative(source.getPlayer().createCommandSourceStack())))
                 .executes(TisPossessionCommand::attach))
@@ -193,6 +195,19 @@ public final class CarpetPlayerCommand {
         return action;
     }
 
+    static AbstractBotAction<?> copyAction(String name, int slot) {
+        if (name.equals("drop") || name.equals("dropStack")) return new ServerDropAction(slot, name.equals("dropStack"));
+        if (name.equals("mount") || name.equals("mount anything")) return new ServerMountAction(name.endsWith("anything"));
+        for (MoveDirection direction : MoveDirection.values()) {
+            if (name.equals("move " + direction.name)) {
+                var move = new ServerMoveAction();
+                move.setDirection(direction);
+                return move;
+            }
+        }
+        return action(name);
+    }
+
     private static AbstractBotAction<?> action(String name) {
         return switch (name) {
             case "attack" -> new ServerAttackAction();
@@ -290,7 +305,7 @@ public final class CarpetPlayerCommand {
     }
 
     private static List<String> names(CommandSourceStack source) {
-        return BotList.INSTANCE.bots.stream().filter(bot -> canManage(source, bot)).map(ServerBot::getScoreboardName).toList();
+        return BotList.INSTANCE.bots.stream().filter(bot -> canControl(source, bot)).map(ServerBot::getScoreboardName).toList();
     }
 
     // Only creation transforms names. All later commands use the stored profile, even after a rule change.
@@ -340,8 +355,14 @@ public final class CarpetPlayerCommand {
         return 1;
     }
 
+    private static boolean canControl(CommandSourceStack source, ServerBot bot) {
+        return bot != null && bot.isCarpetShadow()
+            ? !GeneralCompatConfig.realPlayerControlDisabled && canUseNative(source) && CarpetAmsPlayerActions.authorized(source, false)
+            : canManage(source, bot);
+    }
+
     public static boolean canManage(CommandSourceStack source, ServerBot bot) {
-        return bot != null && bot.isCarpetBot() && (admin(source)
+        return bot != null && bot.isCarpetBot() && !bot.isCarpetShadow() && (admin(source)
             || bot.gameMode().isSurvival() && source.getBukkitSender() instanceof org.bukkit.entity.Player player
                 && player.getUniqueId().equals(bot.createPlayer));
     }
@@ -475,7 +496,7 @@ public final class CarpetPlayerCommand {
             if (!playerAction.test(real)) return fail(source, "player.actionCancelled");
         } else {
             ServerBot bot = BotList.INSTANCE.getBotByName(name);
-            if (botAction == null || !canManage(source, bot)) return fail(source, "player.noAccess", name);
+            if (botAction == null || !canControl(source, bot)) return fail(source, "player.noAccess", name);
             if (!botAction.test(bot)) return fail(source, "player.actionCancelled");
         }
         source.sendSuccess(() -> message(source, "player.action", name, action), false);

@@ -106,7 +106,7 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
         var players = server.getPlayerList();
         if (!"all_player".equals(option) && !("non_whitelist".equals(option)
                 && !players.getWhiteList().isWhiteListed(target) && !players.isOp(target))) return false;
-        if (target.id().equals(viewer.getUUID()) || players.getPlayer(target.id()) != null) return false;
+        if (CarpetFakeShadow.busy(target) || target.id().equals(viewer.getUUID()) || players.getPlayer(target.id()) != null) return false;
         // The configuration phase reads saved data before a connection enters PlayerList.
         for (var connection : List.copyOf(server.getConnection().getConnections())) {
             if (connection.isConnected() && connection.getPacketListener() instanceof ServerCommonPacketListenerImpl listener
@@ -154,6 +154,7 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
 
     // PrepareSpawnTask loads both spawn data and the final player. Neither may race a menu commit.
     public static void beforeLogin(MinecraftServer server, NameAndId profile) {
+        CarpetFakeShadow.beforeLogin(server, profile);
         if (OPEN.isEmpty() && !CarpetOrgOfflineExperience.active()) return;
         synchronized (server.getPlayerList().playerIo) {
             CarpetOrgOfflineExperience.beforeLogin(profile);

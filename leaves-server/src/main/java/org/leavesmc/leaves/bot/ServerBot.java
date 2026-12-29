@@ -75,6 +75,7 @@ import org.leavesmc.leaves.bot.agent.actions.AbstractBotAction;
 import org.leavesmc.leaves.bot.agent.actions.ServerMoveAction;
 import org.leavesmc.leaves.bot.agent.configs.AbstractBotConfig;
 import org.leavesmc.leaves.carpet.CarpetFakeActions;
+import org.leavesmc.leaves.carpet.CarpetFakeShadow;
 import org.leavesmc.leaves.entity.bot.CraftBot;
 import org.leavesmc.leaves.event.bot.BotActionScheduleEvent;
 import org.leavesmc.leaves.event.bot.BotCreateEvent;
@@ -101,6 +102,12 @@ public class ServerBot extends ServerPlayer {
     private final Map<String, AbstractBotConfig<?>> configs;
 
     private final boolean carpet;
+    CarpetFakeShadow carpetShadow;
+
+    public boolean isCarpetShadow() {
+        return this.carpetShadow != null;
+    }
+
     private final CarpetBotSupplies carpetSupplies;
     public final CarpetFakeActions carpetActions;
     // A rule can change in an action callback, between the world and network phases.
@@ -117,11 +124,11 @@ public class ServerBot extends ServerPlayer {
     }
 
     public boolean canOpenInventory() {
-        return this.carpet ? FakePlayerCompatConfig.openFakePlayerInventory : LeavesConfig.modify.fakeplayer.canOpenInventory;
+        return this.carpet ? !this.isCarpetShadow() && FakePlayerCompatConfig.openFakePlayerInventory : LeavesConfig.modify.fakeplayer.canOpenInventory;
     }
 
     public boolean isResident() {
-        return this.carpet ? FakePlayerCompatConfig.fakePlayerResident : LeavesConfig.modify.fakeplayer.canResident;
+        return this.carpet ? !this.isCarpetShadow() && FakePlayerCompatConfig.fakePlayerResident : LeavesConfig.modify.fakeplayer.canResident;
     }
 
     public boolean scheduleCarpetAction(AbstractBotAction<?> next, CommandSender sender) {
@@ -563,6 +570,7 @@ public class ServerBot extends ServerPlayer {
     @Override
     public void addAdditionalSaveData(@NotNull ValueOutput nbt) {
         super.addAdditionalSaveData(nbt);
+        if (this.isCarpetShadow()) return;
         if (!this.carpet || FakePlayerCompatConfig.fakePlayerReloadAction) {
             nbt.putBoolean("isShiftKeyDown", this.isShiftKeyDown());
             if (this.carpet) {
@@ -605,6 +613,7 @@ public class ServerBot extends ServerPlayer {
     @Override
     public void readAdditionalSaveData(@NotNull ValueInput nbt) {
         super.readAdditionalSaveData(nbt);
+        if (this.isCarpetShadow()) return;
         if (this.carpet) {
             // ServerBotGameMode ignores the vanilla loadGameTypes setter. Restore the saved mode,
             // not the current command defaults, with survival as the legacy fallback.
