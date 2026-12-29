@@ -1,9 +1,13 @@
 package org.leavesmc.leaves.config;
 
+import com.sun.jna.Native;
+import com.sun.jna.platform.linux.XAttr;
+import com.sun.jna.platform.linux.XAttrUtil;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.nio.CharBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.CharacterCodingException;
@@ -11,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemException;
 import java.nio.file.FileSystemLoopException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -21,14 +26,22 @@ import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFileAttributeView;
+import java.util.Objects;
 
 /** Stage complete UTF-8 configuration files beside their real destination, including symlink targets. */
 public final class AtomicConfigFile {
+    private static volatile boolean linuxAcl = "Linux".equals(System.getProperty("os.name"));
+
     private AtomicConfigFile() {}
 
     /** Bukkit's File overload replaces malformed UTF-8 before YAML parsing, which can corrupt a later save. */
     public static void load(Path file, YamlConfiguration config) throws IOException, InvalidConfigurationException {
-        try (var reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+        Path path = file.toRealPath();
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            throw new FileSystemException(file.toString(), null, "Expected a regular file");
+        }
+        try (var stream = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS);
+             var reader = new InputStreamReader(stream, StandardCharsets.UTF_8.newDecoder())) {
             config.load(reader);
         } catch (CharacterCodingException failure) {
             throw new IOException("Invalid UTF-8. Restore a backup or save the original file as UTF-8 before retrying.", failure);
@@ -46,7 +59,7 @@ public final class AtomicConfigFile {
             try (var output = FileChannel.open(temporary, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
                 var bytes = StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(text));
                 while (bytes.hasRemaining()) output.write(bytes);
-                if (target.exists) copyAccess(target.path, temporary);
+                if (target.exists) copyAccess(target, temporary);
             }
             if (!target.equals(resolve(absolute))) {
                 throw new FileSystemException(file.toString(), null, "Configuration changed during save");
@@ -89,14 +102,29 @@ public final class AtomicConfigFile {
         throw new FileSystemLoopException(file.toString());
     }
 
-    private static void copyAccess(Path original, Path replacement) throws IOException {
+    private static void copyAccess(Target target, Path replacement) throws IOException {
+        Path original = target.path;
         var posix = Files.getFileAttributeView(original, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
         if (posix != null) {
             var source = posix.readAttributes();
+            if (!source.isRegularFile() || !Objects.equals(source.fileKey(), target.key)) {
+                throw new FileSystemException(original.toString(), null, "Configuration changed during save");
+            }
             var view = Files.getFileAttributeView(replacement, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
             var current = view.readAttributes();
             if (!source.group().equals(current.group())) view.setGroup(source.group());
             if (!source.owner().equals(current.owner())) view.setOwner(source.owner());
+            // POSIX group bits represent the ACL mask. Restore the actual ACL before widening the
+            // temporary file's 0600 mode, including when its directory supplied a default ACL.
+            if (linuxAcl && original.getFileSystem() == FileSystems.getDefault()) {
+                try {
+                    LinuxAcl.copy(original.toString(), replacement.toString());
+                } catch (LinkageError | SecurityException unavailable) {
+                    linuxAcl = false;
+                    System.getLogger(AtomicConfigFile.class.getName()).log(System.Logger.Level.WARNING,
+                        "Linux ACL support unavailable. Preserving only file owner, group and mode. " + unavailable);
+                }
+            }
             view.setPermissions(source.permissions());
         } else {
             var acl = Files.getFileAttributeView(original, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
@@ -105,6 +133,26 @@ public final class AtomicConfigFile {
                 if (!acl.getOwner().equals(view.getOwner())) view.setOwner(acl.getOwner());
                 view.setAcl(acl.getAcl());
             }
+        }
+    }
+
+    /** Load Minecraft's bundled JNA only on Linux. The l* operations never follow the final link. */
+    private static final class LinuxAcl {
+        private static final String NAME = "system.posix_acl_access";
+
+        private static void copy(String source, String target) throws IOException {
+            if (present(source)) {
+                XAttrUtil.lSetXAttr(target, NAME, XAttrUtil.lGetXAttrBytes(source, NAME));
+            } else if (present(target)) {
+                XAttrUtil.lRemoveXAttr(target, NAME);
+            }
+        }
+
+        private static boolean present(String file) throws IOException {
+            if (XAttr.INSTANCE.lgetxattr(file, NAME, (byte[]) null, XAttr.size_t.ZERO).longValue() >= 0) return true;
+            int error = Native.getLastError();
+            if (error == XAttr.ENODATA || error == XAttr.ENOTSUP) return false;
+            throw new FileSystemException(file, null, "Cannot read Linux ACL (errno " + error + ")");
         }
     }
 }
