@@ -128,8 +128,13 @@ final class CarpetOrgFinderOffline implements CarpetOrgFinder.Query {
                         rows.add(line);
                     }
                 } else {
-                    add(player, data, false);
-                    add(player, data, true);
+                    try {
+                        var effective = CarpetOrgOfflineShadows.effective(player.level().getServer(), data);
+                        add(player, effective, false);
+                        add(player, effective, true);
+                    } catch (IOException | RuntimeException failure) {
+                        com.mojang.logging.LogUtils.getLogger().warn("Skipped unresolved offline inventory {}", target.id(), failure);
+                    }
                 }
             }
         }

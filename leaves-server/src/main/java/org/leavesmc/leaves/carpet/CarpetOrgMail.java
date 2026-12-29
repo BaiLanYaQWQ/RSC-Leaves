@@ -120,7 +120,7 @@ public final class CarpetOrgMail {
         var parcel = document(sender.getScoreboardName(), target.name(), target.id(), List.of(hand.copy()),
             sender.registryAccess().createSerializationContext(NbtOps.INSTANCE));
         parcel.putString("sender_uuid", sender.getStringUUID());
-        store.transfer(sender, id, parcel, () -> hand.setCount(0), () -> hand.setCount(count));
+        store.transfer(sender, id, parcel, List.of(hand), () -> hand.setCount(0), () -> hand.setCount(count));
         announce(sender, target, id);
         return id;
     }
@@ -196,7 +196,7 @@ public final class CarpetOrgMail {
         var after = withItems(before, remaining, ops);
         if (op == Operation.RECALL) after.putBoolean("recall", true);
         if (left < count || op == Operation.RECALL) {
-            store.transfer(actor, id, after, () -> {
+            store.transfer(actor, id, after, original, () -> {
                 for (int i = 0; i < slots.size(); i++) {
                     ItemStack previous = original.get(i);
                     if (previous.isEmpty()) slots.set(i, planned.get(i));
@@ -250,6 +250,7 @@ public final class CarpetOrgMail {
 
     static void observe(ServerPlayer player) {
         if (player instanceof ServerBot || player.isRemoved() || player.tickCount < 2) return;
+        CarpetOrgItemShadows.tick(player);
         // Cursor recovery is an inventory obligation, even after an administrator disables mail.
         if (player.tickCount == 2 || player.tickCount % 20 == 0) CarpetOrgInventoryData.recover(player);
         if (NOTICED.containsKey(player) || "false".equals(GeneralCompatConfig.commandMail)) return;

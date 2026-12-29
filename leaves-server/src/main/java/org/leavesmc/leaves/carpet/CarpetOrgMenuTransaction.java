@@ -8,6 +8,7 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.IdentityHashMap;
 import java.util.List;
 
@@ -20,11 +21,11 @@ public final class CarpetOrgMenuTransaction {
 
     private record State(int count, int popTime, DataComponentPatch patch) {
         State(ItemStack stack) {
-            this(stack.getCount(), stack.getPopTime(), stack.getComponentsPatch());
+            this(stack.getCount(), stack.getPopTime(), stack.components.asPatch());
         }
 
         boolean changed(ItemStack stack) {
-            return count != stack.getCount() || !patch.equals(stack.getComponentsPatch());
+            return count != stack.getCount() || !patch.equals(stack.components.asPatch());
         }
 
         void restore(ItemStack stack) {
@@ -64,6 +65,10 @@ public final class CarpetOrgMenuTransaction {
     private static boolean moved(Container container, List<ItemStack> snapshot) {
         for (int i = 0; i < snapshot.size(); i++) if (container.getItem(i) != snapshot.get(i)) return true;
         return false;
+    }
+
+    Collection<ItemStack> touched() {
+        return states.keySet();
     }
 
     boolean changed() {

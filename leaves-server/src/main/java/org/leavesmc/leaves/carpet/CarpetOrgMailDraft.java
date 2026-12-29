@@ -83,8 +83,9 @@ final class CarpetOrgMailDraft extends ChestMenu {
             var ops = actor.registryAccess().createSerializationContext(NbtOps.INSTANCE);
             var slots = java.util.stream.IntStream.range(0, 27).mapToObj(getContainer()::getItem).toList();
             var after = CarpetOrgMailStore.draft(expected, slots, ops);
-            store.transfer(actor, parcel, after, () -> {}, () -> {});
+            store.transfer(actor, parcel, after, transaction.touched(), () -> {}, () -> {});
             committed = true;
+            CarpetOrgItemShadows.pin(this);
             expected = after;
             transaction.finish();
         } catch (IOException | RuntimeException failure) {
@@ -113,12 +114,17 @@ final class CarpetOrgMailDraft extends ChestMenu {
         try {
             boolean carried = !getCarried().isEmpty();
             super.removed(actor);
-            if (carried) actor.getBukkitEntity().saveData();
+            boolean pinned = CarpetOrgItemShadows.flush(actor, this);
+            if (carried || pinned) actor.getBukkitEntity().saveData();
+        } catch (IOException failure) {
+            com.mojang.logging.LogUtils.getLogger().error("Cannot flush draft #{} shadow receipts", parcel, failure);
         } finally {
             try {
                 if (store.publish(parcel)) CarpetOrgMail.announce(actor, recipient, parcel);
             } catch (IOException | RuntimeException failure) {
                 com.mojang.logging.LogUtils.getLogger().error("Draft #{} retained for the next mail recovery", parcel, failure);
+            } finally {
+                CarpetOrgItemShadows.release(this);
             }
         }
     }

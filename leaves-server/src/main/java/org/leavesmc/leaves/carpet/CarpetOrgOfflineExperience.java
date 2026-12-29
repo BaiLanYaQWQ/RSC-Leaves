@@ -54,6 +54,7 @@ final class CarpetOrgOfflineExperience {
     }
 
     private static CompoundTag load(ServerPlayer viewer, UUID target) throws IOException {
+        CarpetOrgInventoryJournal.recover(viewer.level().getServer(), target);
         Path file = file(viewer, target);
         if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Missing player data");
         var tag = CarpetFakeOfflineInventory.read(file);

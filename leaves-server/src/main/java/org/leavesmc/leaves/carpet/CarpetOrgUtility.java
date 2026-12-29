@@ -111,6 +111,7 @@ public final class CarpetOrgUtility {
             source.sendFailure(Component.literal("Could not share both hands"));
             return 0;
         }
+        CarpetOrgItemShadows.share(source.getServer(), shared);
         player.getInventory().setChanged();
         player.containerMenu.broadcastChanges();
         source.getServer().getPlayerList().broadcastSystemMessage(Component.empty().append(player.getDisplayName())

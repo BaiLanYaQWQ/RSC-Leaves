@@ -24,6 +24,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -181,6 +182,7 @@ final class CarpetOrgMailStore {
                 if (token.equals(savedReceipt(player))) {
                     CompoundTag after = transaction.getCompoundOrEmpty("after");
                     validateMetadata(after);
+                    CarpetOrgItemShadows.publish(server, transaction);
                     atomic(file(id, ".nbt"), after);
                 }
                 Files.delete(path);
@@ -221,11 +223,13 @@ final class CarpetOrgMailStore {
         String owner = doc.getStringOr("_lophine_draft_owner", "");
         if (!UUID.fromString(owner).toString().equals(doc.getStringOr("sender_uuid", owner))
             || !(doc.get("draft_slots") instanceof ListTag slots) || slots.size() != 27
-            || !doc.getListOrEmpty("draft_slots_shadows").isEmpty()) {
+            || doc.contains(CarpetOrgItemShadows.DRAFT) && !(doc.get(CarpetOrgItemShadows.DRAFT) instanceof ListTag)) {
             throw new IOException("Invalid or unsupported parcel draft #" + id);
         }
         var ops = server.registryAccess().createSerializationContext(NbtOps.INSTANCE);
-        var stacks = ItemStack.OPTIONAL_CODEC.listOf().parse(ops, slots).getOrThrow();
+        var stacks = new ArrayList<>(ItemStack.OPTIONAL_CODEC.listOf().parse(ops, slots).getOrThrow());
+        CarpetOrgItemShadows.resolve(server, doc.getListOrEmpty(CarpetOrgItemShadows.DRAFT), true)
+            .forEach((position, stack) -> stacks.set(position.slot(), stack));
         var collector = new CarpetOrgItemStackCollector();
         stacks.forEach(collector::collect);
         var merged = new ArrayList<ItemStack>();
@@ -240,11 +244,15 @@ final class CarpetOrgMailStore {
         return published;
     }
 
-    static CompoundTag draft(CompoundTag before, List<ItemStack> slots, DynamicOps<Tag> ops) {
+    static CompoundTag draft(CompoundTag before, List<ItemStack> slots, DynamicOps<Tag> ops) throws IOException {
         if (slots.size() != 27) throw new IllegalArgumentException("Expected 27 parcel slots");
         CompoundTag after = withItems(before, slots, ops);
         after.putBoolean("_lophine_draft", true);
         after.put("draft_slots", ItemStack.OPTIONAL_CODEC.listOf().encodeStart(ops, slots).getOrThrow());
+        var shadows = new ListTag();
+        for (int i = 0; i < slots.size(); i++) CarpetOrgItemShadows.describe(shadows, -1, i, slots.get(i), ops, true);
+        if (shadows.isEmpty()) after.remove(CarpetOrgItemShadows.DRAFT);
+        else after.put(CarpetOrgItemShadows.DRAFT, shadows);
         return after;
     }
 
@@ -284,7 +292,7 @@ final class CarpetOrgMailStore {
         throw new IOException("Parcel ID limit reached");
     }
 
-    void transfer(ServerPlayer player, int id, CompoundTag after, Runnable apply, Runnable rollback) throws IOException {
+    void transfer(ServerPlayer player, int id, CompoundTag after, Collection<ItemStack> touched, Runnable apply, Runnable rollback) throws IOException {
         if (!server.isSameThread()) throw new IllegalStateException("Parcel mutation outside the server tick");
         if (org.spigotmc.SpigotConfig.disablePlayerDataSaving || !player.getBukkitEntity().isPersistent()) {
             throw new IOException("Persistent player data is required to send and receive parcels");
@@ -292,13 +300,13 @@ final class CarpetOrgMailStore {
         if (transferring) throw new IOException("Mail transaction already in progress");
         transferring = true;
         try {
-            commit(player, id, after, apply, rollback);
+            commit(player, id, after, touched, apply, rollback);
         } finally {
             transferring = false;
         }
     }
 
-    private void commit(ServerPlayer player, int id, CompoundTag after, Runnable apply, Runnable rollback) throws IOException {
+    private void commit(ServerPlayer player, int id, CompoundTag after, Collection<ItemStack> touched, Runnable apply, Runnable rollback) throws IOException {
         String token = UUID.randomUUID().toString();
         Path pending = file(id, ".txn");
         if (Files.exists(pending)) throw new IOException("Unresolved parcel " + id);
@@ -307,14 +315,15 @@ final class CarpetOrgMailStore {
         transaction.putString("player", player.getStringUUID());
         transaction.putString("token", token);
         transaction.put("after", after);
-        atomic(pending, transaction);
         var data = player.getBukkitEntity().getPersistentDataContainer();
         String previous = data.get(RECEIPT, PersistentDataType.STRING);
         try {
             apply.run();
+            CarpetOrgItemShadows.stage(player, touched, transaction);
+            atomic(pending, transaction);
             data.set(RECEIPT, PersistentDataType.STRING, token);
             player.getInventory().setChanged();
-            player.getBukkitEntity().saveData();
+            CarpetOrgItemShadows.save(player);
             if (!token.equals(savedReceipt(player.getUUID()))) throw new IOException("Cannot verify parcel inventory save");
         } catch (IOException | RuntimeException failure) {
             rollback.run();
@@ -325,6 +334,7 @@ final class CarpetOrgMailStore {
             throw failure;
         }
         try {
+            CarpetOrgItemShadows.publish(server, transaction);
             atomic(target, after);
             Files.deleteIfExists(pending);
         } catch (IOException | RuntimeException failure) {

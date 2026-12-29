@@ -48,8 +48,7 @@ final class CarpetOrgInventoryJournal {
         return player;
     }
 
-    private static void prepare(Path file, UUID viewer, String token, CompoundTag before, CompoundTag after) throws IOException {
-        var record = new CompoundTag();
+    private static void prepare(Path file, UUID viewer, String token, CompoundTag before, CompoundTag after, CompoundTag record) throws IOException {
         record.putString("viewer", viewer.toString());
         record.putString("token", token);
         record.put("before", before);
@@ -68,6 +67,12 @@ final class CarpetOrgInventoryJournal {
     }
 
     static void recover(MinecraftServer server, UUID target) throws IOException {
+        synchronized (server.getPlayerList().playerIo) {
+            recoverLocked(server, target);
+        }
+    }
+
+    private static void recoverLocked(MinecraftServer server, UUID target) throws IOException {
         Path journal = directory(server).resolve(target + ".txn");
         if (Files.notExists(journal, LinkOption.NOFOLLOW_LINKS)) return;
         check(journal);
@@ -87,6 +92,7 @@ final class CarpetOrgInventoryJournal {
             if (!(saved ? before : after).equals(current)) throw new IOException("Unresolved concurrent player change: " + journal);
             CarpetFakeOfflineInventory.replace(players.resolve(target + ".dat"), current, desired);
         }
+        if (saved) CarpetOrgItemShadows.publish(server, record);
         Files.delete(journal);
     }
 
@@ -102,7 +108,7 @@ final class CarpetOrgInventoryJournal {
         read(directory(server).getParent(), viewer.getUUID());
     }
 
-    static void commit(ServerPlayer viewer, UUID target, Path file, CompoundTag before, CompoundTag after) throws IOException {
+    static void commit(ServerPlayer viewer, UUID target, Path file, CompoundTag before, CompoundTag after, CarpetOrgMenuTransaction click) throws IOException {
         var server = viewer.level().getServer();
         var journal = directory(server).resolve(target + ".txn");
         check(journal);
@@ -111,33 +117,36 @@ final class CarpetOrgInventoryJournal {
         var data = viewer.getBukkitEntity().getPersistentDataContainer();
         String previous = data.get(RECEIPT, PersistentDataType.STRING);
         String token = target + "/" + UUID.randomUUID();
+        var record = new CompoundTag();
         boolean updateTarget = !before.equals(after);
+        boolean journaled = CarpetOrgItemShadows.stage(viewer, click.touched(), record) || updateTarget;
         boolean installed = false;
         transferring = true;
         try {
+            if (journaled) prepare(journal, viewer.getUUID(), token, before, after, record);
             if (updateTarget) {
-                prepare(journal, viewer.getUUID(), token, before, after);
                 CarpetFakeOfflineInventory.replace(file, before, after);
                 installed = true;
             }
             data.set(RECEIPT, PersistentDataType.STRING, token);
             viewer.getInventory().setChanged();
-            viewer.getBukkitEntity().saveData();
+            CarpetOrgItemShadows.save(viewer);
             if (!token.equals(read(file.getParent(), viewer.getUUID()).getCompoundOrEmpty("BukkitValues").getStringOr(RECEIPT.toString(), "")))
                 throw new IOException("Cannot verify offline inventory receipt");
         } catch (IOException | RuntimeException failed) {
             if (previous == null) data.remove(RECEIPT);
             else data.set(RECEIPT, PersistentDataType.STRING, previous);
             if (installed) CarpetFakeOfflineInventory.replace(file, after, before);
-            if (updateTarget) Files.deleteIfExists(journal);
+            if (journaled) Files.deleteIfExists(journal);
             throw failed;
         } finally {
             transferring = false;
         }
-        if (updateTarget) try {
+        if (journaled) try {
+            CarpetOrgItemShadows.publish(server, record);
             Files.delete(journal);
-        } catch (IOException failure) {
-            // Do not roll back a durable transfer because cleaning up the journal failed.
+        } catch (IOException | RuntimeException failure) {
+            // Keep the verified transfer for idempotent recovery if receipt publication or cleanup fails.
             com.mojang.logging.LogUtils.getLogger().error("Committed offline transfer awaits recovery: {}", journal, failure);
         }
     }

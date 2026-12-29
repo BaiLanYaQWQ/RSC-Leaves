@@ -58,6 +58,7 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
     private CompoundTag baseline;
     private boolean clicking;
     private boolean closed;
+    private boolean finalized;
 
     private CarpetFakeOfflineInventory(int id, Inventory inventory, NameAndId target, Path file, CompoundTag data, boolean ender) {
         this(id, inventory, target, file, data, ender, ender ? enderSize(data) : 54);
@@ -81,7 +82,11 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
         this.ops = viewer.registryAccess().createSerializationContext(NbtOps.INSTANCE);
         this.key = ender ? "EnderItems" : "Inventory";
         this.capacity = ender ? size : Inventory.INVENTORY_SIZE;
-        readItems();
+        try {
+            readItems(CarpetOrgOfflineShadows.effective(server, baseline));
+        } catch (IOException failure) {
+            throw new java.io.UncheckedIOException(failure);
+        }
         if (ender) return;
         for (int index = 36; index < 54; index++) {
             Slot old = getSlot(index);
@@ -164,15 +169,22 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
         synchronized (server.getPlayerList().playerIo) {
             CarpetOrgOfflineExperience.beforeLogin(profile);
             UUID offline = UUIDUtil.createOfflinePlayerUUID(profile.name());
-            OPEN.remove(profile.id());
-            OPEN.remove(offline);
             try {
-                CarpetOrgInventoryJournal.recover(server, profile.id());
-                if (!offline.equals(profile.id())) CarpetOrgInventoryJournal.recover(server, offline);
+                releaseForLogin(server, profile.id());
+                if (!offline.equals(profile.id())) releaseForLogin(server, offline);
             } catch (IOException | RuntimeException failure) {
                 throw new IllegalStateException("Cannot read unresolved offline inventory " + profile.id(), failure);
             }
         }
+    }
+
+    private static void releaseForLogin(MinecraftServer server, UUID id) throws IOException {
+        CarpetOrgInventoryJournal.recover(server, id);
+        var menu = OPEN.get(id);
+        if (menu == null) return;
+        if (menu.clicking) throw new IOException("Offline click in progress");
+        OPEN.remove(id, menu);
+        menu.finalizeCustody();
     }
 
     static boolean editing(UUID player) {
@@ -183,7 +195,7 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
         return NbtIo.readCompressed(file, NbtAccounter.create(64L << 20));
     }
 
-    private void readItems() {
+    private void readItems(CompoundTag baseline) {
         var contents = getContainer();
         var occupied = new HashSet<Integer>();
         if (baseline.contains(key) && !(baseline.get(key) instanceof ListTag)) throw new IllegalArgumentException(key);
@@ -209,11 +221,11 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
     }
 
     /** Preserve every unrelated tag, including unknown metadata on slots the viewer did not touch. */
-    private void commit(List<ItemStack> before) throws IOException {
+    private void commit(List<ItemStack> before, CarpetOrgMenuTransaction click) throws IOException {
         var contents = getContainer();
         Set<Integer> changed = new HashSet<>();
         for (int i = 0; i < before.size(); i++) if (!ItemStack.matches(before.get(i), contents.getItem(i))) changed.add(i);
-        var next = baseline.copy();
+        var next = CarpetOrgOfflineShadows.effective(server, baseline).copy();
         if (changed.stream().anyMatch(i -> i < capacity)) {
             ListTag items = next.getList(key).orElseGet(ListTag::new);
             items.removeIf(tag -> changed.contains(ItemStackWithSlot.CODEC.parse(ops, tag).getOrThrow().slot()));
@@ -234,6 +246,7 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
             }
             next.put("equipment", equipment);
         }
+        CarpetOrgOfflineShadows.describe(next, contents, capacity != Inventory.INVENTORY_SIZE, ops);
         // Validate permissions and connection state outside the storage lock. A login that starts
         // after this check must invalidate OPEN under that same lock before it can read the file.
         if (!stillValid(viewer)) throw new IOException("Offline access ended");
@@ -242,7 +255,7 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
             if (OPEN.get(target.id()) != this || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || !baseline.equals(read(file))) {
                 throw new IOException("The player logged in or the saved data changed");
             }
-            CarpetOrgInventoryJournal.commit(viewer, target.id(), file, baseline, next);
+            CarpetOrgInventoryJournal.commit(viewer, target.id(), file, baseline, next, click);
             baseline = next;
         }
     }
@@ -291,8 +304,35 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
 
     private void closeInventory() {
         boolean carried = !getCarried().isEmpty();
-        super.removed(viewer);
-        if (carried) viewer.getBukkitEntity().saveData();
+        try {
+            super.removed(viewer);
+            if (carried) viewer.getBukkitEntity().saveData();
+        } finally {
+            try {
+                synchronized (server.getPlayerList().playerIo) {
+                    finalizeCustody();
+                }
+            } catch (IOException | RuntimeException failure) {
+                LOGGER.error("Retained offline shadow custody for {} until login recovery", target.id(), failure);
+            }
+        }
+    }
+
+    private void finalizeCustody() throws IOException {
+        if (finalized) return;
+        finalized = true;
+        try {
+            if (!baseline.contains(CarpetOrgItemShadows.NATIVE)) return;
+            CarpetOrgInventoryJournal.recover(server, target.id());
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || !baseline.equals(read(file)))
+                throw new IOException("Target changed before releasing the offline inventory");
+            if (CarpetOrgItemShadows.flush(viewer, this)) viewer.getBukkitEntity().saveData();
+            var detached = CarpetOrgOfflineShadows.effective(server, baseline);
+            replace(file, baseline, detached);
+            baseline = detached;
+        } finally {
+            CarpetOrgItemShadows.release(this);
+        }
     }
 
     @Override public boolean canDragTo(Slot slot) {
@@ -317,8 +357,9 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
             transaction.preview(() -> super.clicked(index, button, type, player));
             if (closed || viewer.containerMenu != this) throw new IOException("Menu closed during the click");
             if (!transaction.changed()) return;
-            commit(contents);
+            commit(contents, transaction);
             committed = true;
+            CarpetOrgItemShadows.pin(this);
             transaction.finish();
         } catch (IOException | RuntimeException failure) {
             if (!committed) transaction.rollback();
