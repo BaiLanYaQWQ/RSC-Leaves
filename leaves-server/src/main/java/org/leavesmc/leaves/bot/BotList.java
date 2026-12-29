@@ -12,6 +12,7 @@ import net.kyori.adventure.text.format.Style;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -118,7 +119,7 @@ public class BotList {
     }
 
     public ServerBot createNewBot(@NotNull BotCreateState state) {
-        return this.createNewBot(state, false, GameType.SURVIVAL, false);
+        return this.createNewBot(state, false, GameType.SURVIVAL, false, null);
     }
 
     public boolean hasSavedCarpetBot(String name) {
@@ -142,17 +143,22 @@ public class BotList {
     }
 
     public ServerBot createCarpetBot(@NotNull BotCreateState state, @NotNull GameType mode, boolean flying) {
+        return this.createCarpetBot(state, mode, flying, null);
+    }
+
+    /** Only an explicit scheduled return can reuse an existing player list entry. */
+    public ServerBot createCarpetBot(@NotNull BotCreateState state, @NotNull GameType mode, boolean flying, @Nullable UUID returning) {
         // Reserve the final case-insensitive identity across synchronous plugin callbacks.
         String key = state.fullName().toLowerCase(Locale.ROOT);
         if (!this.pendingCarpetNames.add(key)) return null;
         try {
-            return this.createNewBot(state, true, mode, flying);
+            return this.createNewBot(state, true, mode, flying, returning);
         } finally {
             this.pendingCarpetNames.remove(key);
         }
     }
 
-    private ServerBot createNewBot(BotCreateState state, boolean carpet, GameType mode, boolean flying) {
+    private ServerBot createNewBot(BotCreateState state, boolean carpet, GameType mode, boolean flying, @Nullable UUID returning) {
         // Never replace a resident Carpet player whose world or rule is currently disabled.
         if (carpet && !this.carpetNameAvailable(state.fullName())) return null;
         BotCreateEvent event = new BotCreateEvent(state.fullName(), state.skinName(), state.location(), state.createReason(), state.creator());
@@ -167,6 +173,7 @@ public class BotList {
         ServerLevel world = ((CraftWorld) location.getWorld()).getHandle();
 
         UUID id = carpet ? CarpetBotIdentity.id(state.fullName()) : BotUtil.getBotUUID(state);
+        if (returning != null && !returning.equals(id)) return null;
         if (carpet && this.server.getPlayerList().getPlayer(id) != null) return null;
         GameProfile profile = createBotProfile(id, state.fullName(), state.skin());
         ServerBot bot = new ServerBot(this.server, world, profile, carpet);
@@ -181,10 +188,10 @@ public class BotList {
             var login = this.carpetDataStorage.manualLogin(bot).orElse(null);
             if (login == null) return null;
             bot.initCarpetMode(mode, flying);
-            return this.placeNewBot(bot, world, location, login.input(), login.id());
+            return this.placeNewBot(bot, world, location, login.input(), login.id(), returning);
         }
         if (carpet) bot.initCarpetMode(mode, flying);
-        return this.placeNewBot(bot, world, location, null);
+        return this.placeNewBot(bot, world, location, null, null, returning);
     }
 
     public boolean canShadow(String name) {
@@ -284,10 +291,11 @@ public class BotList {
     }
 
     public ServerBot placeNewBot(@NotNull ServerBot bot, ServerLevel world, Location location, ValueInput save) {
-        return this.placeNewBot(bot, world, location, save, null);
+        return this.placeNewBot(bot, world, location, save, null, null);
     }
 
-    private ServerBot placeNewBot(ServerBot bot, ServerLevel world, Location location, ValueInput save, @Nullable UUID manual) {
+    private ServerBot placeNewBot(ServerBot bot, ServerLevel world, Location location, ValueInput save,
+                                  @Nullable UUID manual, @Nullable UUID returning) {
         Optional<ValueInput> optional = Optional.ofNullable(save);
 
         bot.isRealPlayer = true;
@@ -298,6 +306,8 @@ public class BotList {
         BotSpawnLocationEvent event = new BotSpawnLocationEvent(bot.getBukkitEntity(), location);
         this.server.server.getPluginManager().callEvent(event);
         location = event.getSpawnLocation();
+        // A plugin can switch the UUID policy during either creation event.
+        if (returning != null && !returning.equals(CarpetBotIdentity.id(bot.getScoreboardName()))) return null;
         // A plugin may have synchronously filled the last slot or claimed the name during either event.
         // Loaded bots already own their saved identity; never apply new-spawn checks to them.
         if (bot.isCarpetBot() && (this.unloadingCarpetWorlds.contains(world.uuid) || this.server.getLevel(world.dimension()) != world
@@ -347,11 +357,13 @@ public class BotList {
             bot.loadAndSpawnParentVehicle(nbt);
         });
 
-        BotJoinEvent event1 = new BotJoinEvent(bot.getBukkitEntity(), PaperAdventure.asAdventure(Component.translatable("multiplayer.player.joined", bot.getDisplayName())).style(Style.style(NamedTextColor.YELLOW)));
+        BotJoinEvent event1 = new BotJoinEvent(bot.getBukkitEntity(), returning != null ? null : PaperAdventure.asAdventure(Component.translatable("multiplayer.player.joined", bot.getDisplayName())).style(Style.style(NamedTextColor.YELLOW)));
         this.server.server.getPluginManager().callEvent(event1);
 
+        // A listener may already have retired this bot. Never put a removed entity back on TAB.
+        if (bot.isCarpetBot() && (this.botsByUUID.get(bot.getUUID()) != bot || bot.isRemoved())) return null;
         net.kyori.adventure.text.Component joinMessage = event1.joinMessage();
-        if (joinMessage != null && !joinMessage.equals(net.kyori.adventure.text.Component.empty())) {
+        if (returning == null && joinMessage != null && !joinMessage.equals(net.kyori.adventure.text.Component.empty())) {
             this.server.getPlayerList().broadcastSystemMessage(PaperAdventure.asVanilla(joinMessage), false);
         }
 
@@ -364,7 +376,7 @@ public class BotList {
         if (!bot.isCarpetBot()) {
             botsNameByWorldUuid.computeIfAbsent(bot.level().uuid.toString(), k -> new HashSet<>()).add(bot.getBukkitEntity().getName());
         }
-        BotList.LOGGER.info("{}[{}] logged in with entity id {} at ([{}]{}, {}, {})", bot.getName().getString(), "Local", bot.getId(), bot.level().serverLevelData.getLevelName(), bot.getX(), bot.getY(), bot.getZ());
+        if (returning == null) BotList.LOGGER.info("{}[{}] logged in with entity id {} at ([{}]{}, {}, {})", bot.getName().getString(), "Local", bot.getId(), bot.level().serverLevelData.getLevelName(), bot.getX(), bot.getY(), bot.getZ());
         return bot;
     }
 
@@ -373,17 +385,40 @@ public class BotList {
     }
 
     public boolean removeBot(@NotNull ServerBot bot, @NotNull BotRemoveEvent.RemoveReason reason, @Nullable CommandSender remover, boolean save, boolean resume) {
-        if (!bot.isCarpetBot()) return removeTrackedBot(bot, reason, remover, save, resume);
+        if (!bot.isCarpetBot()) return removeTrackedBot(bot, reason, remover, save, resume, false);
+        return removeCarpetBot(bot, reason, remover, save, resume, false);
+    }
+
+    public boolean removeForCarpetRelogin(@NotNull ServerBot bot, @NotNull CommandSender requester) {
+        return bot.isCarpetBot() && !bot.isCarpetShadow()
+            && removeCarpetBot(bot, BotRemoveEvent.RemoveReason.COMMAND, requester, true, false, true);
+    }
+
+    /** A cancelled or failed return must release only the old identity, never a new occupant. */
+    public void finishCarpetRelogin(String name, UUID identity) {
+        if (this.server.getPlayerList().getPlayer(identity) == null) {
+            var remove = new ClientboundPlayerInfoRemovePacket(List.of(identity));
+            this.server.getPlayerList().getPlayers().forEach(player -> player.connection.send(remove));
+        }
+        var active = this.getBotByName(name);
+        if (active == null || !active.isCarpetBot() || active.isCarpetShadow() || !active.getScoreboardName().equals(name)) {
+            this.carpetIdentity.leave(name);
+        }
+    }
+
+    private boolean removeCarpetBot(ServerBot bot, BotRemoveEvent.RemoveReason reason, @Nullable CommandSender remover,
+                                    boolean save, boolean resume, boolean relogin) {
         if (this.botsByUUID.get(bot.getUUID()) != bot || !this.removingCarpetBots.add(bot.getUUID())) return false;
         try {
-            return removeTrackedBot(bot, reason, remover, save, resume);
+            return removeTrackedBot(bot, reason, remover, save, resume, relogin);
         } finally {
             this.removingCarpetBots.remove(bot.getUUID());
         }
     }
 
-    private boolean removeTrackedBot(ServerBot bot, BotRemoveEvent.RemoveReason reason, @Nullable CommandSender remover, boolean save, boolean resume) {
-        BotRemoveEvent event = new BotRemoveEvent(bot.getBukkitEntity(), reason, remover, PaperAdventure.asAdventure(Component.translatable("multiplayer.player.left", bot.getDisplayName())).style(Style.style(NamedTextColor.YELLOW)), save);
+    private boolean removeTrackedBot(ServerBot bot, BotRemoveEvent.RemoveReason reason, @Nullable CommandSender remover,
+                                     boolean save, boolean resume, boolean relogin) {
+        BotRemoveEvent event = new BotRemoveEvent(bot.getBukkitEntity(), reason, remover, relogin ? null : PaperAdventure.asAdventure(Component.translatable("multiplayer.player.left", bot.getDisplayName())).style(Style.style(NamedTextColor.YELLOW)), save);
         this.server.server.getPluginManager().callEvent(event);
 
         if (event.isCancelled() && event.getReason() != BotRemoveEvent.RemoveReason.INTERNAL) {
@@ -420,7 +455,7 @@ public class BotList {
 
         bot.disconnect();
         if (bot.isCarpetBot()) {
-            this.carpetIdentity.leave(bot);
+            if (!relogin) this.carpetIdentity.leave(bot.getScoreboardName());
             this.carpetManager.retired(bot);
         }
 
@@ -469,7 +504,9 @@ public class BotList {
         }
 
         if (bot.isCarpetShadow()) bot.carpetShadow.retire(bot);
-        bot.removeTab();
+        // Keep the UUID and its scoreboard decoration through the one-tick gap.
+        // The old entity ID still has to go, and the new entity still sends its full player info.
+        if (!relogin) bot.removeTab();
         ClientboundRemoveEntitiesPacket packet = new ClientboundRemoveEntitiesPacket(bot.getId());
         for (ServerPlayer player : bot.level().players()) {
             if (!(player instanceof ServerBot)) {
@@ -478,7 +515,7 @@ public class BotList {
         }
 
         net.kyori.adventure.text.Component removeMessage = event.removeMessage();
-        if (removeMessage != null && !removeMessage.equals(net.kyori.adventure.text.Component.empty())) {
+        if (!relogin && removeMessage != null && !removeMessage.equals(net.kyori.adventure.text.Component.empty())) {
             this.server.getPlayerList().broadcastSystemMessage(PaperAdventure.asVanilla(removeMessage), false);
         }
         return true;

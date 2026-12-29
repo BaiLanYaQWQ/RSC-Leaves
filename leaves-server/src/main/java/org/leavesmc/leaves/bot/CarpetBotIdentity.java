@@ -103,8 +103,8 @@ public final class CarpetBotIdentity {
         }
     }
 
-    void leave(ServerBot bot) {
-        restore(server.getScoreboard(), bot.getScoreboardName());
+    void leave(String name) {
+        restore(server.getScoreboard(), name);
     }
 
     private void restore(Scoreboard board, String name) {

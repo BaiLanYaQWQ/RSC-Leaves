@@ -16,6 +16,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import org.bukkit.Location;
+import org.jetbrains.annotations.Nullable;
 import org.leavesmc.leaves.bot.BotCreateState;
 import org.leavesmc.leaves.bot.CarpetBotIdentity;
 import org.leavesmc.leaves.bot.ServerBot;
@@ -114,6 +115,8 @@ public final class CarpetFakeManager {
                 if (source != null) run(job, source);
             } catch (Exception failure) {
                 LOGGER.warn("Could not run Carpet player job {}", job.key(), failure);
+            } finally {
+                finishReturn(job);
             }
         }
     }
@@ -130,11 +133,17 @@ public final class CarpetFakeManager {
         return source;
     }
 
+    private void finishReturn(@Nullable Job job) {
+        if (job != null && job.returning != null) {
+            server.getBotList().finishCarpetRelogin(job.name, job.returning.identity);
+        }
+    }
+
     private boolean restore(Job job, CommandSourceStack source) {
         // The gap is a transfer of one captured identity. A later same-name login takes priority.
         if (server.getPlayerList().getPlayerByName(job.name) != null || !job.returning.identity.equals(CarpetBotIdentity.id(job.name)))
             return false;
-        return spawn(source, job.name, job.returning.profile, true, true);
+        return spawn(source, job.name, job.returning.profile, true, job.returning.identity);
     }
 
     private void run(Job job, CommandSourceStack source) throws IOException {
@@ -158,7 +167,13 @@ public final class CarpetFakeManager {
                 String name = actor.getScoreboardName();
                 if (!GeneralCompatConfig.fakePlayerSpawnMemoryLeakFix || !actor.getUUID().equals(CarpetBotIdentity.id(name))) return;
                 var snapshot = new ReturnState(actor.getUUID(), CarpetFakeProfiles.capture(actor));
-                if (kill(source, actor)) put(new Job(job.kind, name, clock + 1, job.interval, job.requester, -1, snapshot));
+                var next = new Job(job.kind, name, clock + 1, job.interval, job.requester, -1, snapshot);
+                try {
+                    if (server.getBotList().removeForCarpetRelogin(actor, source.getBukkitSender())) put(next);
+                } finally {
+                    // An interrupted removal must not leave an unowned TAB entry.
+                    if (jobs.get(next.key()) != next) finishReturn(next);
+                }
             }
             default -> {
                 if (job.kind.startsWith("startup:command:") && allowStartupCommands(source)) {
@@ -209,10 +224,10 @@ public final class CarpetFakeManager {
     }
 
     boolean spawn(CommandSourceStack source, String name, JsonObject profile, boolean silent) {
-        return spawn(source, name, profile, silent, false);
+        return spawn(source, name, profile, silent, null);
     }
 
-    private boolean spawn(CommandSourceStack source, String name, JsonObject profile, boolean silent, boolean returning) {
+    private boolean spawn(CommandSourceStack source, String name, JsonObject profile, boolean silent, @Nullable UUID returning) {
         CarpetFakeProfiles.validate(profile);
         if (!CarpetFakeProfiles.valid(name) || !server.getBotList().canCreateCarpetBot(name)
                 || !CarpetBotIdentity.allowed(source, name)) return false;
@@ -233,10 +248,10 @@ public final class CarpetFakeManager {
             Mth.wrapDegrees(CarpetFakeProfiles.yaw(profile)), Mth.clamp(CarpetFakeProfiles.pitch(profile), -90, 90));
         var state = BotCreateState.builder(name, location).name(name).creator(source.getBukkitSender())
             .createReason(BotCreateEvent.CreateReason.COMMAND).build();
-        var actor = server.getBotList().createCarpetBot(state, mode, profile.has("flying") && profile.get("flying").getAsBoolean());
+        var actor = server.getBotList().createCarpetBot(state, mode, profile.has("flying") && profile.get("flying").getAsBoolean(), returning);
         if (actor == null || actor.isRemoved()) return false;
         if (admin(source) && profile.has("_leaves_owner")) actor.createPlayer = UUID.fromString(profile.get("_leaves_owner").getAsString());
-        else if (returning) actor.createPlayer = null;
+        else if (returning != null) actor.createPlayer = null;
         if (profile.has("_leaves_slot")) actor.selectCarpetSlot(profile.get("_leaves_slot").getAsInt());
         actor.setShiftKeyDown(profile.has("sneaking") && profile.get("sneaking").getAsBoolean());
         actor.setSprinting(profile.has("_leaves_sprinting") && profile.get("_leaves_sprinting").getAsBoolean());
@@ -258,15 +273,30 @@ public final class CarpetFakeManager {
             }
         }
         if (!silent) CarpetBotIdentity.announce(source, actor);
-        return !returning || server.getBotList().getBotByName(name) == actor;
+        return returning == null || server.getBotList().getBotByName(name) == actor;
     }
 
-    private void put(Job job) { jobs.put(job.key(), job); }
+    private void put(Job job) {
+        var previous = jobs.put(job.key(), job);
+        if (previous != null && previous.returning != job.returning) finishReturn(previous);
+    }
+
+    private Job relogin(String name) {
+        return jobs.get("relogin:" + name.toLowerCase(Locale.ROOT));
+    }
 
     void schedule(CommandSourceStack source, String name, String kind, long delay, int interval) {
         if (!admin(source)) throw new IllegalArgumentException("Scheduling requires an operator");
-        if (kind.equals("relogin") && !GeneralCompatConfig.fakePlayerSpawnMemoryLeakFix)
-            throw new IllegalArgumentException("Enable fakePlayerSpawnMemoryLeakFix before scheduling relogin");
+        if (kind.equals("relogin")) {
+            if (!GeneralCompatConfig.fakePlayerSpawnMemoryLeakFix)
+                throw new IllegalArgumentException("Enable fakePlayerSpawnMemoryLeakFix before scheduling relogin");
+            var pending = relogin(name);
+            if (pending != null && pending.returning != null && server.getPlayerList().getPlayerByName(name) == null) {
+                // Adjust the next interval without postponing the pending one-tick return.
+                put(new Job(kind, pending.name, pending.due, interval, pending.requester, -1, pending.returning));
+                return;
+            }
+        }
         int entity = -1;
         if (kind.equals("login")) profiles.load(source, name);
         else entity = actor(source, name).getId();
@@ -274,21 +304,29 @@ public final class CarpetFakeManager {
     }
 
     void forget(String name) {
+        var pending = relogin(name);
         jobs.values().removeIf(job -> job.name.equalsIgnoreCase(name));
+        finishReturn(pending);
     }
 
     int cancel(CommandSourceStack source, String name, String kind) {
         if (!admin(source) || !permitted(source)) return 0;
-        var pending = jobs.get("relogin:" + name.toLowerCase(Locale.ROOT));
+        var pending = relogin(name);
         int before = jobs.size();
         jobs.values().removeIf(job -> job.name.equalsIgnoreCase(name) && (kind == null || job.kind.equals(kind)));
         int cancelled = before - jobs.size();
-        if (pending != null && pending.returning != null && !jobs.containsKey(pending.key())
-            && server.getPlayerList().getPlayerByName(pending.name) == null) {
+        if (pending != null && pending.returning != null && !jobs.containsKey(pending.key())) {
             // A stop during the offline tick owes one last login. Never promote a disconnected
             // requester to console or use a cancelling operator as the bot's new owner.
-            var original = resolve(pending);
-            if (original == null || !restore(pending, original)) throw new IllegalStateException("Cancelled relogin could not restore " + pending.name);
+            try {
+                if (server.getPlayerList().getPlayerByName(pending.name) == null) {
+                    var original = resolve(pending);
+                    if (original == null || !restore(pending, original))
+                        throw new IllegalStateException("Cancelled relogin could not restore " + pending.name);
+                }
+            } finally {
+                finishReturn(pending);
+            }
         }
         return cancelled;
     }
@@ -360,8 +398,8 @@ public final class CarpetFakeManager {
         safe.remove(actor.getId());
         // A replacement may be created and retired inside the gap. Its offline state
         // must not be combined with an earlier actor's captured profile.
-        var pending = jobs.get("relogin:" + actor.getScoreboardName().toLowerCase(Locale.ROOT));
-        if (pending != null && pending.returning != null) jobs.remove(pending.key());
+        var pending = relogin(actor.getScoreboardName());
+        if (pending != null && pending.returning != null) finishReturn(jobs.remove(pending.key()));
     }
 
     private Path graveyard() { return profiles.directory.resolve("graveyard"); }
@@ -386,6 +424,7 @@ public final class CarpetFakeManager {
     }
 
     public void beforeShutdown(List<ServerBot> bots) {
+        jobs.values().forEach(this::finishReturn);
         jobs.clear();
         safe.clear();
         try {
