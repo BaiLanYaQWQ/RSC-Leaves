@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.TagParser;
 import net.minecraft.resources.Identifier;
@@ -32,6 +33,7 @@ import java.util.UUID;
 
 /** Org profile metadata is independent of inventories. Reusing a profile never copies items. */
 final class CarpetFakeProfiles {
+    private static final int PROFILE_VERSION = 5;
     final Path directory;
     private volatile Map<String, JsonObject> profiles = Map.of();
 
@@ -66,8 +68,12 @@ final class CarpetFakeProfiles {
                     if (!fileName.endsWith(".json")) continue;
                     String name = fileName.substring(0, fileName.length() - 5);
                     if (!valid(name)) continue;
-                    var object = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-                    validate(object);
+                    JsonObject object;
+                    try {
+                        object = prepare(JsonParser.parseString(Files.readString(file)).getAsJsonObject());
+                    } catch (RuntimeException failure) {
+                        throw new IOException("Invalid player profile " + name + ": " + failure.getMessage(), failure);
+                    }
                     if (next.put(name, object) != null) throw new IOException("Duplicate player profile " + name);
                 }
             }
@@ -100,14 +106,14 @@ final class CarpetFakeProfiles {
     }
 
     void save(String name, JsonObject profile, boolean replace) throws IOException {
-        validate(profile);
+        profile = prepare(profile);
         Path file = path(canonical(name));
         if (Files.exists(file, LinkOption.NOFOLLOW_LINKS) != replace || profiles.containsKey(name) != replace)
             throw new IOException(replace ? "No saved profile" : "Profile already exists");
         atomic(file, new GsonBuilder().setPrettyPrinting().create().toJson(profile) + "\n");
         var copy = new TreeMap<String, JsonObject>(String.CASE_INSENSITIVE_ORDER);
         copy.putAll(profiles);
-        copy.put(name, profile.deepCopy());
+        copy.put(name, profile);
         profiles = Collections.unmodifiableMap(copy);
     }
 
@@ -122,7 +128,7 @@ final class CarpetFakeProfiles {
 
     static JsonObject blank(String dimension, Vec3 at, float yaw, float pitch, GameType mode, boolean flying, UUID owner) {
         JsonObject profile = new JsonObject(), pos = new JsonObject(), direction = new JsonObject();
-        profile.addProperty("data_version", 5);
+        profile.addProperty("data_version", PROFILE_VERSION);
         pos.addProperty("x", at.x);
         pos.addProperty("y", at.y);
         pos.addProperty("z", at.z);
@@ -162,6 +168,71 @@ final class CarpetFakeProfiles {
         profile.add("script_action", CarpetFakeActionCodec.write(bot.carpetActions.get()));
         profile.add("_leaves_actions", actions);
         return profile;
+    }
+
+    // Adapted from Lophine's OrgPlayerProfileUpdater (e767de70) and Carpet Org Addition
+    // (MIT, copyright 2024 fcsailboat). Upgrade in memory, leaving the original file
+    // untouched until an explicit save. Modern fields take precedence in mixed Leaves profiles.
+    private static JsonObject prepare(JsonObject input) {
+        var profile = input.deepCopy();
+        var versionTag = profile.has("data_version") ? profile.get("data_version") : profile.get("DataVersion");
+        int version = versionTag == null ? 0 : Integer.parseInt(versionTag.getAsJsonPrimitive().getAsString());
+        if (version < 0 || version > PROFILE_VERSION) throw new IllegalArgumentException("Unsupported profile version " + version);
+        if (version == 0 && profile.has("script_action")) {
+            upgradeScript(profile.getAsJsonObject("script_action"));
+        }
+        if (version <= 3) {
+            rename(profile, "hand_action", "simple_action");
+            var legacyStartup = profile.remove("startup");
+            if (legacyStartup != null && !profile.has("startup_action")) {
+                var startup = legacyStartup.getAsJsonArray();
+                for (var entry : startup) {
+                    var action = entry.getAsJsonObject();
+                    var legacyAction = action.remove("action");
+                    if (legacyAction == null || action.has("function")) continue;
+                    var function = new JsonObject();
+                    function.addProperty("type", "simple");
+                    function.add("value", legacyAction);
+                    action.add("function", function);
+                }
+                profile.add("startup_action", startup);
+            }
+        }
+        if (version <= 4 && profile.has("script_action")) {
+            var script = profile.getAsJsonObject("script_action");
+            if (script.has("rename")) rename(script.getAsJsonObject("rename"), "new_name", "name");
+        }
+        profile.remove("DataVersion");
+        profile.addProperty("data_version", PROFILE_VERSION);
+        validate(profile);
+        return profile;
+    }
+
+    private static void rename(JsonObject object, String oldKey, String key) {
+        var legacy = object.remove(oldKey);
+        if (legacy != null && !object.has(key)) object.add(key, legacy);
+    }
+
+    private static void upgradeScript(JsonObject script) {
+        rename(script, "inventory_crafting", "inventory_craft");
+        rename(script, "sorting", "categorize");
+        rename(script, "planting", "plant");
+        for (String key : List.of("clean", "fill")) {
+            String target = key.equals("clean") ? "empty_the_container" : "fill_the_container";
+            var legacy = script.remove(key);
+            if (legacy == null || script.has(target)) continue;
+            var old = legacy.getAsJsonObject();
+            var action = new JsonObject();
+            String item = "*";
+            if (old.has("item") && !(old.has("allItem") && old.get("allItem").getAsBoolean())) {
+                var id = Identifier.parse(old.get("item").getAsString());
+                if (BuiltInRegistries.ITEM.getOptional(id).isEmpty()) throw new IllegalArgumentException("Unknown item " + id);
+                item = id.toString();
+            }
+            action.addProperty("item", item);
+            if (key.equals("fill")) action.addProperty("dropOther", !old.has("dropOther") || old.get("dropOther").getAsBoolean());
+            script.add(target, action);
+        }
     }
 
     static void validate(JsonObject profile) {

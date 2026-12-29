@@ -1,5 +1,6 @@
 package leavestest;
 
+import com.google.gson.JsonParser;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.InteractionHand;
@@ -21,6 +22,7 @@ final class CompatFakeManagerTest {
     CompatFakeManagerTest(PhaseOneTest rules) { this.rules = rules; }
 
     void run() throws Exception {
+        CompatFakeProfileUpgradeTest.run();
         var file = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
             .resolve("config/carpet-org-addition/player_data/CFManager.json");
         check(Files.notExists(file), "unused profile");
@@ -44,6 +46,18 @@ final class CompatFakeManagerTest {
                 && manager("list newName") == 1 && manager("group list group farm") == 1, "reload");
             actor().setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.APPLE, 3));
             check(manager("group kill farm") == 1 && bots.getBotByName("CFManager") == null, "group kill");
+            // Use a real pre-v4 Org profile, without Leaves' action snapshot. Only an
+            // explicit save may replace it.
+            var legacy = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+            legacy.addProperty("data_version", 3);
+            legacy.remove("_leaves_actions");
+            legacy.add("hand_action", legacy.remove("simple_action"));
+            legacy.remove("startup_action");
+            legacy.add("startup", JsonParser.parseString("""
+                [{"delay":3,"action":"attack"}]
+                """));
+            Files.writeString(file, legacy.toString());
+            check(manager("reload") == 1 && Files.readString(file).equals(legacy.toString()), "read-only legacy reload");
             check(manager("group spawn farm") == 1 && actor().getInventory().getSelectedSlot() == 4
                 && actor().getMainHandItem().getCount() == 3 && actor().getBotActions().stream().anyMatch(a -> a.getName().equals("jump")),
                 "recover without duplicating");
@@ -52,6 +66,9 @@ final class CompatFakeManagerTest {
             tick(1);
             check(actor().getBotActions().stream().anyMatch(a -> a.getName().equals("attack")), "startup");
             check(manager("modify CFManager startup attack clear") == 1 && manager("schedule relogin CFManager 2") == 0, "relogin gate");
+            var upgraded = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+            check(upgraded.get("data_version").getAsInt() == 5 && upgraded.has("simple_action")
+                && !upgraded.has("hand_action") && !upgraded.has("startup"), "explicit save writes v5");
             rules.set("fakePlayerSpawnMemoryLeakFix", true);
             var original = actor();
             check(manager("schedule relogin CFManager 2") == 2, "relogin");
