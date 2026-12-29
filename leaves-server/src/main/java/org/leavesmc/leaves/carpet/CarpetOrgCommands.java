@@ -3,6 +3,7 @@ package org.leavesmc.leaves.carpet;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import net.minecraft.commands.CommandBuildContext;
@@ -14,6 +15,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import org.bukkit.NamespacedKey;
 import org.bukkit.persistence.PersistentDataType;
+import org.leavesmc.leaves.bot.ServerBot;
 
 import java.util.Set;
 
@@ -37,22 +39,55 @@ public final class CarpetOrgCommands {
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext access) {
+        CarpetOrgPermissions.register(dispatcher);
+        CarpetOrgNavigation.register(dispatcher);
+        CarpetOrgLocations.register(dispatcher);
+        CarpetOrgUtility.register(dispatcher);
+        CarpetOrgExperience.register(dispatcher);
         dispatcher.register(Commands.literal("orange")
                 .then(Commands.literal("ruleself")
                         .then(Commands.argument("player", EntityArgument.player())
                                 .then(Commands.argument("rule", StringArgumentType.word())
                                         .suggests((context, builder) -> SharedSuggestionProvider.suggest(RULES, builder))
-                                        .executes(context -> apply(context.getSource(), EntityArgument.getPlayer(context, "player"),
+                                        .executes(context -> apply(context.getSource(), player(context, "player"),
                                                 StringArgumentType.getString(context, "rule"), null))
                                         .then(Commands.argument("value", BoolArgumentType.bool())
-                                                .executes(context -> apply(context.getSource(), EntityArgument.getPlayer(context, "player"),
+                                                .executes(context -> apply(context.getSource(), player(context, "player"),
                                                         StringArgumentType.getString(context, "rule"), BoolArgumentType.getBool(context, "value"))))))));
+    }
+
+    static void tick(ServerPlayer player) {
+        CarpetOrgNavigation.tick(player);
+    }
+
+    static boolean available(ServerPlayer target) {
+        return !(target instanceof ServerBot bot) || bot.isCarpetBot();
+    }
+
+    static boolean controls(CommandSourceStack source, ServerPlayer target) {
+        return target instanceof ServerBot bot ? bot.isCarpetBot() && CarpetPlayerCommand.canManage(source, bot)
+            : source.getPlayer() == target && source.getBukkitSender() == target.getBukkitEntity();
+    }
+
+    static ServerPlayer player(CommandContext<CommandSourceStack> context, String name) throws CommandSyntaxException {
+        try {
+            ServerPlayer target = EntityArgument.getPlayer(context, name);
+            if (!available(target)) throw OTHER.create();
+            return target;
+        } catch (CommandSyntaxException failure) {
+            String raw = context.getNodes().stream().filter(node -> node.getNode() instanceof com.mojang.brigadier.tree.ArgumentCommandNode<?, ?>
+                && node.getNode().getName().equals(name)).map(node -> node.getRange().get(context.getInput())).findFirst().orElse("");
+            ServerPlayer self = context.getSource().getPlayer();
+            if (self != null && available(self) && self.getScoreboardName().equalsIgnoreCase(raw)) return self;
+            ServerBot target = context.getSource().getServer().getBotList().getBotByName(raw);
+            if (target == null || !target.isCarpetBot()) throw failure;
+            return target;
+        }
     }
 
     private static int apply(CommandSourceStack source, ServerPlayer player, String rule, Boolean value) throws CommandSyntaxException {
         if (!RULES.contains(rule)) throw INVALID.create();
-        if (source.getEntity() != player && !(player instanceof org.leavesmc.leaves.bot.ServerBot bot
-                && bot.isCarpetBot() && CarpetPlayerCommand.canManage(source, bot))) throw OTHER.create();
+        if (!controls(source, player)) throw OTHER.create();
         if (value != null) {
             player.getBukkitEntity().getPersistentDataContainer().set(key(rule), PersistentDataType.BYTE, (byte) (value ? 1 : 0));
         }

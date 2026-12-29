@@ -36,6 +36,7 @@ public final class CarpetRuntime {
         CarpetServerClock.refresh(server);
         CarpetPerimeterInfoCommand.tick(server);
         CarpetCreeperCommand.tick(server);
+        org.leavesmc.leaves.carpet.ams.AmsRecipeLifecycle.tick(server);
         org.leavesmc.leaves.carpet.tis.TisUtilityCommands.tick(server);
     }
 

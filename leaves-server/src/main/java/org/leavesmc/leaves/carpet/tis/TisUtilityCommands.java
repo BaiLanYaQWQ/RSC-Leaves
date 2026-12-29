@@ -8,17 +8,17 @@ package org.leavesmc.leaves.carpet.tis;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import org.leavesmc.leaves.carpet.CarpetCommandPermissions;
-import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.server.MinecraftServer;
-import org.leavesmc.leaves.carpet.CarpetUpdateSuppression;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import org.leavesmc.leaves.carpet.CarpetCommandPermissions;
+import org.leavesmc.leaves.carpet.CarpetUpdateSuppression;
+import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 
 import java.util.Collection;
 
@@ -32,14 +32,19 @@ public final class TisUtilityCommands {
 
     public static void tick(MinecraftServer server) {
         CarpetUpdateSuppression.tick(server);
+        TisManipulateBlocks.tick(server);
+        TisManipulateChunks.tick(server);
     }
 
     public static void reset() {
         CarpetUpdateSuppression.reset();
+        TisManipulateBlocks.reset();
+        TisManipulateChunks.reset();
     }
 
     public static void register(final CommandDispatcher<CommandSourceStack> dispatcher, final CommandBuildContext buildContext) {
         CarpetUpdateSuppression.register(dispatcher);
+        TisManipulateCommand.register(dispatcher, buildContext);
         TisSpeedTestCommand.register(dispatcher);
         TisRefreshCommand.register(dispatcher);
         TisRaycastCommand.register(dispatcher);

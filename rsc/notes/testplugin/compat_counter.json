@@ -61,5 +61,12 @@
   "minecartTakePassengerMinVelocity": "传统矿车自动搭载乘客的最低水平速度，设为 0 忽略速度，设为 NaN 禁用自动搭载。",
   "entityPlacementIgnoreCollision": "放置船、盔甲架、末地水晶和地面矿车时忽略碰撞，仍允许插件阻止。",
   "preciseEntityPlacement": "在准星命中的精确位置放置盔甲架、末地水晶或使用刷怪蛋。",
-  "blockPlacementIgnoreEntity": "允许创造模式玩家放置方块时忽略实体碰撞，保留方块存活条件和插件检查。"
+  "blockPlacementIgnoreEntity": "允许创造模式玩家放置方块时忽略实体碰撞，保留方块存活条件和插件检查。",
+  "betterCraftableBoneBlock": "允许用九根骨头合成三个骨块。",
+  "betterCraftableDispenser": "允许用投掷器与弓无序合成发射器，也可以用木棍、线与投掷器按形状合成。",
+  "craftableEnchantedGoldenApples": "用八个金块围住一个苹果来合成附魔金苹果。",
+  "craftableElytra": "使用幻翼膜、木棍、鞍和线合成鞘翅。",
+  "betterCraftablePolishedBlackStoneButton": "允许用一个深板岩合成磨制黑石按钮。",
+  "craftableCarvedPumpkin": "用剪刀和南瓜无序合成雕刻南瓜，返还剪刀并结算耐久。",
+  "rottenFleshBurnedIntoLeather": "允许在熔炉中将腐肉烧制为皮革，每次烧制耗时 50 游戏刻。"
 }

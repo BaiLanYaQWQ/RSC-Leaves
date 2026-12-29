@@ -42,6 +42,7 @@ public final class CarpetOrgGameplay {
             final BlockPos pos,
             final float original
     ) {
+        if (GeneralCompatConfig.customizedNetherPortal && block instanceof net.minecraft.world.level.block.NetherPortalBlock) return 0.518F;
         if (GeneralCompatConfig.softDeepslate) {
             if (isSoftDeepslate(block)) {
                 return Blocks.STONE.defaultDestroyTime();
@@ -186,6 +187,19 @@ public final class CarpetOrgGameplay {
     }
 
     public static void tick(ServerPlayer player) {
+        CarpetOrgCommands.tick(player);
+        if (GeneralCompatConfig.autoSyncPlayerStatus && !(player instanceof org.leavesmc.leaves.bot.ServerBot)
+            && player.level().getGameTime() % 30L == 0L && !player.hasDisconnected()) {
+            var level = player.level();
+            level.getServer().getPlayerList().sendAllPlayerInfo(player);
+            var center = player.blockPosition();
+            int radius = (int) Math.min(player.blockInteractionRange() + 1D, 8D);
+            for (var pos : BlockPos.betweenClosed(center.offset(-radius, -radius, -radius), center.offset(radius, radius, radius))) {
+                if (center.distSqr(pos) <= radius * radius && level.hasChunkAt(pos)) {
+                    player.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(pos.immutable(), level.getBlockState(pos)));
+                }
+            }
+        }
         if (!GeneralCompatConfig.forceRestock) return;
         var inventory = player.getInventory();
         var items = inventory.getNonEquipmentItems();
@@ -210,7 +224,16 @@ public final class CarpetOrgGameplay {
         if (GeneralCompatConfig.itemPickupRangeExpandPlayerControl && !CarpetOrgCommands.preference(player, "itemPickupRangeExpand")) return;
         // The native pass has already touched items inside base. Never duplicate a cancelled pickup event.
         var level = player.level();
-        for (var item : level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, base.inflate(range))) {
+        var area = base.inflate(range);
+        java.util.List<net.minecraft.world.entity.item.ItemEntity> items;
+        if (range > 128) {
+            // A wide or unbounded setting must not iterate a mostly empty multi-million-chunk rectangle.
+            items = new java.util.ArrayList<>();
+            for (var entity : level.getAllEntities()) {
+                if (entity instanceof net.minecraft.world.entity.item.ItemEntity item && item.getBoundingBox().intersects(area)) items.add(item);
+            }
+        } else items = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, area);
+        for (var item : items) {
             if (player.isRemoved() || player.isDeadOrDying() || player.level() != level) return;
             if (!item.isRemoved() && !item.getBoundingBox().intersects(base)) player.touch(item);
         }

@@ -62,5 +62,7 @@
   "simpleUpdateSkipper": "红石粉、中继器和比较器忽略来自下方的状态更新，并使用旧版活板门连接条件。",
   "dustTrapdoorReintroduced": "恢复对应旧版的红石粉与活板门连接判断及红石元件忽略向上状态更新的行为。",
   "shulkerBoxCCEReintroduced": "恢复潜影盒比较器信号读取时的直接容器类型转换，兼容 Leaves 原有 CCE 选项。",
-  "CCEUpdateSuppression": "命名潜影盒可用作比较器更新抑制器。true 匹配“更新抑制器”或 updateSuppression，也可设为自定义名称。"
+  "CCEUpdateSuppression": "命名潜影盒可用作比较器更新抑制器。true 匹配“更新抑制器”或 updateSuppression，也可设为自定义名称。",
+  "commandManipulate": "控制 /manipulate 调试命令的权限，可执行方块事件、修改实体和容器、检查或修改区块。erase 会清空区块内容，默认禁用整条命令。",
+  "manipulateBlockLimit": "限制 /manipulate block 每次选择的方块总数，按包含两端的长方体体积计算，较大任务自动分批执行。"
 }

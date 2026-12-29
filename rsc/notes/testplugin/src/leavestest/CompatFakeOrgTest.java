@@ -24,8 +24,14 @@ import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.level.storage.TagValueInput;
 import org.bukkit.Bukkit;
+import org.leavesmc.leaves.bot.ServerBot;
+import org.leavesmc.leaves.carpet.CarpetOrgExperience;
 import org.leavesmc.leaves.carpet.CarpetOrgGameplay;
+import org.leavesmc.leaves.carpet.CarpetOrgLocations;
+import org.leavesmc.leaves.carpet.CarpetOrgNavigation;
+import org.leavesmc.leaves.carpet.CarpetOrgPages;
 import org.leavesmc.leaves.carpet.CarpetOrgShulker;
+import org.leavesmc.leaves.event.bot.BotRemoveEvent;
 import org.leavesmc.leaves.util.ItemOverstackUtils;
 
 final class CompatFakeOrgTest {
@@ -70,6 +76,8 @@ final class CompatFakeOrgTest {
                     check(CarpetOrgGameplay.channelingIgnoresSky() == enabled && CarpetOrgGameplay.channelingIgnoresWeather() == enabled, "channeling");
                 });
             }
+            locations(player);
+            utility(player);
             shulkers(player);
             items(player);
             Bukkit.getLogger().info("[FAKE] PASS Org permissions, reach, hardness, enchantment compatibility and scoped channeling");
@@ -79,6 +87,85 @@ final class CompatFakeOrgTest {
             rules.set("maxBlockPlaceDistance", -1.0D);
             rules.set("maxBlockPlaceDistanceReferToEntity", false);
             PhaseTwoPlayer.remove(player);
+        }
+    }
+
+    private void locations(ServerPlayer player) throws Exception {
+        var server = player.level().getServer();
+        var dispatcher = server.getCommands().getDispatcher();
+        var source = player.createCommandSourceStack().withSuppressedOutput();
+        var name = "cf_" + java.util.UUID.randomUUID().toString().replace("-", "");
+        var store = CarpetOrgLocations.store(server);
+        try {
+            rules.set("commandLocations", "true");
+            rules.set("commandNavigate", "true");
+            rules.set("maxLinesPerPage", 1);
+            check(dispatcher.execute("locations add " + name + " 100 230 7", source) == 1, "waypoint add");
+            check(dispatcher.execute("locations supplement " + name + " comment test", source) == 1, "waypoint comment");
+            check(dispatcher.execute("locations supplement " + name + " another_pos 15 231 9", source) == 1, "waypoint pair");
+            check(dispatcher.execute("locations list " + name, source) == 1, "waypoint list");
+            var saved = store.load(name);
+            check(saved.comment().equals("test") && saved.another().equals(new BlockPos(15, 231, 9)), "waypoint metadata");
+            check(dispatcher.execute("navigate waypoint " + name, source) == 1 && CarpetOrgNavigation.navigating(player), "navigation start");
+            CarpetOrgNavigation.tick(player);
+            check(dispatcher.execute("navigate stop", source) == 1 && !CarpetOrgNavigation.navigating(player), "navigation stop");
+            check(dispatcher.execute("navigate blockPos 7 224 7", source) == 1 && !CarpetOrgNavigation.navigating(player), "waypoint arrival");
+            check(dispatcher.execute("locations remove " + name, source) == 1 && !store.names().contains(name), "waypoint delete");
+            try {
+                store.load("../escape");
+                throw new AssertionError("waypoint traversal");
+            } catch (IllegalArgumentException expected) {
+                // This must fail during name validation, before any I/O.
+            }
+            CarpetOrgPages.print(source, List.of(net.minecraft.network.chat.Component.literal("a"), net.minecraft.network.chat.Component.literal("b")));
+            Bukkit.getLogger().info("[FAKE] PASS waypoint add, paired coordinates, filter, navigation, arrival, pagination and path validation");
+        } finally {
+            if (CarpetOrgNavigation.navigating(player)) dispatcher.execute("navigate stop", source);
+            store.remove(name);
+            rules.set("commandLocations", "ops");
+            rules.set("commandNavigate", "true");
+            rules.set("maxLinesPerPage", 10);
+        }
+    }
+
+    private void utility(ServerPlayer player) throws Exception {
+        var server = player.level().getServer();
+        var commands = server.getCommands().getDispatcher();
+        var source = player.createCommandSourceStack().withSuppressedOutput();
+        var admin = server.createCommandSourceStack().withSuppressedOutput();
+        ServerBot receiver = null;
+        try {
+            rules.set("commandSpectator", "true");
+            rules.set("commandRuleSearch", "true");
+            rules.set("commandXpTransfer", "true");
+            check(commands.execute("ruleSearch fakePlayerHeal", source) >= 1, "search key");
+            check(commands.execute("spectator teleport location 1 2 3", source) == 0, "survival teleport denied");
+            var previous = player.position();
+            commands.execute("spectator", source);
+            check(player.isSpectator(), "enter spectator");
+            check(commands.execute("spectator teleport location 5 225 5", source) == 1, "viewer teleport");
+            commands.execute("spectator", source);
+            check(!player.isSpectator() && player.position().distanceToSqr(previous) < 0.01, "restore spectator location");
+            check(commands.execute("player CFReceiver spawn at 7 224 7 facing 0 0 in minecraft:overworld in survival", admin) == 1, "XP receiver");
+            receiver = server.getBotList().getBotByName("CFReceiver");
+            receiver.createPlayer = player.getUUID();
+            CarpetOrgExperience.write(player, java.math.BigInteger.valueOf(101));
+            CarpetOrgExperience.write(receiver, java.math.BigInteger.ZERO);
+            check(commands.execute("xpTransfer CFOrg CFReceiver half", source) == 50, "half XP");
+            check(CarpetOrgExperience.read(player).intValueExact() == 51 && CarpetOrgExperience.read(receiver).intValueExact() == 50, "conserved XP");
+            check(commands.execute("xpTransfer CFOrg CFReceiver points 52", source) == 0 && CarpetOrgExperience.read(player).intValueExact() == 51, "insufficient XP");
+            check(commands.execute("xpTransfer CFReceiver CFOrg points 7", source) == 7 && CarpetOrgExperience.read(player).intValueExact() == 58, "reverse XP");
+            receiver.createPlayer = java.util.UUID.randomUUID();
+            check(commands.execute("xpTransfer CFReceiver CFOrg all", source) == 0 && CarpetOrgExperience.read(receiver).intValueExact() == 43, "XP ownership");
+            Bukkit.getLogger().info("[FAKE] PASS Org translated search, spectator origin, XP transfer, insufficient funds and ownership");
+        } finally {
+            rules.set("commandSpectator", "ops");
+            rules.set("commandRuleSearch", "ops");
+            rules.set("commandXpTransfer", "ops");
+            if (receiver != null) {
+                CarpetOrgExperience.write(receiver, java.math.BigInteger.ZERO);
+                server.getBotList().removeBot(receiver, BotRemoveEvent.RemoveReason.INTERNAL, null, false, false);
+            }
         }
     }
 

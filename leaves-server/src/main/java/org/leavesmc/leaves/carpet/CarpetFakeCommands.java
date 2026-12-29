@@ -50,11 +50,11 @@ public final class CarpetFakeCommands {
         })));
         root.then(literal("list").executes(ctx -> list(ctx, null, null, false))
             .then(argument("filter", StringArgumentType.string()).executes(ctx -> list(ctx, arg(ctx, "filter"), null, false))));
-        root.then(literal("autologin").requires(CarpetFakeCommands::admin).then(saved().then(autoLogin())));
+        root.then(literal("autologin").requires(source -> admin(source) && CarpetOrgPermissions.allowed(source, "playerManager.autologin")).then(saved().then(autoLogin())));
         var modify = saved().then(literal("comment").then(argument("comment", StringArgumentType.string())
             .executes(ctx -> modify(ctx, profile -> profile.addProperty("annotation", arg(ctx, "comment"))))))
             .then(literal("resave").executes(ctx -> save(ctx, "", true)))
-            .then(literal("autologin").requires(CarpetFakeCommands::admin).then(autoLogin()))
+            .then(literal("autologin").requires(source -> admin(source) && CarpetOrgPermissions.allowed(source, "playerManager.autologin")).then(autoLogin()))
             .then(startup());
         root.then(literal("modify").then(modify));
         root.then(groups()).then(schedule()).then(batch()).then(safeAfk());
@@ -246,7 +246,7 @@ public final class CarpetFakeCommands {
             }
             root.then(literal(kind).then((kind.equals("login") ? saved() : online()).then(delay)));
         }
-        root.then(literal("relogin").then(online()
+        root.then(literal("relogin").requires(source -> CarpetOrgPermissions.allowed(source, "playerManager.schedule.relogin")).then(online()
             .then(argument("interval", IntegerArgumentType.integer(1)).executes(ctx -> run(ctx, (manager, source) -> {
                 int interval = IntegerArgumentType.getInteger(ctx, "interval");
                 manager.schedule(source, name(ctx), "relogin", interval, interval);

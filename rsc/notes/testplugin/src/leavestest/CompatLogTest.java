@@ -54,6 +54,7 @@ final class CompatLogTest {
         check(Bukkit.isPrimaryThread() && level.isFlat() && Bukkit.getOnlinePlayers().isEmpty()
             && level.getChunkIfLoaded(pos) != null && level.getBlockState(pos).isAir(), "isolated world");
         new CompatLogSystemsTest(rules).run();
+        new CompatLogManipulateTest(rules).run();
         storage();
         timing();
         var player = PhaseTwoPlayer.create(level, "CompatLogger", pos);

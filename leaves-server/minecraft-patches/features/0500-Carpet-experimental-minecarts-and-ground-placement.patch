@@ -6,7 +6,7 @@ Subject: [PATCH] Carpet experimental minecarts and ground placement
 Adapted from Lophine 211e647 for Leaves 26.3.
 
 diff --git a/net/minecraft/server/commands/GameRuleCommand.java b/net/minecraft/server/commands/GameRuleCommand.java
-index c06cfff90e3c8336a70d286efd558a6ee2f9dfad..e7a1f8afe8fa8df4153e33ee4cf777a8c4092f1d 100644
+index c06cfff90e3c8336a70d286efd558a6ee2f9dfad..efe78d183f3ae827b1ad670d2fd26bd96bcd2476 100644
 --- a/net/minecraft/server/commands/GameRuleCommand.java
 +++ b/net/minecraft/server/commands/GameRuleCommand.java
 @@ -30,6 +30,14 @@ public class GameRuleCommand {
@@ -30,7 +30,7 @@ index c06cfff90e3c8336a70d286efd558a6ee2f9dfad..e7a1f8afe8fa8df4153e33ee4cf777a8
          CommandSourceStack source = context.getSource();
 +        // Leaves start - Carpet AMS
 +        if (gameRule == GameRules.MAX_MINECART_SPEED && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.experimentalMinecartEnabled) {
-+            if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.experimentalMinecartSpeed > 0) {
++            if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.experimentalMinecartSpeed >= 0) {
 +                source.sendFailure(Component.literal("This game rule is controlled by the experimentalMinecartSpeed Carpet rule."));
 +                return 0;
 +            }
@@ -111,7 +111,7 @@ index eb0e55082f6cce430a9accb5a0e424602974d605..fe2d099f1f08c93c4552ec962ff8381b
  
      @Override
 diff --git a/net/minecraft/world/entity/vehicle/minecart/NewMinecartBehavior.java b/net/minecraft/world/entity/vehicle/minecart/NewMinecartBehavior.java
-index eacf2358d0eeb9a4b07181bb01e78e781c2d069d..f8b64173bc6b914aa7d5627c35b3764254e631f7 100644
+index eacf2358d0eeb9a4b07181bb01e78e781c2d069d..bff0e001bd84095ea3befb218c56e064198f048c 100644
 --- a/net/minecraft/world/entity/vehicle/minecart/NewMinecartBehavior.java
 +++ b/net/minecraft/world/entity/vehicle/minecart/NewMinecartBehavior.java
 @@ -490,7 +490,13 @@ public class NewMinecartBehavior extends MinecartBehavior {
@@ -122,7 +122,7 @@ index eacf2358d0eeb9a4b07181bb01e78e781c2d069d..f8b64173bc6b914aa7d5627c35b37642
 +        // Leaves start - Carpet AMS: preserve per-entity plugin limits, then override the world rule
 +        int configured = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.experimentalMinecartSpeed;
 +        Integer worldSpeed = level.getGameRules().rules.get(GameRules.MAX_MINECART_SPEED);
-+        int speed = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.experimentalMinecartEnabled && configured > 0
++        int speed = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.experimentalMinecartEnabled && configured >= 0
 +            ? configured : worldSpeed == null ? GameRules.MAX_MINECART_SPEED.defaultValue() : worldSpeed;
 +        return speed * (this.minecart.isInWater() ? 0.5 : 1.0) / 20.0;
 +        // Leaves end - Carpet AMS

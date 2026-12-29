@@ -4,7 +4,7 @@
 
 **热改只表示规则值能保存、读取和同步，不表示该规则的游戏行为已移植。** 491 项支持命令热改，1 项只允许修改文件后重载，2 项只在重启时应用，另有 1 个只读占位。
 
-当前已有 **357 项**行为接入（含 7 项 Leaves 共享），137 项仅存储和同步。
+当前已有 **375 项**行为接入（含 7 项 Leaves 共享），119 项仅存储和同步。
 本批行为及测试边界见 [验证清单](carpet-验证清单.md)。两套假人各自保存背包开关。
 
 ## 特殊项（4）
@@ -126,9 +126,9 @@
 | `bambooCollisionBoxDisabled` | `boolean` | `false` | `ams.bambooCollisionBoxDisabled` | 热改 | 仅存储同步 |
 | `bambooModelNoOffset` | `boolean` | `false` | `ams.bambooModelNoOffset` | 热改 | 仅存储同步 |
 | `bellBlockChunkLoader` | `boolean` | `false` | `ams.bellBlockChunkLoader` | 热改 | 仅存储同步 |
-| `betterCraftableBoneBlock` | `boolean` | `false` | `ams.betterCraftableBoneBlock` | 热改 | 仅存储同步 |
-| `betterCraftableDispenser` | `boolean` | `false` | `ams.betterCraftableDispenser` | 热改 | 仅存储同步 |
-| `betterCraftablePolishedBlackStoneButton` | `boolean` | `false` | `ams.betterCraftablePolishedBlackStoneButton` | 热改 | 仅存储同步 |
+| `betterCraftableBoneBlock` | `boolean` | `false` | `ams.betterCraftableBoneBlock` | 热改 | 已接入 |
+| `betterCraftableDispenser` | `boolean` | `false` | `ams.betterCraftableDispenser` | 热改 | 已接入 |
+| `betterCraftablePolishedBlackStoneButton` | `boolean` | `false` | `ams.betterCraftablePolishedBlackStoneButton` | 热改 | 已接入 |
 | `blockChunkLoaderKeepWorldTickUpdate` | `boolean` | `false` | `ams.blockChunkLoaderKeepWorldTickUpdate` | 热改 | 仅存储同步 |
 | `blockChunkLoaderRangeController` | `int` | `3` | `ams.blockChunkLoaderRangeController` | 热改 | 仅存储同步 |
 | `blockChunkLoaderTimeController` | `int` | `300` | `ams.blockChunkLoaderTimeController` | 热改 | 仅存储同步 |
@@ -164,9 +164,9 @@
 | `commandPlayerNoNetherPortalTeleport` | `String` | `false` | `ams.commandPlayerNoNetherPortalTeleport` | 热改 | 仅存储同步 |
 | `commandSetPlayerPose` | `String` | `false` | `ams.commandSetPlayerPose` | 热改 | 仅存储同步 |
 | `commandWhere` | `String` | `false` | `ams.commandWhere` | 热改 | 仅存储同步 |
-| `craftableCarvedPumpkin` | `boolean` | `false` | `ams.craftableCarvedPumpkin` | 热改 | 仅存储同步 |
-| `craftableElytra` | `boolean` | `false` | `ams.craftableElytra` | 热改 | 仅存储同步 |
-| `craftableEnchantedGoldenApples` | `boolean` | `false` | `ams.craftableEnchantedGoldenApples` | 热改 | 仅存储同步 |
+| `craftableCarvedPumpkin` | `boolean` | `false` | `ams.craftableCarvedPumpkin` | 热改 | 已接入 |
+| `craftableElytra` | `boolean` | `false` | `ams.craftableElytra` | 热改 | 已接入 |
+| `craftableEnchantedGoldenApples` | `boolean` | `false` | `ams.craftableEnchantedGoldenApples` | 热改 | 已接入 |
 | `creativeOneHitKill` | `boolean` | `false` | `ams.creativeOneHitKill` | 热改 | 仅存储同步 |
 | `creativeShulkerBoxDropsDisabled` | `boolean` | `false` | `ams.creativeShulkerBoxDropsDisabled` | 热改 | 已接入 |
 | `cryingObsidianNetherPortal` | `boolean` | `false` | `ams.cryingObsidianNetherPortal` | 热改 | 仅存储同步 |
@@ -244,7 +244,7 @@
 | `redstoneComponentSound` | `boolean` | `false` | `ams.redstoneComponentSound` | 热改 | 仅存储同步 |
 | `regeneratingDragonEgg` | `boolean` | `false` | `ams.regeneratingDragonEgg` | 热改 | 已接入 |
 | `renewableNetheriteScrap` | `double` | `0.0` | `ams.renewableNetheriteScrap` | 热改 | 已接入 |
-| `rottenFleshBurnedIntoLeather` | `boolean` | `false` | `ams.rottenFleshBurnedIntoLeather` | 热改 | 仅存储同步 |
+| `rottenFleshBurnedIntoLeather` | `boolean` | `false` | `ams.rottenFleshBurnedIntoLeather` | 热改 | 已接入 |
 | `safeFlight` | `boolean` | `false` | `ams.safeFlight` | 热改 | 仅存储同步 |
 | `safePointedDripstone` | `boolean` | `false` | `ams.safePointedDripstone` | 热改 | 已接入 |
 | `scheduledRandomTickAllPlants` | `boolean` | `false` | `ams.scheduledRandomTickAllPlants` | 热改 | 已接入 |
@@ -280,7 +280,7 @@
 | 规则 | 类型 | 声明默认值 | 配置路径 | 变更方式 | 接入情况 |
 |---|---|---|---|---|---|
 | `applyToolEffectsImmediately` | `boolean` | `false` | `org.applyToolEffectsImmediately` | 热改 | 已接入 |
-| `autoSyncPlayerStatus` | `boolean` | `false` | `org.autoSyncPlayerStatus` | 热改 | 仅存储同步 |
+| `autoSyncPlayerStatus` | `boolean` | `false` | `org.autoSyncPlayerStatus` | 热改 | 已接入 |
 | `beaconRangeExpand` | `int` | `0` | `org.beaconRangeExpand` | 热改 | 已接入 |
 | `beaconWorldHeight` | `boolean` | `false` | `org.beaconWorldHeight` | 热改 | 已接入 |
 | `betterTotemOfUndying` | `String` | `vanilla` | `org.betterTotemOfUndying` | 热改 | 已接入 |
@@ -294,15 +294,15 @@
 | `commandCreeper` | `String` | `false` | `org.commandCreeper` | 热改 | 已接入 |
 | `commandFinder` | `String` | `true` | `org.commandFinder` | 热改 | 仅存储同步 |
 | `commandItemShadowing` | `String` | `ops` | `org.commandItemShadowing` | 热改 | 仅存储同步 |
-| `commandKillMe` | `String` | `ops` | `org.commandKillMe` | 热改 | 仅存储同步 |
-| `commandLocations` | `String` | `ops` | `org.commandLocations` | 热改 | 仅存储同步 |
+| `commandKillMe` | `String` | `ops` | `org.commandKillMe` | 热改 | 已接入 |
+| `commandLocations` | `String` | `ops` | `org.commandLocations` | 热改 | 已接入 |
 | `commandMail` | `String` | `ops` | `org.commandMail` | 热改 | 仅存储同步 |
-| `commandNavigate` | `String` | `true` | `org.commandNavigate` | 热改 | 仅存储同步 |
+| `commandNavigate` | `String` | `true` | `org.commandNavigate` | 热改 | 已接入 |
 | `commandPlayerAction` | `String` | `ops` | `org.commandPlayerAction` | 热改 | 已接入 |
 | `commandPlayerManager` | `String` | `ops` | `org.commandPlayerManager` | 热改 | 已接入 |
-| `commandRuleSearch` | `String` | `ops` | `org.commandRuleSearch` | 热改 | 仅存储同步 |
-| `commandSpectator` | `String` | `ops` | `org.commandSpectator` | 热改 | 仅存储同步 |
-| `commandXpTransfer` | `String` | `ops` | `org.commandXpTransfer` | 热改 | 仅存储同步 |
+| `commandRuleSearch` | `String` | `ops` | `org.commandRuleSearch` | 热改 | 已接入 |
+| `commandSpectator` | `String` | `ops` | `org.commandSpectator` | 热改 | 已接入 |
+| `commandXpTransfer` | `String` | `ops` | `org.commandXpTransfer` | 热改 | 已接入 |
 | `creativeImmuneKill` | `boolean` | `false` | `org.creativeImmuneKill` | 热改 | 已接入 |
 | `customPiglinBarteringTime` | `long` | `-1L` | `org.customPiglinBarteringTime` | 热改 | 已接入 |
 | `damageEnchantmentCompatible` | `boolean` | `false` | `org.damageEnchantmentCompatible` | 热改 | 已接入 |
@@ -336,7 +336,7 @@
 | `limitPhantomSpawn` | `boolean` | `false` | `org.limitPhantomSpawn` | 热改 | 已接入 |
 | `maxBlockPlaceDistance` | `double` | `-1.0D` | `org.maxBlockPlaceDistance` | 热改 | 已接入 |
 | `maxBlockPlaceDistanceReferToEntity` | `boolean` | `false` | `org.maxBlockPlaceDistanceReferToEntity` | 热改 | 已接入 |
-| `maxLinesPerPage` | `int` | `10` | `org.maxLinesPerPage` | 热改 | 仅存储同步 |
+| `maxLinesPerPage` | `int` | `10` | `org.maxLinesPerPage` | 热改 | 已接入 |
 | `notDamageEnderPearl` | `boolean` | `false` | `org.notDamageEnderPearl` | 热改 | 已接入 |
 | `noToolBreak` | `boolean` | `false` | `org.noToolBreak` | 热改 | 已接入 |
 | `openGameRulePermission` | `boolean` | `false` | `org.openGameRulePermission` | 热改 | 已接入 |
@@ -357,7 +357,7 @@
 | `protectionEnchantmentCompatible` | `boolean` | `false` | `org.protectionEnchantmentCompatible` | 热改 | 已接入 |
 | `quickSettingFakePlayerCraft` | `String` | `false` | `org.quickSettingFakePlayerCraft` | 热改 | 已接入 |
 | `quickShulker` | `boolean` | `false` | `org.quickShulker` | 热改 | 已接入 |
-| `recordServerCommand` | `String` | `false` | `org.recordServerCommand` | 热改 | 仅存储同步 |
+| `recordServerCommand` | `String` | `false` | `org.recordServerCommand` | 热改 | 已接入 |
 | `reusableSmithingTemplate` | `String` | `false` | `org.reusableSmithingTemplate` | 热改 | 已接入 |
 | `riptideIgnoreConditions` | `boolean` | `false` | `org.riptideIgnoreConditions` | 热改 | 已接入 |
 | `setAnvilExperienceConsumptionLimit` | `int` | `-1` | `org.setAnvilExperienceConsumptionLimit` | 热改 | 已接入 |
@@ -392,7 +392,7 @@
 | `chunkUpdatePacketThreshold` | `int` | `64` | `tis.chunkUpdatePacketThreshold` | 热改 | 已接入 |
 | `clientSettingsLostOnRespawnFix` | `boolean` | `false` | `tis.clientSettingsLostOnRespawnFix` | 热改 | 仅存储同步 |
 | `commandLifeTime` | `String` | `true` | `tis.commandLifeTime` | 热改 | 已接入 |
-| `commandManipulate` | `String` | `false` | `tis.commandManipulate` | 热改 | 仅存储同步 |
+| `commandManipulate` | `String` | `false` | `tis.commandManipulate` | 热改 | 已接入 |
 | `commandPlayerActionPerTick` | `String` | `false` | `tis.commandPlayerActionPerTick` | 热改 | 已接入 |
 | `commandPossession` | `String` | `ops` | `tis.commandPossession` | 热改 | 仅存储同步 |
 | `commandRaid` | `String` | `true` | `tis.commandRaid` | 热改 | 已接入 |
@@ -450,7 +450,7 @@
 | `lightQueueLoggerSamplingDuration` | `int` | `60` | `tis.lightQueueLoggerSamplingDuration` | 热改 | 已接入 |
 | `lightUpdates` | `String` | `on` | `tis.lightUpdates` | 热改 | 仅存储同步 |
 | `loggerMovement` | `String` | `ops` | `tis.loggerMovement` | 热改 | 已接入 |
-| `manipulateBlockLimit` | `int` | `1000000` | `tis.manipulateBlockLimit` | 热改 | 仅存储同步 |
+| `manipulateBlockLimit` | `int` | `1000000` | `tis.manipulateBlockLimit` | 热改 | 已接入 |
 | `microTiming` | `boolean` | `false` | `tis.microTiming` | 热改 | 已接入 |
 | `microTimingDyeMarker` | `String` | `true` | `tis.microTimingDyeMarker` | 热改 | 已接入 |
 | `microTimingTarget` | `String` | `marker_only` | `tis.microTimingTarget` | 热改 | 已接入 |

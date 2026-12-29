@@ -70,5 +70,14 @@
   "largeShulkerBox": "潜影盒扩充为 54 格，重启关闭后仍保留存有高位物品的旧盒子。",
   "shulkerBoxStackable": "允许空潜影盒堆叠至 64 个，漏斗和比较器保留原版计数。",
   "stackableShulkerBoxes": "允许空潜影盒按指定上限堆叠，true 为 64，可设置 2 至 64。",
-  "quickShulker": "手持或背包右键打开单个潜影盒，支持快捷存取物品。"
+  "quickShulker": "手持或背包右键打开单个潜影盒，支持快捷存取物品。",
+  "commandSpectator": "切换自身或可管理假人的旁观模式；支持原点恢复与旁观传送。",
+  "commandXpTransfer": "允许从自身或可管理的假人向在线玩家转移经验值。",
+  "commandRuleSearch": "使用 ruleSearch 搜索规则原名、译名和描述。",
+  "commandKillMe": "启用 killMe 自杀命令，仅作用于发令者本人。",
+  "autoSyncPlayerStatus": "每 30 游戏刻同步玩家状态和附近已加载方块。",
+  "recordServerCommand": "按设置记录玩家或所有来源执行的命令。",
+  "commandLocations": "管理世界共享地标、备注和异维度对应坐标。",
+  "commandNavigate": "导航至实体、地标、方块、重生点或死亡地点，并同步客户端导航标记。",
+  "maxLinesPerPage": "调整地标、查找和邮件结果每页的行数。"
 }

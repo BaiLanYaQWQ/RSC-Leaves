@@ -1,11 +1,14 @@
 """Loopback-only tests for a disposable, offline flat test server.
 
 Run at the workspace root with the same CarpetTester OP and protocol defaults as batch2wire.py.
+For logs, choose a whitelisted non-OP who has not joined this process, for example COMPAT_LOG_GUEST=CarpetOther.
     python3 notes/testplugin/compat_log.py PORT CarpetTester logs
     python3 notes/testplugin/compat_log.py PORT CarpetTester tick
     python3 notes/testplugin/compat_log.py PORT CarpetTester tis
 """
 import io
+import os
+import re
 import runpy
 import struct
 import subprocess
@@ -96,7 +99,8 @@ def test_logs():
         await_packet("tab", b"TPS: ", b"MSPT: ", b"I/", b"O/", b"EID ", b"LQ(overworld)")
         check("log", "Available logging options:", "tps", "lightQueue", "microTiming")
         rule("defaultLoggers", "tps,packets")
-        probe = "CarpetGuest"
+        probe = os.environ.get("COMPAT_LOG_GUEST", "CarpetGuest")
+        assert re.fullmatch(r"[A-Za-z0-9_]{1,16}", probe) and probe.lower() != name.lower(), "expected a separate test guest"
         subprocess.run([sys.executable, __file__, str(port), probe, "defaults"], check=True, timeout=25)
         check("log item all", "Subscribed to item(all)")
         check("log xporb create", "Subscribed to xporb(create)")
