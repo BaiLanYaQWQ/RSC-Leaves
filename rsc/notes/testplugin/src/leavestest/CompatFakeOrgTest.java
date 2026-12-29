@@ -83,6 +83,8 @@ final class CompatFakeOrgTest {
             utility(player);
             shulkers(player);
             bundles(player);
+            amsPlayer(player);
+            amsReach(player);
             items(player);
             Bukkit.getLogger().info("[FAKE] PASS Org permissions, reach, hardness, enchantment compatibility and scoped channeling");
         } finally {
@@ -91,6 +93,104 @@ final class CompatFakeOrgTest {
             rules.set("maxBlockPlaceDistance", -1.0D);
             rules.set("maxBlockPlaceDistanceReferToEntity", false);
             PhaseTwoPlayer.remove(player);
+        }
+    }
+
+    private void amsReach(ServerPlayer player) throws Exception {
+        var block = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.BLOCK_INTERACTION_RANGE);
+        var entity = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ENTITY_INTERACTION_RANGE);
+        double originalBlock = block.getBaseValue();
+        double originalEntity = entity.getBaseValue();
+        try {
+            rules.set("maxBlockPlaceDistance", -1.0D);
+            rules.set("maxBlockPlaceDistanceReferToEntity", false);
+            rules.set("maxPlayerBlockInteractionRange", 12.0D);
+            rules.set("maxPlayerEntityInteractionRange", 11.0D);
+            var pos = player.blockPosition().east(9);
+            for (String scope : List.of("server", "global")) {
+                rules.set("maxPlayerBlockInteractionRangeScope", scope);
+                rules.set("maxPlayerEntityInteractionRangeScope", scope);
+                block.carpetRefreshInteractionRange();
+                entity.carpetRefreshInteractionRange();
+                check(player.blockInteractionRange() == 12.0 && player.entityInteractionRange() == 11.0, "server reach " + scope);
+                check(player.isWithinBlockInteractionRange(pos, 0) && player.isWithinEntityInteractionRange(new net.minecraft.world.phys.AABB(pos), 0),
+                    "server reach validation " + scope);
+                var packet = new net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket(player.getId(), List.of(block, entity));
+                check(packet.getValues().get(0).base() == (scope.equals("global") ? 12.0 : originalBlock)
+                    && packet.getValues().get(1).base() == (scope.equals("global") ? 11.0 : originalEntity), "client reach " + scope);
+                check(block.pack().baseValue() == originalBlock && entity.pack().baseValue() == originalEntity, "saved attribute unaffected");
+            }
+            var dispatcher = player.level().getServer().getCommands().getDispatcher();
+            var source = player.createCommandSourceStack().withPermission(net.minecraft.server.permissions.PermissionSet.ALL_PERMISSIONS).withSuppressedOutput();
+            check(dispatcher.execute("attribute @s minecraft:block_interaction_range base set 1", source) == 1
+                    && block.pack().baseValue() == originalBlock, "range command blocked");
+            rules.set("maxPlayerBlockInteractionRange", -1.0D);
+            rules.set("maxPlayerEntityInteractionRange", -1.0D);
+            check(player.blockInteractionRange() == originalBlock && player.entityInteractionRange() == originalEntity,
+                "disabled range restores base");
+            Bukkit.getLogger().info("[FAKE] PASS AMS interaction range, server and global scopes, packets, attribute command and saved base");
+        } finally {
+            rules.set("maxPlayerBlockInteractionRange", -1.0D);
+            rules.set("maxPlayerEntityInteractionRange", -1.0D);
+            rules.set("maxPlayerBlockInteractionRangeScope", "server");
+            rules.set("maxPlayerEntityInteractionRangeScope", "server");
+            block.setBaseValue(originalBlock);
+            entity.setBaseValue(originalEntity);
+        }
+    }
+
+    private void amsPlayer(ServerPlayer player) throws Exception {
+        var level = player.level();
+        var pos = player.blockPosition().north(2);
+        var state = level.getBlockState(pos);
+        var oldMode = player.gameMode();
+        var pig = net.minecraft.world.entity.EntityTypes.PIG.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        try {
+            var tool = new ItemStack(Items.DIAMOND_PICKAXE);
+            for (boolean enabled : new boolean[] { true, false }) {
+                rules.set("invulnerable", false);
+                rules.set("safeFlight", enabled);
+                check(player.isInvulnerableTo(level, level.damageSources().flyIntoWall()) == enabled, "safe flight");
+                rules.set("invulnerable", enabled);
+                check(player.isInvulnerableTo(level, level.damageSources().generic()) == enabled
+                        && !player.isInvulnerableTo(level, level.damageSources().fellOutOfWorld()), "void exemption");
+                rules.set("kirinArm", enabled);
+                check((player.getDestroySpeed(Blocks.STONE.defaultBlockState()) == Float.MAX_VALUE) == enabled, "kirin arm");
+                rules.set("infiniteDurability", enabled);
+                tool.hurtAndBreak(2, level, player, ignored -> {});
+                check(tool.getDamageValue() == (enabled ? 0 : 2), "item durability");
+            }
+            rules.set("sendPlayerDeathLocation", "realPlayerOnly");
+            var message = org.leavesmc.leaves.carpet.CarpetAmsPlayer.deathMessage(player);
+            check(message != null && message.getString().contains(player.getScoreboardName())
+                    && message.getString().contains(level.dimension().identifier().toString()), "real death coordinates");
+            rules.set("sendPlayerDeathLocation", "fakePlayerOnly");
+            check(org.leavesmc.leaves.carpet.CarpetAmsPlayer.deathMessage(player) == null, "fake death coordinates");
+            rules.set("sneakToEditSign", true);
+            level.setBlock(pos, Blocks.OAK_SIGN.defaultBlockState(), 2 | 16);
+            var hit = new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos), net.minecraft.core.Direction.SOUTH, pos, false);
+            player.setShiftKeyDown(false);
+            check(level.getBlockState(pos).useWithoutItem(level, player, hit) == net.minecraft.world.InteractionResult.PASS,
+                "ordinary sign click");
+            player.setShiftKeyDown(true);
+            check(level.getBlockState(pos).useWithoutItem(level, player, hit) == net.minecraft.world.InteractionResult.SUCCESS_SERVER,
+                "sneaking sign click");
+            player.setShiftKeyDown(false);
+            rules.set("creativeOneHitKill", true);
+            player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+            pig.setBaby(true); // No drops left for later mount or inventory tests.
+            pig.snapTo(player.getX() + 1, player.getY(), player.getZ(), 0, 0);
+            check(level.addFreshEntity(pig), "creative attack fixture");
+            player.attack(pig);
+            check(!pig.isAlive(), "creative instant kill");
+            Bukkit.getLogger().info("[FAKE] PASS AMS player immunity, void, durability, instant mining, death positions, sign editing and creative attacks");
+        } finally {
+            player.setShiftKeyDown(false);
+            if (pig != null && !pig.isRemoved()) pig.discard();
+            player.setGameMode(oldMode);
+            level.setBlock(pos, state, 2 | 16);
+            for (var name : List.of("safeFlight", "invulnerable", "kirinArm", "infiniteDurability", "sneakToEditSign", "creativeOneHitKill")) rules.set(name, false);
+            rules.set("sendPlayerDeathLocation", "false");
         }
     }
 

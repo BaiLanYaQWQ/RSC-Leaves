@@ -4,7 +4,7 @@
 
 **热改只表示规则值能保存、读取和同步，不表示该规则的游戏行为已移植。** 491 项支持命令热改，1 项只允许修改文件后重载，2 项只在重启时应用，另有 1 个只读占位。
 
-当前已有 **480 项**行为接入（含 7 项 Leaves 共享），14 项仅存储和同步。
+当前已有 **491 项**行为接入（含 7 项 Leaves 共享），3 项仅存储和同步。
 本批行为及测试边界见 [验证清单](carpet-验证清单.md)。两套假人各自保存背包开关。
 
 ## 特殊项（4）
@@ -167,7 +167,7 @@
 | `craftableCarvedPumpkin` | `boolean` | `false` | `ams.craftableCarvedPumpkin` | 热改 | 已接入 |
 | `craftableElytra` | `boolean` | `false` | `ams.craftableElytra` | 热改 | 已接入 |
 | `craftableEnchantedGoldenApples` | `boolean` | `false` | `ams.craftableEnchantedGoldenApples` | 热改 | 已接入 |
-| `creativeOneHitKill` | `boolean` | `false` | `ams.creativeOneHitKill` | 热改 | 仅存储同步 |
+| `creativeOneHitKill` | `boolean` | `false` | `ams.creativeOneHitKill` | 热改 | 已接入 |
 | `creativeShulkerBoxDropsDisabled` | `boolean` | `false` | `ams.creativeShulkerBoxDropsDisabled` | 热改 | 已接入 |
 | `cryingObsidianNetherPortal` | `boolean` | `false` | `ams.cryingObsidianNetherPortal` | 热改 | 已接入 |
 | `customBlockUpdateSuppressor` | `String` | `none` | `ams.customBlockUpdateSuppressor` | 热改 | 已接入 |
@@ -205,22 +205,22 @@
 | `hopperSuctionDisabled` | `boolean` | `false` | `ams.hopperSuctionDisabled` | 热改 | 已接入 |
 | `immuneShulkerBullet` | `boolean` | `false` | `ams.immuneShulkerBullet` | 热改 | 已接入 |
 | `incompatibleNetworkProtocolWarningDisabled` | `boolean` | `false` | `ams.incompatibleNetworkProtocolWarningDisabled` | 热改 | 已接入 |
-| `infiniteDurability` | `boolean` | `false` | `ams.infiniteDurability` | 热改 | 仅存储同步 |
+| `infiniteDurability` | `boolean` | `false` | `ams.infiniteDurability` | 热改 | 已接入 |
 | `infiniteTrades` | `boolean` | `false` | `ams.infiniteTrades` | 热改 | 已接入 |
-| `invulnerable` | `boolean` | `false` | `ams.invulnerable` | 热改 | 仅存储同步 |
+| `invulnerable` | `boolean` | `false` | `ams.invulnerable` | 热改 | 已接入 |
 | `ironGolemNoDropFlower` | `boolean` | `false` | `ams.ironGolemNoDropFlower` | 热改 | 已接入 |
 | `itemAntiExplosion` | `String` | `false` | `ams.itemAntiExplosion` | 热改 | 已接入 |
 | `itemEntityCreateNetherPortalDisabled` | `boolean` | `false` | `ams.itemEntityCreateNetherPortalDisabled` | 热改 | 已接入 |
 | `jebSheepDropRandomColorWool` | `boolean` | `false` | `ams.jebSheepDropRandomColorWool` | 热改 | 已接入 |
 | `keepWorldTickUpdate` | `boolean` | `false` | `ams.keepWorldTickUpdate` | 热改 | 已接入 |
-| `kirinArm` | `boolean` | `false` | `ams.kirinArm` | 热改 | 仅存储同步 |
+| `kirinArm` | `boolean` | `false` | `ams.kirinArm` | 热改 | 已接入 |
 | `largeBundle` | `String` | `false` | `ams.largeBundle` | 热改 | 已接入 |
 | `largeEnderChest` | `boolean` | `false` | `ams.largeEnderChest` | 热改 | 已接入 |
 | `maxChainUpdateDepth` | `int` | `-1` | `ams.maxChainUpdateDepth` | 热改 | 已接入 |
-| `maxPlayerBlockInteractionRange` | `double` | `-1.0` | `ams.maxPlayerBlockInteractionRange` | 热改 | 仅存储同步 |
-| `maxPlayerBlockInteractionRangeScope` | `String` | `server` | `ams.maxPlayerBlockInteractionRangeScope` | 热改 | 仅存储同步 |
-| `maxPlayerEntityInteractionRange` | `double` | `-1.0` | `ams.maxPlayerEntityInteractionRange` | 热改 | 仅存储同步 |
-| `maxPlayerEntityInteractionRangeScope` | `String` | `server` | `ams.maxPlayerEntityInteractionRangeScope` | 热改 | 仅存储同步 |
+| `maxPlayerBlockInteractionRange` | `double` | `-1.0` | `ams.maxPlayerBlockInteractionRange` | 热改 | 已接入 |
+| `maxPlayerBlockInteractionRangeScope` | `String` | `server` | `ams.maxPlayerBlockInteractionRangeScope` | 热改 | 已接入 |
+| `maxPlayerEntityInteractionRange` | `double` | `-1.0` | `ams.maxPlayerEntityInteractionRange` | 热改 | 已接入 |
+| `maxPlayerEntityInteractionRangeScope` | `String` | `server` | `ams.maxPlayerEntityInteractionRangeScope` | 热改 | 已接入 |
 | `meekEnderman` | `boolean` | `false` | `ams.meekEnderman` | 热改 | 已接入 |
 | `mitePearl` | `boolean` | `false` | `ams.mitePearl` | 热改 | 已接入 |
 | `netherWaterPlacement` | `boolean` | `false` | `ams.netherWaterPlacement` | 热改 | 已接入 |
@@ -245,7 +245,7 @@
 | `regeneratingDragonEgg` | `boolean` | `false` | `ams.regeneratingDragonEgg` | 热改 | 已接入 |
 | `renewableNetheriteScrap` | `double` | `0.0` | `ams.renewableNetheriteScrap` | 热改 | 已接入 |
 | `rottenFleshBurnedIntoLeather` | `boolean` | `false` | `ams.rottenFleshBurnedIntoLeather` | 热改 | 已接入 |
-| `safeFlight` | `boolean` | `false` | `ams.safeFlight` | 热改 | 仅存储同步 |
+| `safeFlight` | `boolean` | `false` | `ams.safeFlight` | 热改 | 已接入 |
 | `safePointedDripstone` | `boolean` | `false` | `ams.safePointedDripstone` | 热改 | 已接入 |
 | `scheduledRandomTickAllPlants` | `boolean` | `false` | `ams.scheduledRandomTickAllPlants` | 热改 | 已接入 |
 | `scheduledRandomTickBamboo` | `boolean` | `false` | `ams.scheduledRandomTickBamboo` | 热改 | 已接入 |
@@ -253,14 +253,14 @@
 | `scheduledRandomTickChorusFlower` | `boolean` | `false` | `ams.scheduledRandomTickChorusFlower` | 热改 | 已接入 |
 | `scheduledRandomTickStem` | `boolean` | `false` | `ams.scheduledRandomTickStem` | 热改 | 已接入 |
 | `scheduledRandomTickSugarCane` | `boolean` | `false` | `ams.scheduledRandomTickSugarCane` | 热改 | 已接入 |
-| `sendPlayerDeathLocation` | `String` | `false` | `ams.sendPlayerDeathLocation` | 热改 | 仅存储同步 |
+| `sendPlayerDeathLocation` | `String` | `false` | `ams.sendPlayerDeathLocation` | 热改 | 已接入 |
 | `sensibleEnderman` | `boolean` | `false` | `ams.sensibleEnderman` | 热改 | 已接入 |
 | `sharedVillagerDiscounts` | `boolean` | `false` | `ams.sharedVillagerDiscounts` | 热改 | 已接入 |
 | `shulkerGolem` | `boolean` | `false` | `ams.shulkerGolem` | 热改 | 已接入 |
 | `shulkerHitLevitationDisabled` | `boolean` | `false` | `ams.shulkerHitLevitationDisabled` | 热改 | 已接入 |
 | `sneakInvisibility` | `boolean` | `false` | `ams.sneakInvisibility` | 热改 | 已接入 |
 | `sneakToEatCake` | `boolean` | `false` | `ams.sneakToEatCake` | 热改 | 已接入 |
-| `sneakToEditSign` | `boolean` | `false` | `ams.sneakToEditSign` | 热改 | 仅存储同步 |
+| `sneakToEditSign` | `boolean` | `false` | `ams.sneakToEditSign` | 热改 | 已接入 |
 | `stackableDiscounts` | `boolean` | `false` | `ams.stackableDiscounts` | 热改 | 已接入 |
 | `stringDupeReintroduced` | `boolean` | `false` | `ams.stringDupeReintroduced` | 热改 | 已接入 |
 | `strongLeash` | `boolean` | `false` | `ams.strongLeash` | 热改 | 已接入 |

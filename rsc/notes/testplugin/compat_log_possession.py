@@ -1,6 +1,9 @@
 """Only use with a disposable offline 26.3 loopback server, an OP named CarpetTester and an unused AttachProbe.
 Run at the workspace root after applying the source patches. Does not require a modded client.
-    python3 -B -u notes/testplugin/compat_log_possession.py PORT\nTo also exercise a whitelisted CarpetGuest, temporary commandPossession toggles and disconnects,\nuse COMPAT_POSSESSION_EXTENDED=1 with the default commandPossession ops setting.
+    python3 -B -u notes/testplugin/compat_log_possession.py PORT
+To also exercise a whitelisted CarpetGuest, temporary commandPossession toggles and disconnects,
+use COMPAT_POSSESSION_EXTENDED=1 with the default commandPossession ops setting. Set COMPAT_POSSESSION_ALIAS=1
+with the extended flow to cover the /player <name> attach shortcut.
 """
 import hashlib
 import os
@@ -67,7 +70,8 @@ def check(text, *expected):
     return messages
 
 
-def switch(text, attaching):
+def switch(text, attaching, zh=False):
+    confirmation = ("已附身到" if attaching else "已解除对").encode() if zh else (b"attached" if attaching else b"detached")
     issue(text)
     messages = bytearray()
     until = time.monotonic() + 10
@@ -109,7 +113,7 @@ def switch(text, attaching):
             chunks += 1
         elif key == ids["CLIENTBOUND_SYSTEM_CHAT"]:
             messages += data
-            confirmed = confirmed or (b"attached" if attaching else b"detached") in data.lower()
+            confirmed = confirmed or confirmation in data.lower()
         if entity_id is not None and tab and positioned and confirmed and chunks > 0:
             print("PASS", text, "id", entity_id, "tab", owner, "chunks", chunks, "teleport acknowledged")
             return entity_id
@@ -212,10 +216,14 @@ def run():
             changed = True
             check("carpet commandPossession true", "commandPossession")
             guest_denied()
-            assert switch("possession attach " + bot, True) == body_id
+            send(ids["SERVERBOUND_CLIENT_INFORMATION"], mc["client_info"]("zh_cn"))
+            check("possession detach", "你当前没有附身到假人")
+            command = "player " + bot + " attach" if os.environ.get("COMPAT_POSSESSION_ALIAS") else "possession attach " + bot
+            assert switch(command, True, zh=True) == body_id
             attached = True
-            assert switch("carpet commandPossession false", False) == account_id
+            assert switch("carpet commandPossession false", False, zh=True) == account_id
             attached = False
+            send(ids["SERVERBOUND_CLIENT_INFORMATION"], mc["client_info"]("en_us"))
             check("carpet commandPossession ops", "commandPossession")
             changed = False
             dropped_configuration()
@@ -236,6 +244,8 @@ def run():
         if attached:
             issue("possession detach")
             time.sleep(0.35)
+        if changed:
+            issue("carpet commandPossession ops")
         if created:
             issue("player " + bot + " kill")
             time.sleep(0.3)

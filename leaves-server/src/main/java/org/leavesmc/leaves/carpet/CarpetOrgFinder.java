@@ -114,7 +114,7 @@ public final class CarpetOrgFinder {
         }
     }
 
-    static boolean hidden() { return Hidden.ENABLED; }
+    public static boolean hidden() { return Hidden.ENABLED; }
 
     private static String argument(CommandContext<CommandSourceStack> context, String name) {
         return context.getNodes().stream().filter(node -> node.getNode() instanceof com.mojang.brigadier.tree.ArgumentCommandNode<?, ?>

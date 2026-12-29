@@ -35,6 +35,7 @@ net.minecraft.server.MinecraftServer
 net.minecraft.server.PlayerAdvancements
 net.minecraft.server.ServerFunctionManager
 net.minecraft.server.ServerTickRateManager
+net.minecraft.server.commands.AttributeCommand
 net.minecraft.server.commands.CloneCommands
 net.minecraft.server.commands.EnchantCommand
 net.minecraft.server.commands.FillCommand
@@ -60,6 +61,7 @@ net.minecraft.server.level.ServerLevel
 net.minecraft.server.level.ServerPlayer
 net.minecraft.server.level.ServerPlayerGameMode
 net.minecraft.server.level.ThreadedLevelLightEngine
+net.minecraft.server.level.TicketType
 net.minecraft.server.network.ServerCommandSuggestionsProvider
 net.minecraft.server.network.ServerCommonPacketListenerImpl
 net.minecraft.server.network.ServerGamePacketListenerImpl
@@ -82,6 +84,8 @@ net.minecraft.world.entity.MobCategory
 net.minecraft.world.entity.PortalProcessor
 net.minecraft.world.entity.SpawnPlacements
 net.minecraft.world.entity.ai.Brain
+net.minecraft.world.entity.ai.attributes.AttributeInstance
+net.minecraft.world.entity.ai.attributes.RangedAttribute
 net.minecraft.world.entity.ai.behavior.BehaviorUtils
 net.minecraft.world.entity.ai.goal.RemoveBlockGoal
 net.minecraft.world.entity.ai.goal.RunAroundLikeCrazyGoal
@@ -144,12 +148,14 @@ net.minecraft.world.inventory.AbstractContainerMenu
 net.minecraft.world.inventory.AnvilMenu
 net.minecraft.world.inventory.PlayerEnderChestContainer
 net.minecraft.world.inventory.ShulkerBoxMenu
+net.minecraft.world.inventory.Slot
 net.minecraft.world.inventory.SmithingMenu
 net.minecraft.world.item.ArmorStandItem
 net.minecraft.world.item.BlockItem
 net.minecraft.world.item.BoatItem
 net.minecraft.world.item.BoneMealItem
 net.minecraft.world.item.BucketItem
+net.minecraft.world.item.BundleItem
 net.minecraft.world.item.EndCrystalItem
 net.minecraft.world.item.EnderEyeItem
 net.minecraft.world.item.FireworkRocketItem
@@ -161,6 +167,7 @@ net.minecraft.world.item.ItemUtils
 net.minecraft.world.item.MinecartItem
 net.minecraft.world.item.ServerItemCooldowns
 net.minecraft.world.item.SpawnEggItem
+net.minecraft.world.item.StandingAndWallBlockItem
 net.minecraft.world.item.TridentItem
 net.minecraft.world.item.context.UseOnContext
 net.minecraft.world.item.crafting.RecipeCache
@@ -178,12 +185,15 @@ net.minecraft.world.level.NaturalSpawner
 net.minecraft.world.level.ServerExplosion
 net.minecraft.world.level.biome.Biome
 net.minecraft.world.level.block.AbstractBedBlock
+net.minecraft.world.level.block.AnvilBlock
 net.minecraft.world.level.block.BambooStalkBlock
 net.minecraft.world.level.block.BarrelBlock
 net.minecraft.world.level.block.BarrierBlock
 net.minecraft.world.level.block.BaseCoralPlantTypeBlock
 net.minecraft.world.level.block.BasePressurePlateBlock
+net.minecraft.world.level.block.BellBlock
 net.minecraft.world.level.block.Block
+net.minecraft.world.level.block.BuddingAmethystBlock
 net.minecraft.world.level.block.ButtonBlock
 net.minecraft.world.level.block.CactusBlock
 net.minecraft.world.level.block.CakeBlock
@@ -210,6 +220,7 @@ net.minecraft.world.level.block.InfestedBlock
 net.minecraft.world.level.block.LeverBlock
 net.minecraft.world.level.block.LiquidBlock
 net.minecraft.world.level.block.NetherPortalBlock
+net.minecraft.world.level.block.NoteBlock
 net.minecraft.world.level.block.ObserverBlock
 net.minecraft.world.level.block.PointedDripstoneBlock
 net.minecraft.world.level.block.PoweredRailBlock
@@ -218,6 +229,7 @@ net.minecraft.world.level.block.RepeaterBlock
 net.minecraft.world.level.block.RespawnAnchorBlock
 net.minecraft.world.level.block.SaplingBlock
 net.minecraft.world.level.block.ShulkerBoxBlock
+net.minecraft.world.level.block.SignBlock
 net.minecraft.world.level.block.SnowLayerBlock
 net.minecraft.world.level.block.SpawnerBlock
 net.minecraft.world.level.block.SugarCaneBlock
@@ -231,6 +243,7 @@ net.minecraft.world.level.block.entity.BeaconBlockEntity
 net.minecraft.world.level.block.entity.HopperBlockEntity
 net.minecraft.world.level.block.entity.SculkSensorBlockEntity
 net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity
+net.minecraft.world.level.block.entity.SignBlockEntity
 net.minecraft.world.level.block.entity.StructureBlockEntity
 net.minecraft.world.level.block.entity.vault.VaultServerData
 net.minecraft.world.level.block.entity.vault.VaultSharedData
@@ -254,6 +267,7 @@ net.minecraft.world.level.levelgen.feature.EndSpikeFeature
 net.minecraft.world.level.levelgen.feature.HugeFungusFeature
 net.minecraft.world.level.levelgen.feature.foliageplacers.FoliagePlacer
 net.minecraft.world.level.material.FlowingFluid
+net.minecraft.world.level.material.FluidState
 net.minecraft.world.level.portal.PortalShape
 net.minecraft.world.level.redstone.CollectingNeighborUpdater
 net.minecraft.world.level.redstone.DefaultRedstoneWireEvaluator
@@ -264,6 +278,8 @@ net.minecraft.world.scores.Objective
 net.minecraft.world.scores.Scoreboard
 net.minecraft.world.ticks.LevelTicks
 net.minecraft.world.waypoints.TrackedWaypoint
+org.leavesmc.leaves.carpet.CarpetAmsPlayer
+org.leavesmc.leaves.carpet.CarpetAmsPlayerBundle
 org.leavesmc.leaves.carpet.CarpetAsyncCommandResults
 org.leavesmc.leaves.carpet.CarpetBlockColors
 org.leavesmc.leaves.carpet.CarpetBlockInfo
@@ -277,6 +293,7 @@ org.leavesmc.leaves.carpet.CarpetCompatCommand
 org.leavesmc.leaves.carpet.CarpetConfigHooks
 org.leavesmc.leaves.carpet.CarpetConfigLifecycle
 org.leavesmc.leaves.carpet.CarpetCounterCommand
+org.leavesmc.leaves.carpet.CarpetCreativeNoClip
 org.leavesmc.leaves.carpet.CarpetCreeperCommand
 org.leavesmc.leaves.carpet.CarpetDistanceCalculator
 org.leavesmc.leaves.carpet.CarpetDistanceCommand
@@ -350,8 +367,23 @@ org.leavesmc.leaves.carpet.CarpetUpdateSuppression
 org.leavesmc.leaves.carpet.CarpetWoolTool
 org.leavesmc.leaves.carpet.CarriedBlockEntityPlacement
 org.leavesmc.leaves.carpet.LagFreeSpawningHelper
+org.leavesmc.leaves.carpet.ams.AmsAdministratorProtection
+org.leavesmc.leaves.carpet.ams.AmsBlockChunkLoaders
+org.leavesmc.leaves.carpet.ams.AmsBlockLoaderCommands
+org.leavesmc.leaves.carpet.ams.AmsBlockLoaderConfig
 org.leavesmc.leaves.carpet.ams.AmsBlockOptions
+org.leavesmc.leaves.carpet.ams.AmsClientQueryCommands
+org.leavesmc.leaves.carpet.ams.AmsCommandPermissionLevels
+org.leavesmc.leaves.carpet.ams.AmsLocationTagCommands
+org.leavesmc.leaves.carpet.ams.AmsLocationTags
+org.leavesmc.leaves.carpet.ams.AmsManagementCommands
+org.leavesmc.leaves.carpet.ams.AmsManagementSettings
+org.leavesmc.leaves.carpet.ams.AmsNativeCommandEffects
+org.leavesmc.leaves.carpet.ams.AmsPlayerChunkLoading
 org.leavesmc.leaves.carpet.ams.AmsRecipeLifecycle
+org.leavesmc.leaves.carpet.ams.AmsTranslations
+org.leavesmc.leaves.carpet.ams.AmsWelcomeMessage
+org.leavesmc.leaves.carpet.ams.CarpetAMSCommands
 org.leavesmc.leaves.carpet.ams.CarpetPortalCommand
 org.leavesmc.leaves.carpet.api.CarpetApiTasks
 org.leavesmc.leaves.carpet.api.LeavesCarpetApi
@@ -460,5 +492,6 @@ org.leavesmc.leaves.carpet.tis.TisXpCounter
 org.leavesmc.leaves.protocol.CarpetAlternativeBlockPlacement
 org.leavesmc.leaves.protocol.CarpetLoggerProtocol
 org.leavesmc.leaves.protocol.CarpetOrgFinderProtocol
+org.leavesmc.leaves.protocol.CarpetOrgHiddenPathProtocol
 org.leavesmc.leaves.protocol.CarpetServerProtocol
 org.leavesmc.leaves.protocol.tiscm.TISCMProtocol

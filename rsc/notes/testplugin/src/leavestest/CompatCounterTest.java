@@ -102,6 +102,7 @@ final class CompatCounterTest implements Listener, CommandSource {
             new CompatCounterTisTest(this).run(player);
             new CompatCounterBarrelTest(this).run(player);
             new CompatCounterAmsTest(this).run(player);
+            new CompatCounterSharedTest(this).run(player);
         } finally {
             HandlerList.unregisterAll(this);
             PhaseTwoPlayer.remove(player);
@@ -190,9 +191,10 @@ final class CompatCounterTest implements Listener, CommandSource {
             check(!orb.isRemoved(), "XP suction disabled");
             rules.set("hopperSuctionDisabled", false);
             tick(hopper);
-            check(orb.isRemoved() && command("xcounter pink") == 1 && output().contains("21"), "merged orb XP " + output());
-            check(TisXpCounter.hud("pink", server).getFirst().getString().contains("21"), "XP HUD");
-            check(command("xcounter pink reset") == 1 && !TisXpCounter.hud("pink", server).getFirst().getString().contains("21"), "XP reset");
+            check(orb.isRemoved() && command("xcounter pink") == 1 && output().contains("pink XP: 21,"), "merged orb XP " + output());
+            String hud = TisXpCounter.hud("pink", server).getFirst().getString();
+            check(hud.startsWith("pink: 21,"), "XP HUD " + hud);
+            check(command("xcounter pink reset") == 1 && TisXpCounter.hud("pink", server).getFirst().getString().equals("pink: N/A (X)"), "XP reset");
             clear();
 
             level.setBlock(pos.below(), wool, FLAGS);

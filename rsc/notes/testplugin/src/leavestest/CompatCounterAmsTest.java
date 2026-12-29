@@ -115,6 +115,7 @@ final class CompatCounterAmsTest implements Listener {
 
     private void clear() {
         for (var p : positions()) {
+            if (level.getBlockEntity(p) instanceof AbstractFurnaceBlockEntity furnace) furnace.recipesUsed.clear();
             if (level.getBlockEntity(p) instanceof Container container) container.clearContent();
             put(p, Blocks.AIR);
         }

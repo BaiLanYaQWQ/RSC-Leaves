@@ -110,7 +110,7 @@ final class CompatFakeMenuTest implements Listener {
             rules.set("playerCommandTeleportFakePlayer", "true");
             check(command("CFInput teleport") == 1 && bot.position().distanceToSqr(viewer.position()) < 0.01, "teleport");
             rules.set("commandPlayer", "true");
-            stand.snapTo(bot.position().add(0, 0, 1));
+            stand.snapTo(bot.position()); // The test stand must be nearer than any unrelated dropped item.
             check(level.addFreshEntity(stand) && command("CFInput mount anything") == 1, "mount command");
             bot.tick();
             check(bot.getVehicle() == stand && command("CFInput dismount") == 1 && !bot.isPassenger(), "mount anything");

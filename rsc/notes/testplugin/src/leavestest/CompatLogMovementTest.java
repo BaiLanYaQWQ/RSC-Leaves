@@ -3,27 +3,38 @@ package leavestest;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.protocol.game.ServerboundChangeGameModePacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RedstoneWireBlock;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockRedstoneEvent;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.leavesmc.leaves.carpet.CarpetOrgFinder;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
+import org.leavesmc.leaves.carpet.tis.TisProjectileVisualizer;
+import org.leavesmc.leaves.protocol.CarpetLoggerProtocol;
+import org.leavesmc.leaves.protocol.CarpetOrgHiddenPathProtocol;
 import org.leavesmc.leaves.protocol.servux.PacketSplitter;
 
+import java.nio.ByteBuffer;
+import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
 final class CompatLogMovementTest {
@@ -35,11 +46,67 @@ final class CompatLogMovementTest {
 
     void run(ServerPlayer player, BlockPos pos) throws Exception {
         player.snapTo(pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5, 0, 0);
+        guards(player);
+        pathPackets();
         movement(player);
         craft(player);
         wire(player.level(), pos.above(9).west(3));
         fragments();
-        Bukkit.getLogger().info("[LOG-MOVEMENT] PASS five speed levels, dimension, reach, movement, elytra, native Ctrl+Q, Carpet wire and upload cleanup");
+        Bukkit.getLogger().info("[LOG-MOVEMENT] PASS F3+F4 permissions, fixed markers, path packets, five speed levels, dimension, reach, movement, elytra, native Ctrl+Q, Carpet wire and upload cleanup");
+    }
+
+    private void guards(ServerPlayer player) throws Exception {
+        var grant = player.getBukkitEntity().addAttachment(JavaPlugin.getProvidingPlugin(CompatLogTest.class), "minecraft.command.gamemode", true);
+        var prior = player.gameMode.getGameModeForPlayer();
+        var request = new ServerboundChangeGameModePacket(prior == GameType.CREATIVE ? GameType.SURVIVAL : GameType.CREATIVE);
+        boolean opGuard = GeneralCompatConfig.opPlayerNoCheat;
+        boolean adminGuard = GeneralCompatConfig.preventAdministratorCheat;
+        try {
+            rules.set("opPlayerNoCheat", false);
+            rules.set("preventAdministratorCheat", false);
+            for (String key : List.of("opPlayerNoCheat", "preventAdministratorCheat")) {
+                rules.set(key, true);
+                player.connection.handleChangeGameMode(request);
+                check(player.gameMode.getGameModeForPlayer() == prior, "game mode switch " + key);
+                rules.set(key, false);
+            }
+            player.connection.handleChangeGameMode(request);
+            check(player.gameMode.getGameModeForPlayer() == request.mode(), "permitted game mode switch");
+        } finally {
+            if (grant != null) grant.remove();
+            player.setGameMode(prior);
+            rules.set("opPlayerNoCheat", opGuard);
+            rules.set("preventAdministratorCheat", adminGuard);
+        }
+        var point = player.position().add(0, 2, 0);
+        var marker = new Snowball(player.level(), point.x, point.y, point.z, new ItemStack(Items.SNOWBALL));
+        try {
+            marker.addTag(TisProjectileVisualizer.TAG);
+            marker.move(MoverType.SELF, new Vec3(0.5, 0, 0));
+            check(marker.position().equals(point), "stationary tagged projectile");
+            marker.removeTag(TisProjectileVisualizer.TAG);
+            marker.move(MoverType.SELF, new Vec3(0.5, 0, 0));
+            check(!marker.position().equals(point), "ordinary projectile can move");
+        } finally {
+            marker.discard();
+        }
+    }
+
+    private static void pathPackets() throws Exception {
+        check(CarpetLoggerProtocol.loggerNames().contains("fakePlayerPathfinding") == CarpetOrgFinder.hidden(),
+                "optional fake player path logger");
+        var encode = CarpetOrgHiddenPathProtocol.class.getDeclaredMethod("encode", int.class, List.class);
+        encode.setAccessible(true);
+        var path = List.of(Vec3.ZERO, new Vec3(1, 0, 0), new Vec3(2, 0, 0), new Vec3(2, 1, 0));
+        var payload = ByteBuffer.wrap((byte[]) encode.invoke(null, 21, path));
+        check(payload.getInt() == 21 && payload.getInt() == 3, "compressed path header");
+        for (int index : new int[]{0, 2, 3}) {
+            check(new Vec3(payload.getDouble(), payload.getDouble(), payload.getDouble()).equals(path.get(index)),
+                    "compressed path node " + index);
+        }
+        check(!payload.hasRemaining(), "compressed path length");
+        payload = ByteBuffer.wrap((byte[]) encode.invoke(null, -1, List.of()));
+        check(payload.getInt() == -1 && payload.getInt() == 0 && !payload.hasRemaining(), "clear path packet");
     }
 
     private void movement(ServerPlayer player) throws Exception {

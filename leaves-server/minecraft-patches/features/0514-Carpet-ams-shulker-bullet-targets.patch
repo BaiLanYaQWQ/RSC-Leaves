@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Carpet AMS shulker bullet targets
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/world/entity/projectile/ShulkerBullet.java b/net/minecraft/world/entity/projectile/ShulkerBullet.java
+index 96f073211bbe81dc224a02d0dc9f3aa2364599ae..1d076928f7a61be8dc151583bcc25487e017578c 100644
+--- a/net/minecraft/world/entity/projectile/ShulkerBullet.java
++++ b/net/minecraft/world/entity/projectile/ShulkerBullet.java
+@@ -291,11 +291,10 @@ public class ShulkerBullet extends Projectile {
+ 
+     @Override
+     protected void onHitEntity(final EntityHitResult hitResult) {
++        // Leaves - AMS applies to the projectile itself. Keep Paper's cancellable hit event before this method.
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.immuneShulkerBullet) return;
+         super.onHitEntity(hitResult);
+         Entity target = hitResult.getEntity();
+-        if (target instanceof Player && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.immuneShulkerBullet) {
+-            return;
+-        }
+         Entity owner = this.getOwner();
+         LivingEntity livingOwner = owner instanceof LivingEntity livingEntity ? livingEntity : null;
+         DamageSource damageSource = this.damageSources().mobProjectile(this, livingOwner);
+@@ -305,8 +304,7 @@ public class ShulkerBullet extends Projectile {
+                 EnchantmentHelper.doPostAttackEffects(serverLevel, target, damageSource);
+             }
+ 
+-            if (target instanceof LivingEntity livingTarget
+-                && !(target instanceof Player && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.shulkerHitLevitationDisabled)) {
++            if (target instanceof LivingEntity livingTarget && !org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.shulkerHitLevitationDisabled) {
+                 livingTarget.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 200), MoreObjects.firstNonNull(owner, this), org.bukkit.event.entity.EntityPotionEffectEvent.Cause.ATTACK); // CraftBukkit
+             }
+         }

@@ -766,8 +766,11 @@ public class ServerBot extends ServerPlayer {
             this.tellNeutralMobsThatIDied();
         }
         boolean keep = CarpetBotInventoryStore.keepOnDeath(this, damageSource);
-        if (!getServer().getBotList().removeBot(this, BotRemoveEvent.RemoveReason.DEATH, null, keep, false)
-                && this.carpet && this.getHealth() <= 0.0F) this.setHealth(0.1F);
+        if (getServer().getBotList().removeBot(this, BotRemoveEvent.RemoveReason.DEATH, null, keep, false)) {
+            if (this.carpet) org.leavesmc.leaves.carpet.CarpetAmsPlayer.deathLocation(this);
+        } else if (this.carpet && this.getHealth() <= 0.0F) {
+            this.setHealth(0.1F);
+        }
     }
 
     @Override

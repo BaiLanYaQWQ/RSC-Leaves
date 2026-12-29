@@ -138,12 +138,23 @@ final class PhaseFourProjectileTest implements Listener {
         bullet(Veto.NONE, true, false);
         rules.set("immuneShulkerBullet", true);
         bullet(Veto.NONE, false, false);
+        cowBullet(false, false);
+        rules.set("shulkerHitLevitationDisabled", false);
+        bullet(Veto.NONE, false, false);
+        cowBullet(false, false);
+        rules.set("immuneShulkerBullet", false);
+        rules.set("shulkerHitLevitationDisabled", true);
+        cowBullet(true, false);
+        rules.set("shulkerHitLevitationDisabled", false);
+        cowBullet(true, true);
+    }
+
+    private void cowBullet(boolean damage, boolean levitation) {
         var cow = new Cow(EntityTypes.COW, level);
         cow.snapTo(Vec3.atBottomCenterOf(pos));
         fire(cow);
-        check(cow.getHealth() == cow.getMaxHealth() - 4 && cow.hasEffect(MobEffects.LEVITATION), "mob still affected");
-        rules.set("shulkerHitLevitationDisabled", false);
-        bullet(Veto.NONE, false, false);
+        check(cow.getHealth() == cow.getMaxHealth() - (damage ? 4 : 0)
+            && cow.hasEffect(MobEffects.LEVITATION) == levitation, "mob hit " + damage + "/" + levitation);
     }
 
     private void fire(LivingEntity target) {

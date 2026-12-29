@@ -196,6 +196,9 @@ public final class CarpetLoggerProtocol implements LeavesProtocol {
             else TisMicroTimingMarkers.unsubscribed(player);
         }
         if (!Objects.equals(before.get("movement"), after.get("movement"))) TisMovementLogger.capture(player);
+        if (before.containsKey(CarpetOrgHiddenPathProtocol.LOGGER) && !after.containsKey(CarpetOrgHiddenPathProtocol.LOGGER)) {
+            CarpetOrgHiddenPathProtocol.unsubscribed(player);
+        }
         if (!hasSubscribers("projectiles", "visualize"::equals)) TisProjectileVisualizer.clear();
         if (HAS_HUD.contains(player.getUUID())) sendScarpetHud(player);
         return add;
@@ -207,6 +210,8 @@ public final class CarpetLoggerProtocol implements LeavesProtocol {
     }
 
     public static void refreshConfiguredDefaults(boolean initial) {
+        // Read the optional ORG feature switch at server startup, outside logger class initialization.
+        if (initial) CarpetOrgHiddenPathProtocol.registerLogger();
         defaults = parseConfiguredDefaults(GeneralCompatConfig.defaultLoggers);
         if (!initial) return;
         SUBSCRIPTIONS.clear();

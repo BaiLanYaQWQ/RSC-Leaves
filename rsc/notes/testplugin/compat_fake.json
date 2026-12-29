@@ -85,5 +85,16 @@
   "commandFinder": "按范围查找已加载区块中的方块、容器物品和村民交易，可中止搜索。仅显式允许管理员访问离线背包时支持离线查找。",
   "largeEnderChest": "将末影箱扩容为六行，重登后生效。关闭规则后，存有第 28 至 54 格物品的玩家和假人仍能访问全部物品。",
   "largeBundle": "右击收纳袋打开三行或六行容器，禁止嵌套收纳袋或潜影盒。已有高位物品不会随规则缩小而丢失。",
-  "stackableDiscounts": "允许多次治疗村民叠加折扣，同时兼容 Leaves 原有村民无限折扣选项。"
+  "stackableDiscounts": "允许多次治疗村民叠加折扣，同时兼容 Leaves 原有村民无限折扣选项。",
+  "infiniteDurability": "物品使用时不消耗耐久。",
+  "invulnerable": "玩家免受虚空之外的伤害。",
+  "safeFlight": "鞘翅飞行撞墙时免受撞击伤害。",
+  "creativeOneHitKill": "创造模式攻击立即杀死目标，潜行攻击时作用于附近可攻击的实体。",
+  "sneakToEditSign": "潜行时才可右击编辑告示牌。",
+  "kirinArm": "以最大速度挖掘方块。",
+  "sendPlayerDeathLocation": "广播玩家的死亡坐标并提供复制和导航按钮，可选择仅显示真人或仅显示 Carpet 假人。",
+  "maxPlayerBlockInteractionRange": "设置玩家方块交互距离，-1 恢复原有属性。",
+  "maxPlayerBlockInteractionRangeScope": "方块交互距离作用范围，server 只改变服务端判定，global 还同步客户端属性。",
+  "maxPlayerEntityInteractionRange": "设置玩家实体交互距离，-1 恢复原有属性。",
+  "maxPlayerEntityInteractionRangeScope": "实体交互距离作用范围，server 只改变服务端判定，global 还同步客户端属性。"
 }
