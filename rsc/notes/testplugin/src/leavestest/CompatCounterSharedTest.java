@@ -7,6 +7,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LightningBolt;
@@ -17,7 +20,10 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BonemealableBlock;
+import net.minecraft.world.level.block.BonemealSource;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.bukkit.Bukkit;
@@ -27,7 +33,13 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockCanBuildEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.leavesmc.leaves.LeavesConfig;
+import org.leavesmc.leaves.LeavesConfig.ModifyConfig.RenewableCoralType;
+import org.leavesmc.leaves.carpet.CarpetCompatCommand;
+import org.leavesmc.leaves.carpet.CarpetConfigLifecycle;
+import org.leavesmc.leaves.carpet.CarpetRuleChanges;
+import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 import org.leavesmc.leaves.carpet.tis.TisLifetimeTracker;
+import org.leavesmc.leaves.event.carpet.CarpetRuleChangeEvent;
 
 import static leavestest.CompatCounterTest.FLAGS;
 import static leavestest.CompatCounterTest.check;
@@ -65,6 +77,8 @@ final class CompatCounterSharedTest implements Listener {
         boolean amethyst = modify.movableBuddingAmethyst, flight = modify.creativeNoClip;
         Bukkit.getPluginManager().registerEvents(this, TestPlugin.getPlugin(TestPlugin.class));
         try {
+            ownerPermission(player);
+            coral();
             amethyst(player);
             guardian();
             rules.set("blockPlacementIgnoreEntity", false);
@@ -80,7 +94,7 @@ final class CompatCounterSharedTest implements Listener {
             level.setBlock(pos, Blocks.AIR.defaultBlockState(), FLAGS);
             level.setBlock(pos.below(), Blocks.AIR.defaultBlockState(), FLAGS);
         }
-        Bukkit.getLogger().info("[COUNTER] PASS shared amethyst piston and silk drops, guardian lifetime, creative flight portal gate, Paper vanish and placement veto");
+        Bukkit.getLogger().info("[COUNTER] PASS owner command and API guards, shared renewable coral, amethyst piston and silk drops, guardian lifetime, creative flight portal gate, Paper vanish and placement veto");
     }
 
     private void amethyst(ServerPlayer player) {
@@ -107,8 +121,78 @@ final class CompatCounterSharedTest implements Listener {
         }
     }
 
+    private void ownerPermission(ServerPlayer player) throws Exception {
+        String rule = "carpetCommandPermissionLevel";
+        var saved = CarpetConfigLifecycle.savedValue(rule);
+        String current = GeneralCompatConfig.carpetCommandPermissionLevel;
+        var server = test.server;
+        var dispatcher = server.getCommands().getDispatcher();
+        var console = server.createCommandSourceStack();
+        // Probe the existing value only. A failure must never lock an operator out of the fixture.
+        String command = "carpet " + rule + " " + current;
+        if (current.equals(saved)) {
+            check(dispatcher.execute(command, console) == 1, "owner console rejected");
+            check(dispatcher.execute(command, console.withEntity(player)) == 0, "delegated console retained owner rights");
+            check(dispatcher.execute(command, console.withPermission(LevelBasedPermissionSet.GAMEMASTER)) == 0,
+                "reduced console retained owner rights");
+            check(test.command(command) == 0, "wrapped console retained owner rights");
+        }
+        try {
+            CarpetRuleChanges.changeFromApi(rule, current, false);
+            throw new AssertionError("owner rule accepted API mutation");
+        } catch (IllegalArgumentException denied) {
+            // API calls have no authenticated owner source.
+        }
+        try {
+            CarpetCompatCommand.run(Bukkit.getConsoleSender(), rule + " " + current, CarpetRuleChangeEvent.Cause.COMMAND, ignored -> {}, false);
+            throw new AssertionError("owner rule accepted a sender without the real command source");
+        } catch (IllegalArgumentException denied) {
+            // Passing a console sender alone is insufficient.
+        }
+        check(current.equals(GeneralCompatConfig.carpetCommandPermissionLevel) && saved.equals(CarpetConfigLifecycle.savedValue(rule)),
+            "permission probe changed live or stored level");
+    }
+
+    private void coral() {
+        check(level.isEmptyBlock(pos.above()), "coral fixture occupied");
+        var previous = LeavesConfig.modify.renewableCoral;
+        var source = BonemealSource.INTERACTION;
+        try {
+            level.setBlock(pos.below(), Blocks.STONE.defaultBlockState(), FLAGS);
+            for (var type : RenewableCoralType.values()) {
+                LeavesConfig.modify.renewableCoral = type;
+                level.setBlock(pos.above(), Blocks.WATER.defaultBlockState(), FLAGS);
+                for (var block : List.of(Blocks.TUBE_CORAL, Blocks.TUBE_CORAL_FAN, Blocks.TUBE_CORAL_WALL_FAN)) {
+                    var plant = (BonemealableBlock) block;
+                    var wet = block.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true);
+                    boolean allowed = type == RenewableCoralType.EXPANDED || type == RenewableCoralType.TRUE && block == Blocks.TUBE_CORAL;
+                    check(plant.isValidBonemealTarget(level, pos, wet, source) == allowed, type + " coral target " + block);
+                    check(!plant.isValidBonemealTarget(level, pos, wet.setValue(BlockStateProperties.WATERLOGGED, false), source),
+                        "dry coral accepted bonemeal");
+                }
+            }
+            var plant = (BonemealableBlock) Blocks.TUBE_CORAL;
+            var state = Blocks.TUBE_CORAL.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true);
+            level.setBlock(pos, state, FLAGS);
+            level.setBlock(pos.above(), Blocks.AIR.defaultBlockState(), FLAGS);
+            check(!plant.isValidBonemealTarget(level, pos, state, source), "coral accepted without overhead water");
+            level.setBlock(pos.above(), Blocks.WATER.defaultBlockState(), FLAGS);
+            check(!plant.isBonemealSuccess(level, RandomSource.create(2), pos, state, source)
+                && plant.isBonemealSuccess(level, RandomSource.create(4096), pos, state, source), "seeded coral success rolls");
+            // Only this two-block water column is eligible. Use a deterministic coral tree.
+            plant.performBonemeal(level, RandomSource.create(2), pos, state, source);
+            var grown = level.getBlockState(pos);
+            check(grown.is(BlockTags.CORAL_BLOCKS) || grown.is(Blocks.WET_SPONGE), "coral feature produced " + grown);
+        } finally {
+            LeavesConfig.modify.renewableCoral = previous;
+            for (var at : List.of(pos.above(), pos, pos.below())) level.setBlock(at, Blocks.AIR.defaultBlockState(), FLAGS);
+        }
+    }
+
     private void guardian() throws Exception {
         boolean old = LeavesConfig.modify.renewableSponges;
+        String command = GeneralCompatConfig.commandLifeTime;
+        boolean cap = GeneralCompatConfig.lifeTimeTrackerConsidersMobcap;
         rules.set("commandLifeTime", "true");
         rules.set("lifeTimeTrackerConsidersMobcap", false);
         check(test.command("lifetime tracking start") == 1, "guardian lifetime start");
@@ -136,7 +220,8 @@ final class CompatCounterSharedTest implements Listener {
             if (!guardian.isRemoved()) guardian.discard();
             if (converted != null) converted.remove();
             test.command("lifetime tracking stop");
-            rules.set("lifeTimeTrackerConsidersMobcap", true);
+            rules.set("lifeTimeTrackerConsidersMobcap", cap);
+            rules.set("commandLifeTime", command);
         }
     }
 
