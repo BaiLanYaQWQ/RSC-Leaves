@@ -548,17 +548,18 @@ if mode=='languages':
  finally:check_setting('carpet language zh_cn','zh_cn','zh_cn')
  print('PASS six fixed locales, live auto mode, two simultaneous clients, validation, reset and persistence')
 if mode=='playerhelp':
- complete('/player ',['Steve','Alex','list'],['TestBot001',name])
+ complete('/player ',['Steve','Alex','list',name],['TestBot001'])
+ complete('/player '+name+' ',['shadow','respawn','wakeUp'])
  complete('/player St',['Steve'],['Alex','TestBot001'])
  complete('/player Steve ',['spawn','attack','move','kill'])
  chat('player','/player list','/player Steve spawn','suggest_command','/player <name> attack')
  chat('player list','/player list','Carpet (0)','/player Steve spawn')
  chat('player Steve spawn','Steve spawned','Carpet player Steve spawned')
  try:
-  complete('/player ',['Steve','Alex','list'],['TestBot001',name])
+  complete('/player ',['Steve','Alex','list',name],['TestBot001'])
   chat('player list','Carpet (1) Steve','Carpet (1) Steve')
  finally:chat('player Steve kill','Steve kill','Carpet player Steve kill')
- print('PASS default ops: sample names, clickable help, spawn and list without changing commandPlayer')
+ print('PASS default ops with self completion, real-player actions, clickable help, spawn and bot-only list')
 if mode=='owner':
  chat('player WireBot spawn','WireBot spawned','Carpet player WireBot spawned')
  complete('/player ',['Steve','Alex','WireBot'],['TestBot001',name])
