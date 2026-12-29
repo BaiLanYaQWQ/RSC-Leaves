@@ -54,8 +54,8 @@ final class CompatFakeActionTest {
             var expected = new org.bukkit.util.Vector(8, 224, 7);
             api.setPos(expected.clone());
             check(api.getTarget() == null && api.setTarget(viewer.getBukkitEntity()).getTarget() == viewer.getBukkitEntity(), "track viewer");
-            var saved = look.save(new net.minecraft.nbt.CompoundTag());
-            check(saved.getDoubleOr("x", 0.0) == viewer.getX(), "save tracked location");
+            var savedLook = look.save(new net.minecraft.nbt.CompoundTag());
+            check(savedLook.getDoubleOr("x", 0.0) == viewer.getX(), "save tracked location");
             check(api.setTarget(null).getTarget() == null, "clear look target");
             look.doTick(actor);
             look.doTick(actor);
