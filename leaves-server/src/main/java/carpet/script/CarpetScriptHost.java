@@ -100,7 +100,8 @@ public class CarpetScriptHost extends ScriptHost {
     private com.mojang.brigadier.tree.LiteralCommandNode<CommandSourceStack> installedCommand;
     private Predicate<CommandSourceStack> scriptPermission;
     // A reconnect can race a script result from the previous connection with the same UUID.
-    private final WeakIdentityMap<ServerPlayer, Boolean> permissionCache = new WeakIdentityMap<>();
+    private record CommandVisibility(boolean visible, long checkedAt) {}
+    private final WeakIdentityMap<ServerPlayer, CommandVisibility> permissionCache = new WeakIdentityMap<>();
     private final WeakIdentityMap<ServerPlayer, Boolean> checkingPermissions = new WeakIdentityMap<>();
 
     private CarpetScriptHost(CarpetScriptServer server, @Nullable Module code, boolean perUser, ScriptHost parent, Map<Value, Value> config, Map<String, CommandArgument> argTypes, Predicate<CommandSourceStack> commandValidator, boolean isRuleApp, Expression.LoadOverride override) {
@@ -262,9 +263,11 @@ public class CarpetScriptHost extends ScriptHost {
         return s -> {
             if (!activeCommand()) return false;
             if (!(s.getEntity() instanceof ServerPlayer player)) return true;
-            Boolean known = permissionCache.get(player);
-            if (known == null) refreshPermission(s, player);
-            return Boolean.TRUE.equals(known);
+            CommandVisibility known = permissionCache.get(player);
+            // Permission functions can depend on mutable state. Retry on demand, including a
+            // previous denial, without evaluating a script inline or looping on tree rebuilds.
+            if (known == null || System.nanoTime() - known.checkedAt() >= 1_000_000_000L) refreshPermission(s, player);
+            return known != null && known.visible();
         };
     }
 
@@ -390,19 +393,24 @@ public class CarpetScriptHost extends ScriptHost {
         carpet.script.external.ScarpetRuntime.of(server).submit(() -> scriptPermission.test(source))
                 .whenComplete((allowed, failure) -> {
                     try {
-                        if (!activeCommand()) return;
-                        boolean granted = failure == null && Boolean.TRUE.equals(allowed);
-                        Boolean previous = permissionCache.put(player, granted);
-                        if (granted != Boolean.TRUE.equals(previous)) {
-                            carpet.script.external.ScarpetRuntime.atGlobalFuture(server, () -> {
-                                if (activeCommand() && !player.hasDisconnected()) server.getCommands().sendCommands(player);
-                                return null;
-                            });
-                        }
+                        updateVisibility(player, failure == null && Boolean.TRUE.equals(allowed));
                     } finally {
                         checkingPermissions.remove(player);
                     }
                 });
+    }
+
+    private void updateVisibility(ServerPlayer player, boolean allowed) {
+        if (!activeCommand()) return;
+        CommandVisibility previous = permissionCache.put(player, new CommandVisibility(allowed, System.nanoTime()));
+        if (allowed == (previous != null && previous.visible())) return;
+        var server = scriptServer().server;
+        carpet.script.external.ScarpetRuntime.atGlobalFuture(server, () -> {
+            if (activeCommand() && !player.hasDisconnected() && server.getPlayerList().getPlayer(player.getUUID()) == player) {
+                server.getCommands().sendCommands(player);
+            }
+            return null;
+        });
     }
 
     void forgetPermission(ServerPlayer player) {
@@ -413,7 +421,7 @@ public class CarpetScriptHost extends ScriptHost {
         if (!activeCommand() || !commandValidator.test(source)) return false;
         if (scriptPermission == null) return getCommandConfigPermissions().test(source);
         boolean allowed = scriptPermission.test(source);
-        if (source.getEntity() instanceof ServerPlayer player) permissionCache.put(player, allowed);
+        if (source.getEntity() instanceof ServerPlayer player) updateVisibility(player, allowed);
         return allowed && activeCommand();
     }
 

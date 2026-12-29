@@ -117,9 +117,54 @@ def check_channels():
         issue('carpet amsNetworkProtocol false')
 
 
+
+def check_custom_permission():
+    with app.open('x', encoding='utf8') as script:
+        script.write("""global_allow = true; global_used = 0;
+__config() -> {'scope' -> 'global', 'stay_loaded' -> false, 'command_permission' -> (_(p) -> global_allow)};
+__command() -> (global_used += 1; 'session-allowed');
+""")
+    def access(allowed, expected):
+        result = op['chat']('script in rsc_session run global_allow = ' + allowed, ' = ')
+        assert allowed.encode() in result
+        client['send'](client['ids']['SERVERBOUND_CHAT_COMMAND'], client['string']('rsc_session'))
+        time.sleep(.25)
+        result = op['chat']('script in rsc_session run global_used', ' = ')
+        assert b'\x08' + op['utf']('text') + op['utf'](str(expected)) in result, result[-320:]
+
+    try:
+        op['chat']('script load rsc_session', 'rsc_session app loaded')
+        client = connect(guest)
+        try:
+            client['complete']('/rsc_s', ['rsc_session'])
+            access('true', 1)
+            access('false', 1)
+            client['complete']('/', ['help'], ['rsc_session'])
+            op['chat']('script in rsc_session run global_allow = true', ' = ')
+            time.sleep(1.1)
+            client['complete']('/', ['help'])
+            client['complete']('/rsc_s', ['rsc_session'])
+            access('true', 2)
+            access('false', 2)
+        finally:
+            close(client)
+        time.sleep(.3)
+        op['chat']('script in rsc_session run global_allow = true', ' = ')
+        client = connect(guest)
+        try:
+            client['complete']('/rsc_s', ['rsc_session'])
+            access('true', 3)
+        finally:
+            close(client)
+        print('PASS Scarpet app checks commands again after permission changes and a guest reconnect')
+    finally:
+        app.unlink()
+        issue('script unload rsc_session')
+
 op = connect('CarpetTester')
 try:
     check_logins()
     check_channels()
+    check_custom_permission()
 finally:
     close(op)
