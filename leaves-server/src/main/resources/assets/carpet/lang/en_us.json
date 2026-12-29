@@ -295,7 +295,7 @@
   "rule.easyMaxLevelBeacon.desc": "Activate full-level beacon with just one base block",
   "rule.easyMineDragonEgg.desc": "Prevent left and right clicks from teleporting the dragon egg so it can be mined in place.",
   "rule.easyRefreshTrades.desc": "Reroll existing offers of novices with no XP on interaction unless the main hand holds an emerald block. Quick leveling runs first.",
-  "rule.easyWitherSkeletonSkullDrop.desc": "100% Wither Skeleton Skull Drop",
+  "rule.easyWitherSkeletonSkullDrop.desc": "Drop one additional wither skeleton skull after death, independently of normal loot. Plugins can cancel the death or the extra drop.",
   "rule.elytraFireworkKeepLeashConnection.desc": "When enabled, using fireworks during elytra flight will no longer break existing leash connections, restoring the behavior from before mc1.21.6",
   "rule.elytraFireworkKeepLeashConnection.extra.0": "Note: This rule does not prevent leash disconnection caused by excessive distance",
   "rule.elytraFireworkKeepLeashConnection.extra.1": "This rule only exists in Minecraft >= 1.21.6",

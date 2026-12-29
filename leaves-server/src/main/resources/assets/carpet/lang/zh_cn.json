@@ -457,7 +457,7 @@
   "rule.easyMineDragonEgg.name": "轻松挖掘龙蛋",
   "rule.easyRefreshTrades.desc": "主手未持绿宝石块时，与没有经验的新手村民交易会重新生成已有交易。先判定快速升级。",
   "rule.easyRefreshTrades.name": "快速刷新交易",
-  "rule.easyWitherSkeletonSkullDrop.desc": "凋灵骷髅死亡时保底掉落一个头颅，已有头颅时不重复追加。",
+  "rule.easyWitherSkeletonSkullDrop.desc": "凋灵骷髅死亡后额外掉落一枚头颅，与普通战利品独立。死亡或额外掉落被插件取消时不会生成该头颅。",
   "rule.easyWitherSkeletonSkullDrop.name": "轻松掉落凋零骷髅头",
   "rule.elytraFireworkKeepLeashConnection.desc": "使用烟花为鞘翅加速时保留拴绳连接，与 Leaves 的对应开关兼容。",
   "rule.elytraFireworkKeepLeashConnection.extra.0": "注意：该规则不会阻止因相对距离过远而导致的栓绳断开",

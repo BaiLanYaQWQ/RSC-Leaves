@@ -42,6 +42,9 @@ final class CompatCounterMobTest implements Listener {
     private boolean cancelSpawn;
     private Creeper last;
     private Witch dying;
+    private WitherSkeleton skeleton;
+    private boolean vetoSkeleton;
+    private int normalSkulls, extraSkulls;
 
     CompatCounterMobTest(CompatCounterTest test) {
         this.test = test;
@@ -64,7 +67,21 @@ final class CompatCounterMobTest implements Listener {
         }
     }
 
+    @EventHandler public void extraSkull(org.bukkit.event.entity.EntityDropItemEvent event) {
+        if (((CraftEntity) event.getEntity()).getHandle() != skeleton) return;
+        if (event.getItemDrop().getItemStack().getType() == Material.WITHER_SKELETON_SKULL) extraSkulls++;
+        event.setCancelled(true); // this is the separate post-death drop
+    }
+
     @EventHandler public void death(EntityDeathEvent event) {
+        if (((CraftEntity) event.getEntity()).getHandle() == skeleton) {
+            for (var item : event.getDrops()) {
+                if (item.getType() == Material.WITHER_SKELETON_SKULL) normalSkulls += item.getAmount();
+            }
+            event.getDrops().clear();
+            if (vetoSkeleton) event.setCancelled(true);
+            return;
+        }
         if (((CraftEntity) event.getEntity()).getHandle() != dying) return;
         for (var drop : event.getDrops()) {
             if (drop.getType() == Material.REDSTONE) redstone += drop.getAmount();
@@ -135,6 +152,32 @@ final class CompatCounterMobTest implements Listener {
         return mob.deathDropItems.stream().filter(drop -> drop.item() == expected).mapToInt(drop -> drop.stack().getAmount()).sum();
     }
 
+    private void skull(boolean enabled, boolean normalLoot, boolean veto) throws Exception {
+        rules.set("easyWitherSkeletonSkullDrop", enabled);
+        normalSkulls = extraSkulls = 0;
+        vetoSkeleton = veto;
+        skeleton = new WitherSkeleton(EntityTypes.WITHER_SKELETON, level) {
+            @Override protected boolean shouldDropLoot(ServerLevel world) { return normalLoot; }
+            @Override protected void dropFromLootTable(ServerLevel world, net.minecraft.world.damagesource.DamageSource source, boolean byPlayer) {
+                spawnAtLocation(world, Items.WITHER_SKELETON_SKULL);
+            }
+        };
+        try {
+            skeleton.snapTo(test.pos, 0, 0);
+            check(level.addFreshEntity(skeleton, CreatureSpawnEvent.SpawnReason.CUSTOM), "skull fixture");
+            skeleton.die(skeleton.damageSources().generic());
+            check(normalSkulls == (normalLoot ? 1 : 0) && extraSkulls == (enabled && !veto ? 1 : 0),
+                "normal and additional skulls " + enabled + "/" + normalLoot + "/" + veto + ": " + normalSkulls + "/" + extraSkulls);
+            if (!veto) {
+                skeleton.die(skeleton.damageSources().generic());
+                check(extraSkulls == (enabled ? 1 : 0), "repeated die cannot duplicate the extra skull");
+            }
+        } finally {
+            skeleton.discard();
+            skeleton = null;
+        }
+    }
+
     private void drops() throws Exception {
         var golem = new IronGolem(EntityTypes.IRON_GOLEM, level);
         golem.deathDropItems = new ArrayList<>();
@@ -146,13 +189,10 @@ final class CompatCounterMobTest implements Listener {
         check(count(golem, Items.POPPY) == 0 && count(golem, Items.IRON_INGOT) == 1, "flower filter");
         rules.set("ironGolemNoDropFlower", false);
 
-        var skeleton = new WitherSkeleton(EntityTypes.WITHER_SKELETON, level);
-        skeleton.deathDropItems = new ArrayList<>();
-        rules.set("easyWitherSkeletonSkullDrop", true);
-        CarpetMobDrops.apply(skeleton, level);
-        CarpetMobDrops.apply(skeleton, level);
-        check(count(skeleton, Items.WITHER_SKELETON_SKULL) == 1, "duplicate guaranteed skull");
-        rules.set("easyWitherSkeletonSkullDrop", false);
+        skull(true, true, false);
+        skull(true, false, false);
+        skull(true, true, true);
+        skull(false, true, false);
 
         var piglin = new ZombifiedPiglin(EntityTypes.ZOMBIFIED_PIGLIN, level);
         piglin.deathDropItems = new ArrayList<>();

@@ -7,7 +7,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.entity.monster.Witch;
-import net.minecraft.world.entity.monster.skeleton.WitherSkeleton;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -30,11 +29,6 @@ public final class CarpetMobDrops {
         if (mob.deathDropItems == null) return;
         if (mob instanceof IronGolem && GeneralCompatConfig.ironGolemNoDropFlower) {
             mob.deathDropItems.removeIf(drop -> drop.item() == Items.POPPY);
-        } else if (mob instanceof WitherSkeleton && GeneralCompatConfig.easyWitherSkeletonSkullDrop) {
-            // A successful normal loot roll or a charged creeper has already guaranteed the skull.
-            if (mob.deathDropItems.stream().noneMatch(drop -> drop.item() == Items.WITHER_SKELETON_SKULL)) {
-                mob.spawnAtLocation(level, Items.WITHER_SKELETON_SKULL);
-            }
         } else if (mob instanceof Witch) {
             addDust(mob, level, Items.REDSTONE, GeneralCompatConfig.witchRedstoneDustDropController);
             addDust(mob, level, Items.GLOWSTONE_DUST, GeneralCompatConfig.witchGlowstoneDustDropController);
