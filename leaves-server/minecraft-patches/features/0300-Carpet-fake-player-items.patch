@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 13:56:00 +0800
+Subject: [PATCH] Carpet fake player pickup and death protection supplies
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 85011b463fe9e05321b40e6b1925c9ab98ae7387..93567c2c0f16a67ed9516f1c10c1df46f19af939 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -1805,6 +1805,7 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+         } else {
+             if (!itemStack.isEmpty() && protectionItem != null && event.isShrink()) { // Paper - only reduce item if actual totem was found // Leaves - can dont shrink
+                 itemStack.shrink(1);
++                if (this instanceof org.leavesmc.leaves.bot.ServerBot bot) bot.carpetAfterUse(usedHand, protectionItem); // Leaves - Carpet
+             }
+             // Paper start - fix NPE when pre-cancelled EntityResurrectEvent is uncancelled
+             // restore the previous behavior in that case by defaulting to vanilla's totem of undying effect
+diff --git a/net/minecraft/world/entity/item/ItemEntity.java b/net/minecraft/world/entity/item/ItemEntity.java
+index 7b0747c25dc9af4af8309b1a214b9aa789aa546e..68a292e3260f1ac79b6f7b423212089a7847f073 100644
+--- a/net/minecraft/world/entity/item/ItemEntity.java
++++ b/net/minecraft/world/entity/item/ItemEntity.java
+@@ -438,6 +438,7 @@ public class ItemEntity extends Entity implements TraceableEntity, ChangePublish
+ 
+     @Override
+     public void playerTouch(final Player player) {
++        if (player instanceof org.leavesmc.leaves.bot.ServerBot bot && !bot.allowsCarpetPickup()) return; // Leaves - Carpet AMS
+         if (!this.level().isClientSide()) {
+             ItemStack itemStack = this.getItem();
+             Item item = itemStack.getItem();

@@ -28,12 +28,20 @@ public final class CarpetConfigLifecycle {
     public static void init(Path leavesFile) {
         file = leavesFile.toAbsolutePath().resolveSibling("carpet/general.yml");
         prepareReload().run();
+        CarpetRuntime.start();
         new CarpetCompatCommand().register();
     }
 
     static boolean initialized() { return yaml != null; }
 
     public static Object savedValue(String name) { return saved.get(name); }
+
+    static void validateLive(String name, Object value) {
+        var candidate = new HashMap<String, Object>();
+        for (String key : CarpetRuleRegistry.names()) candidate.put(key, get(key).value());
+        candidate.put(name, value);
+        CarpetRuleRegistry.validateTogether(candidate);
+    }
 
     static void save(CarpetRuleRegistry.Binding binding, Object value) {
         var candidate = new HashMap<>(saved);
@@ -141,6 +149,7 @@ public final class CarpetConfigLifecycle {
                 binding.apply(value);
             }
         });
+        CarpetServerProtocol.CarpetRules.refreshPca();
         if (!startup) {
             CarpetServerProtocol.refreshSessions();
             CarpetRuleObservers.changed(previous, Cause.RELOAD);

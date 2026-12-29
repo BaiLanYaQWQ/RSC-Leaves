@@ -1467,6 +1467,16 @@ public final class GeneralCompatConfig {
             || creativeOpenContainerForcibly && player.isCreative();
     }
 
+    public static int normalizedTickCommandPermission() {
+        return switch (tickCommandPermission.toLowerCase(java.util.Locale.ROOT)) {
+            case "true", "0" -> 0;
+            case "1" -> 1;
+            case "ops", "2" -> 2;
+            case "3" -> tickCommandCarpetfied ? 2 : 3;
+            default -> 4;
+        };
+    }
+
     public static int normalizedTntFuseDuration() {
         return Math.clamp(tntFuseDuration, 0, Short.MAX_VALUE);
     }

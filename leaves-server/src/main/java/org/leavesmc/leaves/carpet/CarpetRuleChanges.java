@@ -16,7 +16,7 @@ final class CarpetRuleChanges {
         return name.equals("removed") || name.equals("carpetCommandPermissionLevel");
     }
 
-    static String change(String name, String text, Cause cause, CarpetTranslations language) {
+    static String change(String name, String text, Cause cause, CarpetTranslations language, boolean persist) {
         if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("Carpet requires the server thread");
         var binding = get(name);
         if (readOnly(name)) {
@@ -28,13 +28,22 @@ final class CarpetRuleChanges {
         } catch (NumberFormatException invalid) {
             throw new CarpetTranslations.RuleError("error.invalidValue", name);
         }
+        if (name.equals("microTimingDyeMarker") && value.equals("clear")) {
+            return "microTimingDyeMarker = clear (" + org.leavesmc.leaves.carpet.tis.TisMicroTimingMarkers.clear() + ")";
+        }
+        if (binding.restart() && !persist) {
+            throw new IllegalArgumentException(name + " requires setDefault and a restart");
+        }
         Object old = binding.value();
-        if (!value.equals(CarpetConfigLifecycle.savedValue(name))) {
+        boolean save = persist && !value.equals(CarpetConfigLifecycle.savedValue(name));
+        boolean apply = !binding.restart() && !old.equals(value);
+        if (apply) CarpetConfigLifecycle.validateLive(name, value);
+        if (save || apply) {
             if (CarpetConfigHooks.SHARED.containsKey(name)) {
-                CarpetConfigHooks.shared(name).set(format(value), cause);
+                CarpetConfigHooks.shared(name).set(format(value), cause, save);
             } else {
-                CarpetConfigLifecycle.save(binding, value);
-                if (!binding.restart()) {
+                if (save) CarpetConfigLifecycle.save(binding, value);
+                if (apply) {
                     binding.apply(value);
                     CarpetRuleObservers.changed(Map.of(name, old), cause);
                 }
@@ -43,11 +52,11 @@ final class CarpetRuleChanges {
         return name + " = " + format(value) + (binding.restart() && !value.equals(old) ? " (" + language.tr("menu.restart") + ")" : "");
     }
 
-    static void applyShared(String name, Object value, Cause cause) {
+    static void applyShared(String name, Object value, Cause cause, boolean persist) {
         var binding = get(name);
         Object old = binding.value();
+        if (persist) CarpetConfigLifecycle.sharedChanged(name, value);
         if (old.equals(value)) return;
-        CarpetConfigLifecycle.sharedChanged(name, value);
         binding.apply(value);
         CarpetRuleObservers.changed(Map.of(name, old), cause);
     }

@@ -1,8 +1,7 @@
 package org.leavesmc.leaves.protocol;
 
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -13,20 +12,20 @@ import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 import org.leavesmc.leaves.LeavesConfig;
 import org.leavesmc.leaves.LeavesLogger;
-import org.leavesmc.leaves.carpet.CarpetCompatCommand;
+import org.leavesmc.leaves.carpet.CarpetClientCommandResult;
 import org.leavesmc.leaves.carpet.CarpetRuleRegistry;
 import org.leavesmc.leaves.carpet.CarpetTranslations;
-import org.leavesmc.leaves.event.carpet.CarpetRuleChangeEvent.Cause;
+import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 import org.leavesmc.leaves.protocol.core.LeavesCustomPayload;
 import org.leavesmc.leaves.protocol.core.LeavesProtocol;
 import org.leavesmc.leaves.protocol.core.ProtocolHandler;
 import org.leavesmc.leaves.protocol.core.ProtocolUtils;
 
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @LeavesProtocol.Register(namespace = "carpet")
 public class CarpetServerProtocol implements LeavesProtocol {
@@ -37,7 +36,11 @@ public class CarpetServerProtocol implements LeavesProtocol {
     private static final String HI = "69";
     private static final String HELLO = "420";
 
-    private static final Set<ServerPlayer> activePlayers = new HashSet<>();
+    private static final int MAX_COMMAND = 16_384;
+    private static final int MAX_ID = 1_024;
+
+    private record ClientSession(ServerPlayer player, String version) {}
+    private static final Map<UUID, ClientSession> clients = new ConcurrentHashMap<>();
 
     @Contract("_ -> new")
     public static Identifier id(String path) {
@@ -46,6 +49,7 @@ public class CarpetServerProtocol implements LeavesProtocol {
 
     @ProtocolHandler.PlayerJoin
     public static void onPlayerJoin(ServerPlayer player) {
+        if (!LeavesConfig.protocol.leavesCarpetSupport) return;
         CompoundTag data = new CompoundTag();
         data.putString(HI, VERSION);
         ProtocolUtils.sendPayloadPacket(player, new CarpetPayload(data));
@@ -53,28 +57,32 @@ public class CarpetServerProtocol implements LeavesProtocol {
 
     @ProtocolHandler.PlayerLeave
     public static void onPlayerLeave(ServerPlayer player) {
-        activePlayers.remove(player);
+        clients.computeIfPresent(player.getUUID(), (id, session) -> session.player == player ? null : session);
     }
 
     @ProtocolHandler.PayloadReceiver(payload = CarpetPayload.class)
     private static void handleHello(ServerPlayer player, CarpetPayload payload) {
         MinecraftServer.getServer().execute(() -> {
             if (!online(player)) return;
-            if (payload.nbt.getString(HELLO).isPresent()) {
-                if (activePlayers.add(player)) {
-                    LeavesLogger.LOGGER.info("Player {} joined with Carpet", player.getScoreboardName());
-                    sendServerData(player);
+            var hello = payload.nbt.getString(HELLO);
+            if (hello.isPresent()) {
+                String version = hello.get();
+                if (version.length() > 256 || version.chars().anyMatch(Character::isISOControl)) return;
+                ClientSession old = clients.put(player.getUUID(), new ClientSession(player, version));
+                if (old == null || old.player != player) {
+                    LeavesLogger.LOGGER.info("Player {} joined with Carpet {}", player.getScoreboardName(), version);
                 }
+                sendServerData(player);
                 return;
             }
-            if (!activePlayers.contains(player)) return;
+            if (!hasClient(player)) return;
             payload.nbt.getCompound("clientCommand").ifPresent(request -> {
-                String command = request.getString("command").orElse("").strip();
+                String raw = request.getString("command").orElse("");
                 String requestId = request.getString("id").orElse("");
+                if (raw.length() > MAX_COMMAND || requestId.isEmpty() || requestId.length() > MAX_ID) return;
+                String command = raw.strip();
                 if (command.startsWith("/")) command = command.substring(1);
-                if (requestId.isEmpty() || requestId.length() > 256 || command.length() > 1160) return;
-                if (!command.equals("carpet") && !command.startsWith("carpet ")) return;
-                respond(player, requestId, command.substring(6).strip());
+                if (!command.isBlank()) respond(player, requestId, command, false);
             });
         });
     }
@@ -82,11 +90,11 @@ public class CarpetServerProtocol implements LeavesProtocol {
     @ProtocolHandler.PayloadReceiver(payload = RulePayload.class)
     private static void handleRule(ServerPlayer player, RulePayload payload) {
         MinecraftServer.getServer().execute(() -> {
-            if (!online(player) || !activePlayers.contains(player)) return;
+            if (!online(player) || !hasClient(player)) return;
             String name = payload.nbt.getString("Rule").orElse("");
             String value = payload.nbt.getString("Value").orElse("");
             if (!CarpetRuleRegistry.names().contains(name) || value.isBlank() || value.length() > 1024) return;
-            respond(player, name, name + " " + value);
+            respond(player, name, "carpet " + name + " " + value, true);
         });
     }
 
@@ -95,49 +103,82 @@ public class CarpetServerProtocol implements LeavesProtocol {
             && MinecraftServer.getServer().getPlayerList().getPlayer(player.getUUID()) == player;
     }
 
-    private static void respond(ServerPlayer player, String id, String arguments) {
-        CompoundTag result = new CompoundTag();
-        result.putString("id", id);
-        ListTag output = new ListTag();
+    private static boolean hasClient(ServerPlayer player) {
+        var session = clients.get(player.getUUID());
+        return session != null && session.player == player;
+    }
+
+    public static boolean isValidCarpetPlayer(ServerPlayer player) {
+        return LeavesConfig.protocol.leavesCarpetSupport && !GeneralCompatConfig.superSecretSetting && hasClient(player);
+    }
+
+    public static String getPlayerStatus(ServerPlayer player) {
+        ClientSession session = clients.get(player.getUUID());
+        return session != null && session.player == player && LeavesConfig.protocol.leavesCarpetSupport
+            && !GeneralCompatConfig.superSecretSetting ? "carpet " + session.version : "vanilla";
+    }
+
+    public static void sendCustomCommand(ServerPlayer player, String key, Tag tag) {
+        if (!isValidCarpetPlayer(player)) return;
+        CompoundTag data = new CompoundTag();
+        data.put(key, tag.copy());
+        MinecraftServer.getServer().execute(() -> {
+            if (isValidCarpetPlayer(player) && online(player) && !player.isRemoved()) {
+                ProtocolUtils.sendPayloadPacket(player, new CarpetPayload(data));
+            }
+        });
+    }
+
+    private static void respond(ServerPlayer player, String id, String command, boolean legacyRule) {
+        var result = new CarpetClientCommandResult(player, legacyRule);
         try {
-            int count = CarpetCompatCommand.run(player.getBukkitEntity(), arguments, Cause.PROTOCOL, line -> {
-                if (output.size() < 12) output.add(StringTag.valueOf(line));
-            });
-            result.putInt("return", count);
-            result.put("output", output);
-        } catch (IllegalArgumentException e) {
-            result.putInt("return", 0);
-            result.putString("error", e.getMessage());
+            player.connection.performCarpetCommand(command, result);
+        } catch (IllegalArgumentException invalid) {
+            result.fail(invalid.getMessage());
+        } catch (RuntimeException unexpected) {
+            LeavesLogger.LOGGER.warn("Carpet command failed for {}", player.getScoreboardName(), unexpected);
+            result.fail("Command failed");
         }
+        if (!online(player) || !hasClient(player)) return;
         CompoundTag response = new CompoundTag();
-        response.put("clientCommand", result);
+        response.put("clientCommand", result.snapshot(id));
         ProtocolUtils.sendPayloadPacket(player, new CarpetPayload(response));
     }
 
     public static void refreshSessions() {
         if (!LeavesConfig.protocol.leavesCarpetSupport) {
-            activePlayers.clear();
+            clients.clear();
         } else {
+            clients.values().removeIf(session -> !online(session.player));
             for (ServerPlayer player : MinecraftServer.getServer().getPlayerList().getPlayers()) {
-                if (!activePlayers.contains(player)) onPlayerJoin(player);
+                if (!hasClient(player)) onPlayerJoin(player);
             }
         }
     }
 
+    public static void shutdown() {
+        clients.clear();
+    }
+
     public static void broadcast(Set<String> names) {
-        if (!LeavesConfig.protocol.leavesCarpetSupport || activePlayers.isEmpty()) return;
-        activePlayers.removeIf(player -> !online(player));
+        if (clients.isEmpty() || !LeavesConfig.protocol.leavesCarpetSupport || GeneralCompatConfig.superSecretSetting) return;
+        clients.values().removeIf(session -> !online(session.player));
+        // A player may have missed several updates while rule broadcasts were disabled.
+        if (names.contains("superSecretSetting")) {
+            clients.values().forEach(session -> sendServerData(session.player));
+            return;
+        }
         if (names.contains("language") && CarpetTranslations.automatic()) {
-            activePlayers.forEach(player -> sendRules(player, names, false));
+            clients.values().forEach(session -> sendRules(session.player, names, false));
             return;
         }
         CompoundTag data = new CompoundTag();
         CarpetRules.write(data, names, false, CarpetTranslations.languageFor(null));
-        activePlayers.forEach(player -> ProtocolUtils.sendPayloadPacket(player, new CarpetPayload(data)));
+        clients.values().forEach(session -> ProtocolUtils.sendPayloadPacket(session.player, new CarpetPayload(data)));
     }
 
     public static void onLocaleChange(ServerPlayer player) {
-        if (CarpetTranslations.automatic() && activePlayers.contains(player) && online(player)) {
+        if (CarpetTranslations.automatic() && isValidCarpetPlayer(player) && online(player)) {
             sendRules(player, Set.of("language"), false);
         }
     }
@@ -157,39 +198,103 @@ public class CarpetServerProtocol implements LeavesProtocol {
         return LeavesConfig.protocol.leavesCarpetSupport;
     }
 
-    public static class CarpetRules {
-
-        private static final Map<String, CarpetRule> rules = new HashMap<>();
+    public static final class CarpetRules {
+        // This holder may be initialized by a Leaves validator before config and the server are ready.
+        private static final Map<RuleKey, CarpetRule> external = new ConcurrentHashMap<>();
+        private record RuleKey(String manager, String name) {}
+        private static int batching;
+        private static boolean dirty;
 
         public static void write(@NotNull CompoundTag tag) {
             write(tag, CarpetRuleRegistry.names(), true, CarpetTranslations.languageFor(null));
         }
 
-        private static void write(CompoundTag tag, Set<String> names, boolean includeExternal, String language) {
-            CompoundTag rulesNbt = new CompoundTag();
+        private static void write(CompoundTag tag, Set<String> names, boolean full, String language) {
+            CompoundTag rules = new CompoundTag();
             for (String name : names) {
                 if (name.equals("removed")) continue;
                 var binding = CarpetRuleRegistry.get(name);
+                String value = switch (name) {
+                    case "language" -> language; // The client has no "auto" option.
+                    case "defaultLoggers" -> CarpetLoggerProtocol.serializeConfiguredDefaults(GeneralCompatConfig.defaultLoggers);
+                    default -> CarpetRuleRegistry.format(binding.value());
+                };
+                // Keep the original Leaves manager first, even when Lophine has an additional alias.
                 String manager = switch (binding.section()) {
                     case "ams" -> "carpetamsaddition";
                     case "org" -> "carpetorgaddition";
                     case "tis" -> "carpettisaddition";
                     default -> "carpet";
                 };
-                // The upstream rule is strict: never expose our local "auto" selector to a modded client.
-                String value = name.equals("language") ? language : CarpetRuleRegistry.format(binding.value());
-                new CarpetRule(manager, name, value).writeNBT(rulesNbt);
+                emit(rules, manager, name, value);
+                if (!manager.equals("carpet") && !name.equals("dropperNoItemCost") && !name.equals("blockHardnessSyncProtocol")) {
+                    emit(rules, "carpet", name, value);
+                }
+                // Cross-module names in Lophine 26.3's CarpetProtocalDataBase.
+                String alias = switch (name) {
+                    case "optimizedDragonRespawn" -> "carpettisaddition";
+                    case "hopperNoItemCost", "simpleInGameCalculator" -> "carpetorgaddition";
+                    case "fakePlayerResident", "openFakePlayerInventory", "fakePlayerAutoReplaceTool",
+                         "fakePlayerAutoReplenishment", "fakePlayerAutoFish", "fakePlayerReloadAction" -> "lophine";
+                    case "fakePlayerAutoReplenishmentFormShulkerBox" -> "carpetamsaddition";
+                    default -> null;
+                };
+                if (alias != null && !alias.equals(manager)) emit(rules, alias, name, value);
             }
-            if (includeExternal) rules.values().forEach(rule -> rule.writeNBT(rulesNbt));
-
-            tag.put("Rules", rulesNbt);
+            if (full) external.values().forEach(rule -> rule.writeNBT(rules));
+            tag.put("Rules", rules);
         }
 
-        public static void register(CarpetRule rule) {
-            if (!rules.containsKey(rule.name) || !rules.get(rule.name).equals(rule)) {
-                rules.put(rule.name, rule);
-                activePlayers.forEach(CarpetServerProtocol::sendServerData);
+        private static void emit(CompoundTag rules, String manager, String name, String value) {
+            if (manager.equals("carpettisaddition")) {
+                value = switch (name) {
+                    case "tickCommandPermission" -> Integer.toString(GeneralCompatConfig.normalizedTickCommandPermission());
+                    case "tntFuseDuration" -> Integer.toString(GeneralCompatConfig.normalizedTntFuseDuration());
+                    default -> value;
+                };
             }
+            new CarpetRule(manager, name, value).writeNBT(rules);
+        }
+
+        public static void refreshPca() {
+            beginBatch();
+            try {
+                register(CarpetRule.of("pca", "pcaSyncProtocol", LeavesConfig.protocol.pca.enable));
+                register(CarpetRule.of("pca", "pcaSyncPlayerEntity", LeavesConfig.protocol.pca.syncPlayerEntity));
+            } finally {
+                endBatch();
+            }
+        }
+
+        public static synchronized void beginBatch() {
+            batching++;
+        }
+
+        public static synchronized void endBatch() {
+            if (batching > 0 && --batching == 0 && dirty) markDirty();
+        }
+
+        public static synchronized void register(CarpetRule rule) {
+            if (!rule.equals(external.put(new RuleKey(rule.identifier, rule.name), rule))) markDirty();
+        }
+
+        public static synchronized void clear() {
+            if (external.isEmpty()) return;
+            external.clear();
+            markDirty();
+        }
+
+        public static boolean hasRules() {
+            return !external.isEmpty() || !CarpetRuleRegistry.names().isEmpty();
+        }
+
+        private static void markDirty() {
+            dirty = batching != 0;
+            if (dirty || clients.isEmpty()) return;
+            MinecraftServer.getServer().execute(() -> {
+                if (!LeavesConfig.protocol.leavesCarpetSupport || GeneralCompatConfig.superSecretSetting) return;
+                for (var client : clients.values()) if (online(client.player)) sendServerData(client.player);
+            });
         }
     }
 
@@ -205,6 +310,36 @@ public class CarpetServerProtocol implements LeavesProtocol {
         @Contract("_, _, _ -> new")
         public static CarpetRule of(String identifier, String name, boolean value) {
             return new CarpetRule(identifier, name, Boolean.toString(value));
+        }
+
+        @NotNull
+        @Contract("_, _, _ -> new")
+        public static CarpetRule of(String identifier, String name, int value) {
+            return new CarpetRule(identifier, name, Integer.toString(value));
+        }
+
+        @NotNull
+        @Contract("_, _, _ -> new")
+        public static CarpetRule of(String identifier, String name, long value) {
+            return new CarpetRule(identifier, name, Long.toString(value));
+        }
+
+        @NotNull
+        @Contract("_, _, _ -> new")
+        public static CarpetRule of(String identifier, String name, float value) {
+            return new CarpetRule(identifier, name, Float.toString(value));
+        }
+
+        @NotNull
+        @Contract("_, _, _ -> new")
+        public static CarpetRule of(String identifier, String name, double value) {
+            return new CarpetRule(identifier, name, Double.toString(value));
+        }
+
+        @NotNull
+        @Contract("_, _, _ -> new")
+        public static CarpetRule of(String identifier, String name, String value) {
+            return new CarpetRule(identifier, name, value);
         }
 
         public void writeNBT(@NotNull CompoundTag rules) {

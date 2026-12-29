@@ -21,6 +21,10 @@ public record VerifiedConfig(ConfigValidator<? super Object> validator, boolean 
     }
 
     public void set(String stringValue, Cause cause) throws IllegalArgumentException {
+        set(stringValue, cause, true);
+    }
+
+    public void set(String stringValue, Cause cause, boolean persist) throws IllegalArgumentException {
         Object value;
         try {
             value = validator.stringConvert(stringValue);
@@ -31,19 +35,21 @@ public record VerifiedConfig(ConfigValidator<? super Object> validator, boolean 
         validator.verify(this.get(), value);
 
         try {
-            Object previous = LeavesConfig.config.get(path);
-            LeavesConfig.config.set(path, validator.saveConvert(value));
-            try {
-                LeavesConfig.saveChecked();
-            } catch (IOException e) {
-                LeavesConfig.config.set(path, previous);
-                throw new IllegalArgumentException("Cannot save " + path, e);
+            if (persist) {
+                Object previous = LeavesConfig.config.get(path);
+                LeavesConfig.config.set(path, validator.saveConvert(value));
+                try {
+                    LeavesConfig.saveChecked();
+                } catch (IOException e) {
+                    LeavesConfig.config.set(path, previous);
+                    throw new IllegalArgumentException("Cannot save " + path, e);
+                }
             }
             if (lock) {
                 throw new IllegalArgumentException("locked, will load after restart");
             }
             field.set(upstreamField, value);
-            CarpetConfigHooks.afterSet(this, cause);
+            CarpetConfigHooks.afterSet(this, cause, persist);
         } catch (IllegalAccessException e) {
             throw new IllegalArgumentException(e.getMessage());
         }

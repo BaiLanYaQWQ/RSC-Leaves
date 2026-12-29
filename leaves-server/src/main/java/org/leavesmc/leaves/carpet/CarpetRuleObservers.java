@@ -15,7 +15,19 @@ final class CarpetRuleObservers {
 
     static void changed(Map<String, Object> previous, CarpetRuleChangeEvent.Cause cause) {
         if (previous.isEmpty()) return;
-        CarpetServerProtocol.broadcast(previous.keySet());
+        var updates = new java.util.HashSet<>(previous.keySet());
+        if (previous.containsKey("tickCommandCarpetfied")) updates.add("tickCommandPermission");
+        if (previous.containsKey("defaultLoggers")) {
+            org.leavesmc.leaves.protocol.CarpetLoggerProtocol.refreshConfiguredDefaults(false);
+        }
+        if (previous.containsKey("microTiming")) org.leavesmc.leaves.carpet.tis.TisMicroTiming.ruleChanged();
+        if (previous.containsKey("commandTrackAI") && GeneralCompatConfig.commandTrackAI.equals("false")) {
+            CarpetMobAI.resetTrackers();
+        }
+        if (previous.containsKey("hopperXpCounters") || previous.containsKey("hopperCounters")
+                || previous.containsKey("hopperCountersUnlimitedSpeed") || previous.containsKey("hopperNoItemCost")
+                || previous.containsKey("hopperSuctionDisabled")) CarpetCounterCommand.refresh();
+        CarpetServerProtocol.broadcast(updates);
         if (previous.containsKey("viewDistance") || previous.containsKey("simulationDistance")) {
             for (var level : MinecraftServer.getServer().getAllLevels()) {
                 if (previous.containsKey("viewDistance")) {
@@ -28,9 +40,11 @@ final class CarpetRuleObservers {
                 }
             }
         }
-        if (previous.containsKey("commandPlayer") || previous.containsKey("carpetCommandPermissionLevel") || previous.containsKey("commandTick")
-                || previous.containsKey("perfPermissionLevel") || previous.containsKey("commandDistance") || previous.containsKey("commandInfo")
-                || previous.containsKey("commandProfile") || previous.containsKey("commandScript") || previous.containsKey("commandScriptACE")) {
+        if (updates.stream().anyMatch(name -> name.startsWith("command") || name.startsWith("playerCommand")
+                || name.startsWith("tick") || name.endsWith("Permission") || name.endsWith("PermissionLevel")
+                || name.equals("fakePlayerRemoteSpawning") || name.equals("opPlayerNoCheat")
+                || name.equals("preventAdministratorCheat") || name.equals("ultraSecretSetting")
+                || name.equals("hopperCounters") || name.equals("hopperXpCounters"))) {
             Bukkit.getOnlinePlayers().forEach(org.bukkit.entity.Player::updateCommands);
         }
         previous.forEach((name, old) -> new CarpetRuleChangeEvent(name, format(old),

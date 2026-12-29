@@ -34,6 +34,7 @@ public abstract class AbstractBotAction<E extends AbstractBotAction<E>> {
     private int initialTickDelay;
     private int initialTickInterval;
     private int initialNumber;
+    private int carpetPerTick = 1;
 
     private int tickToNext;
     private int numberRemaining;
@@ -91,7 +92,28 @@ public abstract class AbstractBotAction<E extends AbstractBotAction<E>> {
         return this.arguments;
     }
 
+    public void setCarpetPerTick(int count) {
+        this.carpetPerTick = Math.clamp(count, 1, 64);
+    }
+
+    public int getCarpetPerTick() {
+        return this.carpetPerTick;
+    }
+
     public void tryTick(ServerBot bot) {
+        if (!bot.isCarpetBot() || this.carpetPerTick == 1 || this.tickToNext > 0) {
+            this.tryOnce(bot);
+            return;
+        }
+        // Each input follows the same event and cancellation path as a single scheduled click.
+        for (int i = 0; i < this.carpetPerTick; i++) {
+            if (bot.isRemoved() || bot.hasDisconnected()) return;
+            this.tryOnce(bot);
+            if (this.cancel || this.tickToNext > 0 || this.numberRemaining == 0) break;
+        }
+    }
+
+    private void tryOnce(ServerBot bot) {
         if (this.numberRemaining == 0) {
             this.stop(bot, BotActionStopEvent.Reason.DONE);
             return;
@@ -106,7 +128,7 @@ public abstract class AbstractBotAction<E extends AbstractBotAction<E>> {
             BotActionExecuteEvent event = new BotActionExecuteEvent(bot.getBukkitEntity(), name, uuid);
 
             event.callEvent();
-            if (bot.isCarpetBot() && this.cancel) {
+            if (bot.isCarpetBot() && (this.cancel || bot.isRemoved() || bot.hasDisconnected())) {
                 this.stop(bot, BotActionStopEvent.Reason.PLUGIN);
                 return;
             }
@@ -161,6 +183,7 @@ public abstract class AbstractBotAction<E extends AbstractBotAction<E>> {
             nbt.putInt("initialTickDelay", this.initialTickDelay);
             nbt.putInt("initialTickInterval", this.initialTickInterval);
             nbt.putInt("initialNumber", this.initialNumber);
+            if (this.carpetPerTick > 1) nbt.putInt("carpetPerTick", this.carpetPerTick);
 
             nbt.putInt("tickToNext", this.tickToNext);
             nbt.putInt("numberRemaining", this.numberRemaining);
@@ -174,6 +197,7 @@ public abstract class AbstractBotAction<E extends AbstractBotAction<E>> {
         this.initialTickDelay = nbt.getIntOr("initialTickDelay", 0);
         this.initialTickInterval = nbt.getIntOr("initialTickInterval", 0);
         this.initialNumber = nbt.getIntOr("initialNumber", 0);
+        this.setCarpetPerTick(nbt.getIntOr("carpetPerTick", 1));
 
         this.tickToNext = nbt.getIntOr("tickToNext", 0);
         this.numberRemaining = nbt.getIntOr("numberRemaining", 0);

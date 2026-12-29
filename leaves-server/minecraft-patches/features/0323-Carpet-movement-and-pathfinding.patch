@@ -1,0 +1,116 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Carpet movement and pathfinding logs and lifetime selectors
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+
+diff --git a/net/minecraft/commands/arguments/selector/EntitySelector.java b/net/minecraft/commands/arguments/selector/EntitySelector.java
+index faee912129c2cc6303b494523efcee599e856161..7f978578ac8b9e9438fab322379774bdfea32fdf 100644
+--- a/net/minecraft/commands/arguments/selector/EntitySelector.java
++++ b/net/minecraft/commands/arguments/selector/EntitySelector.java
+@@ -118,6 +118,25 @@
+         return this.usesSelector;
+     }
+ 
++    public boolean carpetMatchesMovement(Entity entity, Vec3 sourcePosition, ServerLevel sourceLevel,
++                                         UUID sourceId, FeatureFlagSet enabledFeatures) {
++        if (entity instanceof org.leavesmc.leaves.replay.ServerPhotographer) return false;
++        if (this.playerName != null) {
++            return entity instanceof ServerPlayer player && player.getGameProfile().name().equalsIgnoreCase(this.playerName);
++        }
++        if (this.entityUUID != null) return this.entityUUID.equals(entity.getUUID());
++        if (this.currentEntity && (sourceId == null || !sourceId.equals(entity.getUUID()))) return false;
++        if (this.worldLimited && entity.level() != sourceLevel) return false;
++        if (!this.includesEntities && !(entity instanceof ServerPlayer)) return false;
++        if (this.type.tryCast(entity) == null) return false;
++        Vec3 anchor = this.position.apply(sourcePosition);
++        return this.getPredicate(anchor, this.getAbsoluteAabb(anchor), enabledFeatures).test(entity);
++    }
++
++    public boolean carpetSupportsLifetimeFilter() {
++        return this.includesEntities && this.playerName == null;
++    }
++
+     private void checkPermissions(final CommandSourceStack sender) throws CommandSyntaxException {
+         if (!sender.bypassSelectorPermissions && this.usesSelector && !sender.hasPermission(Permissions.COMMANDS_ENTITY_SELECTORS, "minecraft.command.selector")) { // CraftBukkit // Paper - add bypass for selector perms
+             throw EntityArgument.ERROR_SELECTORS_NOT_ALLOWED.create();
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index 3d6a3335002ed57d8cdca3cbdd434966200009b8..20021bd8228de9c50086605302a2c65e3f0b3149 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -1182,6 +1182,8 @@
+         }
+ 
+         final Vec3 originalMovement = delta; // Paper - Expose pre-collision velocity
++        var carpetMovementTracker = org.leavesmc.leaves.carpet.tis.TisMovementLogger.begin(this, moverType, delta);
++        boolean carpetMovementFailed = false;
+         // Paper start - detailed watchdog information
+         ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread("Cannot move an entity off-main");
+         synchronized (this.posLock) {
+@@ -1202,6 +1204,7 @@
+         } else {
+             if (moverType == MoverType.PISTON) {
+                 delta = this.limitPistonMovement(delta);
++                if (carpetMovementTracker != null) carpetMovementTracker.modified("piston", delta);
+                 // Paper start - EAR 2
+                 this.activatedTick = Math.max(this.activatedTick, net.minecraft.server.MinecraftServer.currentTick + 20);
+                 this.activatedImmunityTick = Math.max(this.activatedImmunityTick, net.minecraft.server.MinecraftServer.currentTick + 20);
+@@ -1222,6 +1225,7 @@
+             if (this.stuckSpeedMultiplier.lengthSqr() > 1.0E-7) {
+                 if (moverType != MoverType.PISTON) {
+                     delta = delta.multiply(this.stuckSpeedMultiplier);
++                    if (carpetMovementTracker != null) carpetMovementTracker.modified("stuck speed multiplier", delta);
+                 }
+ 
+                 this.stuckSpeedMultiplier = Vec3.ZERO;
+@@ -1229,6 +1233,7 @@
+             }
+             // Paper start - ignore movement changes while inactive.
+             if (isTemporarilyActive && !(this instanceof ItemEntity) && delta == getDeltaMovement() && moverType == MoverType.SELF) {
++                if (carpetMovementTracker != null) carpetMovementTracker.modified("temporarily inactive", Vec3.ZERO);
+                 setDeltaMovement(Vec3.ZERO);
+                 profiler.pop();
+                 return;
+@@ -1236,7 +1241,9 @@
+             // Paper end
+ 
+             delta = this.maybeBackOffFromEdge(delta, moverType);
++            if (carpetMovementTracker != null) carpetMovementTracker.modified("sneaking", delta);
+             Vec3 movement = this.collide(delta);
++            if (carpetMovementTracker != null) carpetMovementTracker.modified("collision", movement);
+             double movementLength = movement.lengthSqr();
+             if (movementLength > 1.0E-7 || delta.lengthSqr() - movementLength < 1.0E-7) {
+                 if (this.fallDistance != 0.0 && movementLength >= 1.0) {
+@@ -1330,10 +1337,14 @@
+             }
+         }
+         // Paper start - detailed watchdog information
++        } catch (RuntimeException | Error failure) {
++            carpetMovementFailed = true;
++            throw failure;
+         } finally {
+             synchronized (this.posLock) { // Paper
+                 this.moveVector = null;
+             } // Paper
++            if (carpetMovementTracker != null && !carpetMovementFailed) carpetMovementTracker.report();
+         }
+         // Paper end - detailed watchdog information
+     }
+diff --git a/net/minecraft/world/entity/ai/navigation/PathNavigation.java b/net/minecraft/world/entity/ai/navigation/PathNavigation.java
+index f042ddf76f3a39c389e099f09dd5cb07483d2046..7e01b16bfbe023572d7e0ba4eca8bf23b034caba 100644
+--- a/net/minecraft/world/entity/ai/navigation/PathNavigation.java
++++ b/net/minecraft/world/entity/ai/navigation/PathNavigation.java
+@@ -154,6 +154,12 @@
+     }
+ 
+     protected @Nullable Path createPath(Set<BlockPos> targets, @Nullable Entity target, int radiusOffset, boolean above, int reachRange, float maxPathLength) {
++        try (var timing = org.leavesmc.leaves.carpet.CarpetPathfindingLogger.start(this.mob, targets)) {
++            return timing.result(this.carpetFindPath(targets, target, radiusOffset, above, reachRange, maxPathLength));
++        }
++    }
++
++    private @Nullable Path carpetFindPath(Set<BlockPos> targets, @Nullable Entity target, int radiusOffset, boolean above, int reachRange, float maxPathLength) {
+         // Paper end - EntityPathfindEvent
+         if (targets.isEmpty()) {
+             return null;

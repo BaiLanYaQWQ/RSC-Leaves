@@ -20,7 +20,9 @@ public class ServerUseItemAction extends AbstractUseBotAction<ServerUseItemActio
 
     public static @NotNull InteractionResult useItem(@NotNull ServerBot bot, InteractionHand hand) {
         bot.updateItemInHand(hand);
+        var before = bot.carpetUseSnapshot(hand);
         InteractionResult result = bot.gameMode.useItem(bot, bot.level(), bot.getItemInHand(hand), hand);
+        if (result.consumesAction()) bot.carpetAfterUse(hand, before);
         if (shouldSwing(result)) {
             bot.swing(hand, bot.getItemInHand(hand).getInteractAnimation(), false);
         }

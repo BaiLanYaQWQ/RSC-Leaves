@@ -31,14 +31,16 @@ public final class CarpetConfigHooks {
         return value instanceof Enum<?> e ? e.name().toLowerCase(Locale.ROOT) : value;
     }
 
-    public static void afterSet(VerifiedConfig config, Cause cause) {
+    public static void afterSet(VerifiedConfig config, Cause cause, boolean persist) {
         if (!CarpetConfigLifecycle.initialized()) return;
         if (config.path().equals("settings.protocol.leaves-carpet-support")) {
             CarpetServerProtocol.refreshSessions();
+        } else if (config.path().startsWith("settings.protocol.pca.")) {
+            CarpetServerProtocol.CarpetRules.refreshPca();
         }
         SHARED.forEach((name, path) -> {
             if (config.path().equals(GlobalConfigManager.CONFIG_START + path)) {
-                CarpetRuleChanges.applyShared(name, read(name), cause);
+                CarpetRuleChanges.applyShared(name, read(name), cause, persist);
             }
         });
     }

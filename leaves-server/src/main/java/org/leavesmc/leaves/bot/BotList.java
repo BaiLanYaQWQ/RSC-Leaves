@@ -18,6 +18,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.npc.villager.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
@@ -25,6 +26,7 @@ import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnder
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.phys.Vec3;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
@@ -35,6 +37,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.leavesmc.leaves.LeavesConfig;
 import org.leavesmc.leaves.carpet.config.modules.FakePlayerCompatConfig;
+import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 import org.leavesmc.leaves.event.bot.BotCreateEvent;
 import org.leavesmc.leaves.event.bot.BotJoinEvent;
 import org.leavesmc.leaves.event.bot.BotLoadEvent;
@@ -63,6 +66,7 @@ public class BotList {
     private final BotDataStorage manualSaveDataStorage;
     private final BotDataStorage resumeDataStorage;
     private final BotDataStorage carpetDataStorage;
+    private final CarpetBotIdentity carpetIdentity;
 
     private BotDataStorage resumeStorage(ServerBot bot) {
         return bot.isCarpetBot() ? this.carpetDataStorage : this.resumeDataStorage;
@@ -76,6 +80,7 @@ public class BotList {
 
     public BotList(@NotNull MinecraftServer server) {
         this.server = server;
+        this.carpetIdentity = new CarpetBotIdentity(server);
         this.manualSaveDataStorage = new BotDataStorage(server.storageSource, "fakeplayerdata", "fakeplayer.dat");
         this.resumeDataStorage = new BotDataStorage(server.storageSource, "resume_fakeplayerdata", "resume_fakeplayer.dat");
         this.carpetDataStorage = new BotDataStorage(server.storageSource, "carpet_fakeplayerdata", "carpet_fakeplayer.dat");
@@ -149,7 +154,9 @@ public class BotList {
         Location location = event.getCreateLocation();
         ServerLevel world = ((CraftWorld) location.getWorld()).getHandle();
 
-        GameProfile profile = createBotProfile(BotUtil.getBotUUID(state), state.fullName(), state.skin());
+        UUID id = carpet ? CarpetBotIdentity.id(state.fullName()) : BotUtil.getBotUUID(state);
+        if (carpet && this.server.getPlayerList().getPlayer(id) != null) return null;
+        GameProfile profile = createBotProfile(id, state.fullName(), state.skin());
         ServerBot bot = new ServerBot(this.server, world, profile, carpet);
         if (carpet) bot.initCarpetMode(mode, flying);
         bot.createState = state;
@@ -231,7 +238,9 @@ public class BotList {
         location = event.getSpawnLocation();
         // A plugin may have synchronously filled the last slot or claimed the name during either event.
         // Loaded bots already own their saved identity; never apply new-spawn checks to them.
-        if (bot.isCarpetBot() && save == null && !this.carpetNameAvailable(bot.getScoreboardName())) return null;
+        if (bot.isCarpetBot() && (this.server.getPlayerList().getPlayer(bot.getUUID()) != null
+                || this.server.getPlayerList().getPlayerByName(bot.getScoreboardName()) != null
+                || save == null && !this.carpetNameAvailable(bot.getScoreboardName()))) return null;
 
         bot.setServerLevel(world); // Leaves - 26.2: spawnIn renamed
         bot.gameMode.setLevel(bot.level());
@@ -247,6 +256,20 @@ public class BotList {
 
         bot.suppressTrackerForLogin = true;
         world.addNewPlayer(bot);
+        if (bot.isCarpetBot()) {
+            this.carpetIdentity.refresh(this.bots);
+            this.carpetIdentity.join(bot);
+        }
+        if (bot.isCarpetBot() && GeneralCompatConfig.fakePlayerSpawnNoKnockback) {
+            bot.setDeltaMovement(Vec3.ZERO);
+            bot.setRemainingFireTicks(0);
+            bot.fallDistance = 0.0F;
+            for (var effect : List.copyOf(bot.getActiveEffects())) {
+                if (effect.getEffect().value().getCategory() == MobEffectCategory.HARMFUL) {
+                    bot.removeEffect(effect.getEffect());
+                }
+            }
+        }
         optional.ifPresent(nbt -> {
             bot.loadAndSpawnEnderPearls(nbt);
             bot.loadAndSpawnParentVehicle(nbt);
@@ -287,6 +310,7 @@ public class BotList {
         }
 
         bot.disconnect();
+        if (bot.isCarpetBot()) this.carpetIdentity.leave(bot);
 
         this.resumeStorage(bot).removeSavedData(bot.nameAndId().name());
         if (event.shouldSave()) {
@@ -442,6 +466,7 @@ public class BotList {
     }
 
     public void networkTick() {
+        this.carpetIdentity.refresh(this.bots);
         this.bots.forEach(ServerBot::networkTick);
     }
 

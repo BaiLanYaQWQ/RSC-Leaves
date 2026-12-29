@@ -97,6 +97,9 @@ public class ServerBot extends ServerPlayer {
 
     private final boolean carpet;
     private final CarpetBotSupplies carpetSupplies;
+    // A rule can change in an action callback, between the world and network phases.
+    private int carpetEntityTick = Integer.MIN_VALUE;
+    private boolean carpetNetworkTick;
 
     public boolean isCarpetBot() {
         return this.carpet;
@@ -233,8 +236,18 @@ public class ServerBot extends ServerPlayer {
             return;
         }
 
-        if (this.getConfigValue(Configs.TICK_TYPE) == TickType.ENTITY_LIST) {
+        if (this.carpet) {
+            if (this.isRemoved() || this.hasDisconnected()) return;
+            this.carpetEntityTick = getServer().getTickCount();
+            this.carpetNetworkTick = FakePlayerCompatConfig.fakePlayerTicksLikeRealPlayer;
+            if (GeneralCompatConfig.fakePlayerHeal && this.level().getGameTime() % 40L == 0L) {
+                this.heal(1.0F);
+                this.getFoodData().eat(1, 0.0F);
+            }
+        }
+        if (this.carpet ? !this.carpetNetworkTick : this.getConfigValue(Configs.TICK_TYPE) == TickType.ENTITY_LIST) {
             this.runAction();
+            if (this.carpet && (this.isRemoved() || this.hasDisconnected())) return;
         }
 
         // copy ServerPlayer start
@@ -261,10 +274,14 @@ public class ServerBot extends ServerPlayer {
             this.setHealth(Math.min(this.getHealth() + regenAmount, this.getMaxHealth()));
         }
 
-        if (this.getConfigValue(Configs.TICK_TYPE) == TickType.ENTITY_LIST) {
+        if (this.carpet ? !this.carpetNetworkTick : this.getConfigValue(Configs.TICK_TYPE) == TickType.ENTITY_LIST) {
             this.doTick();
         }
 
+        if (!this.carpet || !this.carpetNetworkTick) this.updateBotInput();
+    }
+
+    private void updateBotInput() {
         Input input = this.getLastClientInput();
         this.setLastClientInput(
             new Input(
@@ -315,7 +332,7 @@ public class ServerBot extends ServerPlayer {
 
         this.updateIsUnderwater();
 
-        if (this.getConfigValue(Configs.TICK_TYPE) == TickType.NETWORK) {
+        if (!this.carpet && this.getConfigValue(Configs.TICK_TYPE) == TickType.NETWORK) {
             getServer().scheduleOnMain(this::runAction);
         }
 
@@ -341,10 +358,23 @@ public class ServerBot extends ServerPlayer {
 
         this.getCooldowns().tick();
         this.updatePlayerPose();
+        if (this.carpet && !this.isRemoved() && (CarpetBotSupplies.replenish() || CarpetBotSupplies.changeTools())) {
+            this.updateItemInHand(InteractionHand.MAIN_HAND);
+            this.updateItemInHand(InteractionHand.OFF_HAND);
+        }
     }
 
     public void networkTick() {
-        if (this.getConfigValue(Configs.TICK_TYPE) == TickType.NETWORK) {
+        if (this.carpet) {
+            boolean network = this.carpetEntityTick == getServer().getTickCount()
+                ? this.carpetNetworkTick : FakePlayerCompatConfig.fakePlayerTicksLikeRealPlayer;
+            if (!network || this.isRemoved() || this.hasDisconnected() || !this.isAlive()) return;
+            // MinecraftServer.tickConnection already invokes this on the main thread.
+            this.runAction();
+            if (this.isRemoved() || this.hasDisconnected()) return;
+            this.doTick();
+            this.updateBotInput();
+        } else if (this.getConfigValue(Configs.TICK_TYPE) == TickType.NETWORK) {
             this.doTick();
         }
     }
@@ -430,6 +460,36 @@ public class ServerBot extends ServerPlayer {
     public void onItemPickup(@NotNull ItemEntity item) {
         super.onItemPickup(item);
         this.updateItemInHand(InteractionHand.MAIN_HAND);
+    }
+
+    public ItemStack carpetUseSnapshot(InteractionHand hand) {
+        return this.carpet && CarpetBotSupplies.replenish() ? this.getItemInHand(hand).copy() : ItemStack.EMPTY;
+    }
+
+    public void carpetAfterUse(InteractionHand hand, ItemStack before) {
+        if (this.carpet && hand != null && !before.isEmpty()) CarpetBotSupplies.afterUse(this, hand, before, false);
+    }
+
+    @Override
+    public void onEquippedItemBroken(@NotNull ItemStack broken, @NotNull EquipmentSlot slot) {
+        super.onEquippedItemBroken(broken, slot);
+        if (this.carpet && (slot == EquipmentSlot.MAINHAND || slot == EquipmentSlot.OFFHAND)) {
+            CarpetBotSupplies.afterUse(this, slot == EquipmentSlot.MAINHAND ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND, broken, true);
+        }
+    }
+
+    @Override
+    public void completeUsingItem() {
+        if (!this.carpet || !this.isUsingItem() || !CarpetBotSupplies.replenish()) {
+            super.completeUsingItem();
+            return;
+        }
+        InteractionHand hand = this.getUsedItemHand();
+        ItemStack executing = this.getUseItem();
+        ItemStack before = executing.copy();
+        super.completeUsingItem();
+        // Keep any bowl, bottle or plugin-provided consumption result in the hand.
+        if (executing.getCount() < before.getCount()) this.carpetAfterUse(hand, before);
     }
 
     public void updateItemInHand(InteractionHand hand) {
@@ -703,6 +763,25 @@ public class ServerBot extends ServerPlayer {
 
     @Override
     public void awardStat(@NotNull Stat<?> stat) {
+        if (this.carpet) this.awardStat(stat, 1);
+    }
+
+    @Override
+    public void awardStat(@NotNull Stat<?> stat, int count) {
+        if (!this.carpet) {
+            super.awardStat(stat, count);
+        } else if (!GeneralCompatConfig.fakePlayerNoScoreboardCounter) {
+            // Keep Carpet objectives live without recording statistics against anyone's profile.
+            this.level().getCraftServer().getScoreboardManager().forAllObjectives(stat, this, score -> score.add(count));
+        }
+    }
+
+    public boolean allowsCarpetPickup() {
+        return !this.carpet || switch (GeneralCompatConfig.fakePlayerPickUpController) {
+            case "NoPickUp" -> false;
+            case "MainHandOnly" -> this.getMainHandItem().isEmpty();
+            default -> true;
+        };
     }
 
     @Override

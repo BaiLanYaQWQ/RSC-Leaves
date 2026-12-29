@@ -40,6 +40,8 @@ public class ServerUseItemAutoAction extends AbstractUseBotAction<ServerUseItemA
                         InteractionResult entityResult = useItemTo(bot, entityHitResult, hand);
                         if (entityResult instanceof InteractionResult.Success) {
                             return true;
+                        } else if (bot.isCarpetBot() && entityResult instanceof InteractionResult.Fail) {
+                            return false;
                         } else if (entityResult instanceof InteractionResult.Pass && entityHitResult.getEntity() instanceof ArmorStand) {
                             return false;
                         }

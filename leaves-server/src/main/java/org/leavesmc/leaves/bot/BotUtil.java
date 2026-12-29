@@ -76,7 +76,9 @@ public class BotUtil {
     }
 
     public static UUID getBotLevel(@NotNull String fullName, BotDataStorage botDataStorage) {
-        UUID uuid = getBotUUID(fullName);
+        // A Carpet player may have been saved under an offline UUID, even if the rule has since changed.
+        UUID uuid = botDataStorage.getSavedBotList().getCompoundOrEmpty(fullName.toLowerCase(java.util.Locale.ROOT))
+            .read("uuid", net.minecraft.core.UUIDUtil.CODEC).orElseGet(() -> getBotUUID(fullName));
         Optional<CompoundTag> tagOptional = botDataStorage.read(uuid.toString());
         if (tagOptional.isEmpty()) {
             return null;

@@ -100,9 +100,9 @@ public class HopperCounter {
     }
 
     public List<Component> format(MinecraftServer server, boolean realTime) {
-        long ticks = Math.max(realTime ? (System.currentTimeMillis() - startMillis) / 50 : server.overworld().getGameTime() - startTick, -1);
+        long ticks = Math.max(1L, realTime ? (System.currentTimeMillis() - startMillis) / 50L : server.overworld().getGameTime() - startTick);
 
-        if (startTick < 0 || ticks == -1) {
+        if (startTick < 0) {
             return Collections.singletonList(Component.text().append(coloredName, Component.text(" hasn't started counting yet")).build());
         }
 
@@ -339,7 +339,17 @@ public class HopperCounter {
     }
 
     public static void setEnabled(boolean is) {
+        if (enabled == is) return;
         enabled = is;
+        org.leavesmc.leaves.carpet.CarpetCounterCommand.refresh();
+    }
+
+    public static void resetAtShutdown() {
+        enabled = false;
+        for (var channel : COUNTERS.values()) {
+            channel.startTick = -1;
+            channel.counter.clear();
+        }
     }
 
     public static boolean isEnabled() {

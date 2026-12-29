@@ -10,8 +10,21 @@ import org.leavesmc.leaves.entity.bot.actions.CraftMountAction;
 
 import java.util.Comparator;
 import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.boat.Boat;
+import net.minecraft.world.entity.vehicle.minecart.Minecart;
 
 public class ServerMountAction extends AbstractBotAction<ServerMountAction> {
+
+    private boolean anything;
+
+    public ServerMountAction(boolean anything) {
+        this();
+        this.anything = anything;
+    }
 
     public ServerMountAction() {
         super("mount");
@@ -19,6 +32,17 @@ public class ServerMountAction extends AbstractBotAction<ServerMountAction> {
 
     @Override
     public boolean doTick(@NotNull ServerBot bot) {
+        if (bot.isCarpetBot()) {
+            var candidates = bot.level().getEntities(bot, bot.getBoundingBox().inflate(3.0, 1.0, 3.0), entity ->
+                entity != bot.getVehicle() && !(entity instanceof Player) && entity.isAlive()
+                    && (anything || entity instanceof Boat || entity instanceof Minecart || entity instanceof AbstractHorse));
+            var nearest = candidates.stream().min(Comparator.comparingDouble(bot::distanceToSqr)).orElse(null);
+            if (nearest == null) return false;
+            if (!anything && nearest instanceof AbstractHorse horse) {
+                return horse.mobInteract(bot, InteractionHand.MAIN_HAND).consumesAction();
+            }
+            return bot.startRiding(nearest, true, true);
+        }
         Location center = bot.getBukkitEntity().getLocation();
         List<Vehicle> vehicles = center.getNearbyEntitiesByType(
             Vehicle.class,
@@ -38,6 +62,19 @@ public class ServerMountAction extends AbstractBotAction<ServerMountAction> {
         }
 
         return false;
+    }
+
+    @Override
+    public @NotNull CompoundTag save(@NotNull CompoundTag tag) {
+        super.save(tag);
+        if (anything) tag.putBoolean("carpetMountAnything", true);
+        return tag;
+    }
+
+    @Override
+    public void load(@NotNull CompoundTag tag) {
+        super.load(tag);
+        anything = tag.getBooleanOr("carpetMountAnything", false);
     }
 
     @Override

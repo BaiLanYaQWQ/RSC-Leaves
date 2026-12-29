@@ -1,0 +1,439 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Track Carpet lifetime spawn and removal reasons for mobs, items, XP orbs and vehicles
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+
+diff --git a/net/minecraft/core/dispenser/DefaultDispenseItemBehavior.java b/net/minecraft/core/dispenser/DefaultDispenseItemBehavior.java
+index 71a531436d078ae91dd454aff4abf1d74fd7d832..dce6a53451f4a1abf97b3c02f23917e9ce7ceeba 100644
+--- a/net/minecraft/core/dispenser/DefaultDispenseItemBehavior.java
++++ b/net/minecraft/core/dispenser/DefaultDispenseItemBehavior.java
+@@ -87,11 +87,13 @@
+             if (dispenseBehavior != DispenseItemBehavior.NOOP && dispenseBehavior.getClass() != DefaultDispenseItemBehavior.class) {
+                 dispenseBehavior.dispense(source, eventStack);
+             } else {
++                org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawn(itemEntity, "dispensed");
+                 level.addFreshEntity(itemEntity);
+             }
+             return false;
+         }
+ 
++        org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawn(itemEntity, "dispensed");
+         level.addFreshEntity(itemEntity);
+ 
+         return true;
+diff --git a/net/minecraft/core/dispenser/MinecartDispenseItemBehavior.java b/net/minecraft/core/dispenser/MinecartDispenseItemBehavior.java
+index 138ae5e590bb95d10d55ec1dae4460af43ff9a44..3fd7b759d8d2f2524b3988243b03ff34ec827b2b 100644
+--- a/net/minecraft/core/dispenser/MinecartDispenseItemBehavior.java
++++ b/net/minecraft/core/dispenser/MinecartDispenseItemBehavior.java
+@@ -87,6 +87,7 @@
+             level, event.getVelocity().getX(), event.getVelocity().getY(), event.getVelocity().getZ(), this.entityType, EntitySpawnReason.DISPENSER, singleItemStack, null
+         );
+         if (minecart != null) {
++            org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawn(minecart, "dispensed");
+             if (level.addFreshEntity(minecart) && shrink) dispensed.shrink(1); // Paper - if entity add was successful and supposed to shrink
+             // CraftBukkit end
+         }
+diff --git a/net/minecraft/world/Containers.java b/net/minecraft/world/Containers.java
+index 37bbfdf87799eb2001770b7119bbd70e1ffd7da3..dbec8be05a37fa45d376a7b19fdb347b04120331 100644
+--- a/net/minecraft/world/Containers.java
++++ b/net/minecraft/world/Containers.java
+@@ -44,6 +44,7 @@
+             entity.setDeltaMovement(
+                 random.triangle(0.0, 0.11485000171139836), random.triangle(0.2, 0.11485000171139836), random.triangle(0.0, 0.11485000171139836)
+             );
++            org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawn(entity, "container");
+             level.addFreshEntity(entity);
+         }
+     }
+diff --git a/net/minecraft/world/effect/InfestedMobEffect.java b/net/minecraft/world/effect/InfestedMobEffect.java
+index e234c8fd39ce67b7db56b9ff3c501606ce976ba1..884e0017c58d620fe295ed7d651e5b5932d34b64 100644
+--- a/net/minecraft/world/effect/InfestedMobEffect.java
++++ b/net/minecraft/world/effect/InfestedMobEffect.java
+@@ -45,6 +45,7 @@
+             silverfish.snapTo(x, y, z, level.getRandom().nextFloat() * 360.0F, 0.0F);
+             silverfish.setDeltaMovement(new Vec3(viewDirection));
+             // CraftBukkit start
++            org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markStatusEffectSpawn(silverfish, this);
+             if (!level.addFreshEntity(silverfish, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.POTION_EFFECT)) {
+                 return;
+             }
+diff --git a/net/minecraft/world/effect/OozingMobEffect.java b/net/minecraft/world/effect/OozingMobEffect.java
+index a1bf6f11218b84d82377d8e9c3796b6b320d56c1..b4be0044e1d51d784434e3d162636eb68cf2db1d 100644
+--- a/net/minecraft/world/effect/OozingMobEffect.java
++++ b/net/minecraft/world/effect/OozingMobEffect.java
+@@ -49,6 +49,7 @@
+         if (slime != null) {
+             slime.setSize(2, true);
+             slime.snapTo(x, y, z, level.getRandom().nextFloat() * 360.0F, 0.0F);
++            org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markStatusEffectSpawn(slime, this);
+             level.addFreshEntity(slime, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.POTION_EFFECT); // CraftBukkit
+         }
+     }
+diff --git a/net/minecraft/world/entity/ExperienceOrb.java b/net/minecraft/world/entity/ExperienceOrb.java
+index de9c6d09f4df5d0586290048f64a85901db14de3..04b1ce5dbde1b43bf84561f4b5cfdc98ed9781cf 100644
+--- a/net/minecraft/world/entity/ExperienceOrb.java
++++ b/net/minecraft/world/entity/ExperienceOrb.java
+@@ -112,6 +112,7 @@
+         }
+ 
+         this.setValue(value);
++        org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markExperienceSpawn(this, reason, sourceId);
+     }
+ 
+     public ExperienceOrb(final EntityType<? extends ExperienceOrb> type, final Level level) {
+@@ -188,6 +189,7 @@
+ 
+             this.age++;
+             if (this.age >= 6000) {
++                org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removed(this, "despawn_timeout");
+                 this.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.DESPAWN); // CraftBukkit - add Bukkit remove cause
+             }
+         }
+@@ -331,6 +333,7 @@
+         this.markHurt();
+         this.health = (int)(this.health - damage);
+         if (this.health <= 0) {
++            if (this.carpetLifetimeTarget != null) this.carpetLifetimeTarget.damage(source);
+             this.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.DEATH); // CraftBukkit - add Bukkit remove cause
+         }
+ 
+@@ -375,6 +378,7 @@
+                 }
+ 
+                 player.takeXpDelay = org.bukkit.craftbukkit.event.CraftEventFactory.callPlayerXpCooldownEvent(player, 2, org.bukkit.event.player.PlayerExpCooldownChangeEvent.ChangeReason.PICKUP_ORB).getNewCooldown(); // CraftBukkit - entity.takeXpDelay = 2;
++                org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removed(this, "mob_pickup", org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.related(player, "pickerType"));
+                 player.take(this, 1);
+                 int remaining = this.repairPlayerItems(serverPlayer, this.getValue());
+                 if (remaining > 0) {
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 93776f2dd6bb02e8207eaca3d0513dbb3e537dc3..71f1feab07c60de900d8858ca71f515e382ed248 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -877,6 +877,7 @@
+                 }
+             }
+             // CraftBukkit end
++            org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawn(entity, "mob_throw", org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.related(this, "throwerType"));
+             this.level().addFreshEntity(entity);
+         }
+ 
+@@ -1897,6 +1898,7 @@
+                     return;
+                 }
+ 
++                if (this.carpetLifetimeTarget != null) this.carpetLifetimeTarget.damage(source);
+                 afterEvent.run();
+                 // Paper end
+ 
+@@ -1938,6 +1940,7 @@
+                         return;
+                     }
+                     // CraftBukkit end
++                    org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markMobDrop(itemEntity, this);
+                     this.level().addFreshEntity(itemEntity);
+                 }
+             }
+diff --git a/net/minecraft/world/entity/Mob.java b/net/minecraft/world/entity/Mob.java
+index 264f68012841156863430ddb6e28983402c591ee..69c427fe0141d62749d3d1d406c0ab4a2a57cad8 100644
+--- a/net/minecraft/world/entity/Mob.java
++++ b/net/minecraft/world/entity/Mob.java
+@@ -636,6 +636,7 @@
+             this.take(entity, equippedWithStack.getCount());
+             itemStack.shrink(equippedWithStack.getCount());
+             if (itemStack.isEmpty()) {
++                org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removed(entity, "mob_pickup", org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.related(this, "pickerType"));
+                 entity.discard(EntityRemoveEvent.Cause.PICKUP); // CraftBukkit - add Bukkit remove cause
+             }
+         }
+@@ -674,6 +675,7 @@
+ 
+             ItemStack toEquip = slot.limit(itemStack);
+             this.setItemSlotAndDropWhenKilled(slot, toEquip);
++            org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removedFromCap(this, "persistent");
+             this.persistenceRequired = true;
+             return toEquip;
+         } else {
+@@ -824,6 +826,7 @@
+                 final double distanceSquared = dxSqr + dzSqr + dySqr;
+                 // Despawn if hard/soft limit is exceeded
+                 if (!isPersistent && despawnRangePair.hard().shouldDespawn(shape, dxSqr, dySqr, dzSqr, dy) && this.removeWhenFarAway(distanceSquared)) {
++                    org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removed(this, "despawn_immediately", org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.noDamage());
+                     this.discard(EntityRemoveEvent.Cause.DESPAWN); // CraftBukkit - add Bukkit remove cause
+                 }
+ 
+@@ -832,6 +835,7 @@
+                         && this.noActionTime > 600
+                         && this.random.nextInt(800) == 0
+                         && this.removeWhenFarAway(distanceSquared)) {
++                        org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removed(this, "despawn_randomly");
+                         this.discard(EntityRemoveEvent.Cause.DESPAWN); // CraftBukkit - add Bukkit remove cause
+                     }
+                 } else {
+@@ -1310,6 +1314,7 @@
+     }
+ 
+     public void setPersistenceRequired() {
++        org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removedFromCap(this, "persistent");
+         this.persistenceRequired = true;
+     }
+ 
+@@ -1473,6 +1478,8 @@
+ 
+         params.type().convert(this, newMob, params);
+         if (!afterConversion.finalizeConversionOrCancel(newMob)) return null; // Paper - entity zap event - return null if conversion was cancelled
++        if (params.type() == net.minecraft.world.entity.ConversionType.SPLIT_ON_DEATH) org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawn(newMob, "slime");
++        else org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawn(newMob, "mob_conversion", org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.related(this, "fromType"));
+         // CraftBukkit start
+         if (transformReason == null) {
+             // Special handling for slime split and pig lightning
+@@ -1488,6 +1495,7 @@
+         }
+ 
+         if (params.type().shouldDiscardAfterConversion()) {
++            org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removed(this, "mob_conversion", org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.related(newMob, "toType"));
+             this.discard(EntityRemoveEvent.Cause.TRANSFORMATION); // CraftBukkit - add Bukkit remove cause
+         }
+ 
+diff --git a/net/minecraft/world/entity/ai/behavior/BehaviorUtils.java b/net/minecraft/world/entity/ai/behavior/BehaviorUtils.java
+index f744ecd20dc70786311a7162b52aa4ceca0717db..876d5b4f4377d5fd340f6bd3b0eaddc2679488af 100644
+--- a/net/minecraft/world/entity/ai/behavior/BehaviorUtils.java
++++ b/net/minecraft/world/entity/ai/behavior/BehaviorUtils.java
+@@ -109,6 +109,7 @@
+             return;
+         }
+         // CraftBukkit end
++        org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawn(itemEntity, "mob_throw", org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.related(thrower, "throwerType"));
+         thrower.level().addFreshEntity(itemEntity);
+     }
+ 
+diff --git a/net/minecraft/world/entity/animal/dolphin/Dolphin.java b/net/minecraft/world/entity/animal/dolphin/Dolphin.java
+index 13e38d0c9b28c2a8ba10ac146e0fd62494fb6ffb..08b2d0992940e07d24982799fb1f380a3c2170dd 100644
+--- a/net/minecraft/world/entity/animal/dolphin/Dolphin.java
++++ b/net/minecraft/world/entity/animal/dolphin/Dolphin.java
+@@ -238,6 +238,7 @@
+                 this.setItemSlot(EquipmentSlot.MAINHAND, itemStack);
+                 this.setGuaranteedDrop(EquipmentSlot.MAINHAND);
+                 this.take(entity, itemStack.getCount());
++                org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removed(entity, "mob_pickup", org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.related(this, "pickerType"));
+                 entity.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.PICKUP); // CraftBukkit - add Bukkit remove cause
+             }
+         }
+@@ -540,6 +541,7 @@
+                     0.3F * Mth.sin(Dolphin.this.getXRot() * Mth.DEG_TO_RAD) * 1.5F,
+                     0.3F * Mth.cos(Dolphin.this.getYRot() * Mth.DEG_TO_RAD) * Mth.cos(Dolphin.this.getXRot() * Mth.DEG_TO_RAD) + Mth.sin(dir) * pow2
+                 );
++                org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawn(thrownItem, "mob_throw", org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.related(Dolphin.this, "throwerType"));
+                 Dolphin.this.spawnAtLocation(getServerLevel(Dolphin.this), thrownItem); // Paper - Call EntityDropItemEvent
+             }
+         }
+diff --git a/net/minecraft/world/entity/animal/equine/SkeletonTrapGoal.java b/net/minecraft/world/entity/animal/equine/SkeletonTrapGoal.java
+index 9f9e7b6b40f0cf12fd5fca848dc223553857b9a0..910b56eedaa86931cfd845daf2873ef689bbda02 100644
+--- a/net/minecraft/world/entity/animal/equine/SkeletonTrapGoal.java
++++ b/net/minecraft/world/entity/animal/equine/SkeletonTrapGoal.java
+@@ -46,6 +46,7 @@
+             Skeleton skeleton = this.createSkeleton(difficulty, this.horse);
+             if (skeleton != null) {
+                 skeleton.startRiding(this.horse);
++                org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawn(skeleton, "jockey");
+                 level.addFreshEntityWithPassengers(skeleton, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.TRAP); // CraftBukkit
+ 
+                 for (int i = 0; i < 3; i++) {
+@@ -55,6 +56,7 @@
+                         if (otherSkeleton != null) {
+                             otherSkeleton.startRiding(otherHorse);
+                             otherHorse.push(this.horse.getRandom().triangle(0.0, 1.1485), 0.0, this.horse.getRandom().triangle(0.0, 1.1485));
++                            org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawnWithPassengers(otherHorse, "jockey");
+                             level.addFreshEntityWithPassengers(otherHorse, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.JOCKEY); // CraftBukkit
+                         }
+                     }
+diff --git a/net/minecraft/world/entity/animal/fox/Fox.java b/net/minecraft/world/entity/animal/fox/Fox.java
+index 8f2cd8975625beacdad077b8d31a33dab4145624..747ec47232e2cc74773e35c4871e95483fa530ae 100644
+--- a/net/minecraft/world/entity/animal/fox/Fox.java
++++ b/net/minecraft/world/entity/animal/fox/Fox.java
+@@ -534,12 +534,14 @@
+             thrownItem.setPickUpDelay(40);
+             thrownItem.setThrower(this);
+             this.playSound(SoundEvents.FOX_SPIT, 1.0F, 1.0F);
++            org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawn(thrownItem, "mob_throw", org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.related(this, "throwerType"));
+             this.spawnAtLocation((ServerLevel) this.level(), thrownItem); // Paper - Call EntityDropItemEvent
+         }
+     }
+ 
+     private void dropItemStack(final ItemStack itemStack) {
+         ItemEntity itemEntity = new ItemEntity(this.level(), this.getX(), this.getY(), this.getZ(), itemStack);
++        org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawn(itemEntity, "mob_throw", org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.related(this, "throwerType"));
+         this.spawnAtLocation((ServerLevel) this.level(), itemEntity); // Paper - Call EntityDropItemEvent
+     }
+ 
+@@ -558,6 +560,7 @@
+             this.setItemSlot(EquipmentSlot.MAINHAND, itemStack.split(1));
+             this.setGuaranteedDrop(EquipmentSlot.MAINHAND);
+             this.take(entity, itemStack.getCount());
++            org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removed(entity, "mob_pickup", org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.related(this, "pickerType"));
+             entity.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.PICKUP); // CraftBukkit - add Bukkit remove cause
+             this.ticksSinceEaten = 0;
+         }
+diff --git a/net/minecraft/world/entity/animal/pig/Pig.java b/net/minecraft/world/entity/animal/pig/Pig.java
+index 9ff021a13a2c654d7edf9bf202fcbc2494b22100..c6c113c114b96671b7d4cb3cd6be1123ad92dce5 100644
+--- a/net/minecraft/world/entity/animal/pig/Pig.java
++++ b/net/minecraft/world/entity/animal/pig/Pig.java
+@@ -210,6 +210,7 @@
+                 return;
+             }
+             level.addFreshEntity(zombifiedPiglin, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.LIGHTNING);
++            if (zombifiedPiglin != null) org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removed(this, "mob_conversion", org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.related(zombifiedPiglin, "toType"));
+             this.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.TRANSFORMATION); // CraftBukkit - add Bukkit remove cause
+             // CraftBukkit end
+             if (zombifiedPiglin == null) {
+diff --git a/net/minecraft/world/entity/item/ItemEntity.java b/net/minecraft/world/entity/item/ItemEntity.java
+index 7b0747c25dc9af4af8309b1a214b9aa789aa546e..ade22e35e737c32f6a90660c67d0aa57da4d9087 100644
+--- a/net/minecraft/world/entity/item/ItemEntity.java
++++ b/net/minecraft/world/entity/item/ItemEntity.java
+@@ -156,6 +156,7 @@
+                 return;
+             }
+             // CraftBukkit end
++            org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removed(this, "despawn_timeout");
+             this.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.DESPAWN); // CraftBukkit - add Bukkit remove cause
+         }
+          */
+@@ -246,6 +247,7 @@
+                     return;
+                 }
+                 // CraftBukkit end
++                org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removed(this, "despawn_timeout");
+                 this.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.DESPAWN); // CraftBukkit - add Bukkit remove cause
+             }
+         }
+@@ -384,6 +386,7 @@
+         this.health = (int)(this.health - damage);
+         this.gameEvent(GameEvent.ENTITY_DAMAGE, source.getEntity());
+         if (this.health <= 0) {
++            if (this.carpetLifetimeTarget != null) this.carpetLifetimeTarget.damage(source);
+             this.getItem().onDestroyed(this);
+             this.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.DEATH); // CraftBukkit - add Bukkit remove cause
+         }
+@@ -508,6 +511,7 @@
+                 if (flyAtPlayer) // Paper - PlayerPickupItemEvent
+                 player.take(this, orgCount);
+                 if (itemStack.isEmpty()) {
++                    org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removedAmount(this, "mob_pickup", org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.related(player, "pickerType"), orgCount);
+                     this.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.PICKUP); // CraftBukkit - add Bukkit remove cause
+                     itemStack.setCount(orgCount);
+                 }
+diff --git a/net/minecraft/world/entity/monster/Enderman.java b/net/minecraft/world/entity/monster/Enderman.java
+index 4d60dfd2c3e8081c15d96a2f2b9fff1b8c497cec..7e0c956ffea90af9674e636def00b6d2b3eab548 100644
+--- a/net/minecraft/world/entity/monster/Enderman.java
++++ b/net/minecraft/world/entity/monster/Enderman.java
+@@ -386,6 +386,10 @@
+ 
+     public void setCarriedBlock(final @Nullable BlockState carryingBlock) {
+         this.entityData.set(DATA_CARRY_STATE, Optional.ofNullable(carryingBlock));
++        if (this.levelCallback != net.minecraft.world.level.entity.EntityInLevelCallback.NULL && !this.isRemoved()) {
++            if (carryingBlock == null) org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.returnedToCap(this, "place_block");
++            else org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removedFromCap(this, "pickup_block");
++        }
+     }
+ 
+     public @Nullable BlockState getCarriedBlock() {
+diff --git a/net/minecraft/world/entity/npc/InventoryCarrier.java b/net/minecraft/world/entity/npc/InventoryCarrier.java
+index 6e4aa90e43b963a98f8f8d449283a1d4eb6fa7bb..7d74ad2ffc31aa945adfbf4ea421372519856dd2 100644
+--- a/net/minecraft/world/entity/npc/InventoryCarrier.java
++++ b/net/minecraft/world/entity/npc/InventoryCarrier.java
+@@ -34,6 +34,7 @@
+             ItemStack remainder = inventory.addItem(itemStack);
+             mob.take(itemEntity, count - remainder.getCount());
+             if (remainder.isEmpty()) {
++                org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removed(itemEntity, "mob_pickup", org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.related(mob, "pickerType"));
+                 itemEntity.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.PICKUP); // CraftBukkit - add Bukkit remove cause
+             } else {
+                 itemStack.setCount(remainder.getCount());
+diff --git a/net/minecraft/world/entity/vehicle/VehicleEntity.java b/net/minecraft/world/entity/vehicle/VehicleEntity.java
+index 96b0fa2ebab15a939a5162d23b3ad9b92365d818..facd2b08b81cf958abec070b3d5b189bcfe78913 100644
+--- a/net/minecraft/world/entity/vehicle/VehicleEntity.java
++++ b/net/minecraft/world/entity/vehicle/VehicleEntity.java
+@@ -66,6 +66,7 @@
+                     return true;
+                 }
+                 // CraftBukkit end
++                if (this.carpetLifetimeTarget != null) this.carpetLifetimeTarget.damage(source);
+                 this.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.DEATH); // CraftBukkit - add Bukkit remove cause
+             }
+         } else {
+@@ -76,7 +77,13 @@
+                 return true;
+             }
+             // CraftBukkit end
+-            this.destroy(level, source);
++            var lifetime = this.carpetLifetimeTarget;
++            String previousDamage = lifetime == null ? null : lifetime.beginDamage(source);
++            try {
++                this.destroy(level, source);
++            } finally {
++                if (lifetime != null) lifetime.restoreDamage(previousDamage);
++            }
+         }
+ 
+         return true;
+diff --git a/net/minecraft/world/item/ItemUtils.java b/net/minecraft/world/item/ItemUtils.java
+index 5772c76104a620e69b057272c2c8473f0fd8ef71..a732e79f4f53acde13d35d7e1035a63b0624c4d5 100644
+--- a/net/minecraft/world/item/ItemUtils.java
++++ b/net/minecraft/world/item/ItemUtils.java
+@@ -61,6 +61,7 @@
+                 ItemEntity droppedItem = new ItemEntity(level, container.getX(), container.getY(), container.getZ(), stack);
+                 org.bukkit.event.entity.EntityDropItemEvent event = new org.bukkit.event.entity.EntityDropItemEvent(container.getBukkitEntity(), (org.bukkit.entity.Item) droppedItem.getBukkitEntity());
+                 if (event.callEvent()) {
++                    org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markMobDrop(droppedItem, container);
+                     level.addFreshEntity(droppedItem);
+                 }
+             });
+diff --git a/net/minecraft/world/item/MinecartItem.java b/net/minecraft/world/item/MinecartItem.java
+index 2ce6aecf5e34528c9601ce2f071bebd6c2f47243..f181fdd248d91317b82e4ef60e7cfe02be1546a8 100644
+--- a/net/minecraft/world/item/MinecartItem.java
++++ b/net/minecraft/world/item/MinecartItem.java
+@@ -65,6 +65,7 @@
+                 return InteractionResult.FAIL;
+             }
+             // CraftBukkit end
++            org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawn(cart, "item");
+             if (!serverLevel.addFreshEntity(cart)) return InteractionResult.PASS; // CraftBukkit
+             serverLevel.gameEvent(GameEvent.ENTITY_PLACE, pos, GameEvent.Context.of(context.getPlayer(), serverLevel.getBlockState(pos.below())));
+         }
+diff --git a/net/minecraft/world/level/block/Block.java b/net/minecraft/world/level/block/Block.java
+index 468cc201724b4fa15ec1b4fbe3126f45166b989e..96dec1debac5a8c42aa1807a8d8126510d2f19f7 100644
+--- a/net/minecraft/world/level/block/Block.java
++++ b/net/minecraft/world/level/block/Block.java
+@@ -481,6 +481,7 @@
+         if (level instanceof ServerLevel serverLevel && !itemStack.isEmpty() && serverLevel.getGameRules().get(GameRules.BLOCK_DROPS)) {
+             ItemEntity entity = entityFactory.get();
+             entity.setDefaultPickUpDelay();
++            org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawn(entity, "block_drop");
+             // CraftBukkit start
+             if (level.captureDrops != null) {
+                 level.captureDrops.add(entity);
+diff --git a/net/minecraft/world/level/block/ShulkerBoxBlock.java b/net/minecraft/world/level/block/ShulkerBoxBlock.java
+index 4970fdfb87d9c1e23ad164854a1f2314326bd562..75f70cee54bdd17f983e6fb10e320f5d794e6ca5 100644
+--- a/net/minecraft/world/level/block/ShulkerBoxBlock.java
++++ b/net/minecraft/world/level/block/ShulkerBoxBlock.java
+@@ -107,6 +107,7 @@
+                 itemStack.applyComponents(blockEntity.collectComponents());
+                 ItemEntity entity = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, itemStack);
+                 entity.setDefaultPickUpDelay();
++                org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawn(entity, "block_drop");
+                 level.addFreshEntity(entity);
+             } else {
+                 shulkerBoxBlockEntity.unpackLootTable(player, true); // Paper - force clear loot table so replenish data isn't persisted in the stack
+diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+index 6cb1f266247eac06f4d2e7b2c4ecc4fd35fec7b7..1f58c247ba78219aad3c6a607baaf05a3066caa8 100644
+--- a/net/minecraft/world/level/block/entity/HopperBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+@@ -691,6 +691,7 @@
+         ItemStack result = addItem(null, container, copy, null);
+         if (result.isEmpty()) {
+             changed = true;
++            if (!entity.isRemoved()) org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removed(entity, "hopper");
+             entity.setItem(ItemStack.EMPTY);
+             entity.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.PICKUP); // CraftBukkit - add Bukkit remove cause
+         } else {

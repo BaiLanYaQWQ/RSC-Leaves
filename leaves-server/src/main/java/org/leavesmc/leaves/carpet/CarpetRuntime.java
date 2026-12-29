@@ -1,0 +1,46 @@
+package org.leavesmc.leaves.carpet;
+
+import com.mojang.brigadier.CommandDispatcher;
+import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.MinecraftServer;
+import org.leavesmc.leaves.protocol.CarpetLoggerProtocol;
+import org.leavesmc.leaves.protocol.CarpetServerProtocol;
+
+/** Called explicitly after Leaves has loaded its settings. No module initializes another in a static block. */
+public final class CarpetRuntime {
+    private static boolean started;
+
+    private CarpetRuntime() {}
+
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
+        CarpetLogCommand.register(dispatcher);
+        CarpetSpawnCommand.register(dispatcher, context);
+        CarpetPerimeterInfoCommand.register(dispatcher, context);
+        CarpetMobAICommand.register(dispatcher, context);
+        CarpetCounterCommand.register(dispatcher, context);
+        CarpetDrawCommand.register(dispatcher, context);
+    }
+
+    static void start() {
+        CarpetLoggerProtocol.refreshConfiguredDefaults(true);
+        started = true;
+    }
+
+    public static void tick(MinecraftServer server) {
+        if (!started) return;
+        CarpetServerClock.refresh(server);
+        CarpetPerimeterInfoCommand.tick(server);
+    }
+
+    public static void shutdown() {
+        if (!started) return;
+        started = false;
+        CarpetPerimeterInfoCommand.reset();
+        CarpetMobAI.resetTrackers();
+        CarpetCounterCommand.reset();
+        CarpetSpawnReporter.reset();
+        CarpetLoggerProtocol.shutdown();
+        CarpetServerProtocol.shutdown();
+    }
+}

@@ -33,7 +33,9 @@ public class ServerUseItemOnAction extends AbstractUseBotAction<ServerUseItemOnA
         }
 
         bot.updateItemInHand(hand);
+        var before = bot.carpetUseSnapshot(hand);
         InteractionResult interactionResult = bot.gameMode.useItemOn(bot, bot.level(), bot.getItemInHand(hand), hand, hitResult);
+        if (interactionResult.consumesAction()) bot.carpetAfterUse(hand, before);
         if (shouldSwing(interactionResult)) {
             bot.swing(hand, bot.getItemInHand(hand).getInteractAnimation(), false);
         }
