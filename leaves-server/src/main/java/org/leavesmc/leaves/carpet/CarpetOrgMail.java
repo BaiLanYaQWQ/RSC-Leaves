@@ -251,7 +251,7 @@ public final class CarpetOrgMail {
     static void observe(ServerPlayer player) {
         if (player instanceof ServerBot || player.isRemoved() || player.tickCount < 2) return;
         // Cursor recovery is an inventory obligation, even after an administrator disables mail.
-        if (player.tickCount == 2 || player.tickCount % 20 == 0) CarpetOrgMailDraft.recoverCursor(player);
+        if (player.tickCount == 2 || player.tickCount % 20 == 0) CarpetOrgInventoryData.recover(player);
         if (NOTICED.containsKey(player) || "false".equals(GeneralCompatConfig.commandMail)) return;
         NOTICED.put(player, true);
         try {

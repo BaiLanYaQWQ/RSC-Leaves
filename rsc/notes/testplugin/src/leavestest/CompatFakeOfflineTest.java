@@ -117,13 +117,14 @@ final class CompatFakeOfflineTest {
         var source = viewer.createCommandSourceStack();
         var finder = server.getCommands().getDispatcher().getRoot().getChild("finder");
         Runnable click = () -> org.leavesmc.leaves.carpet.CarpetOrgPages.customClick(viewer, id, java.util.Optional.of(data));
+        var savedViewer = read(viewerFile);
         rules.set("commandXpTransfer", "false");
         click.run();
-        check(read(file).getIntOr("XpLevel", -1) > 0 && Files.notExists(viewerFile), "XP disabled");
+        check(read(file).getIntOr("XpLevel", -1) > 0 && savedViewer.equals(read(viewerFile)), "XP disabled");
         rules.set("commandXpTransfer", "ops");
         if (!finder.getChild("xp").canUse(source)) {
             click.run();
-            check(read(file).getIntOr("XpLevel", -1) > 0 && Files.notExists(viewerFile), "hidden XP disabled");
+            check(read(file).getIntOr("XpLevel", -1) > 0 && savedViewer.equals(read(viewerFile)), "hidden XP disabled");
             return;
         }
         click.run();

@@ -57,6 +57,7 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
     private final int capacity;
     private CompoundTag baseline;
     private boolean clicking;
+    private boolean closed;
 
     private CarpetFakeOfflineInventory(int id, Inventory inventory, NameAndId target, Path file, CompoundTag data, boolean ender) {
         this(id, inventory, target, file, data, ender, ender ? enderSize(data) : 54);
@@ -98,7 +99,7 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
     }
 
     static boolean allowed(ServerPlayer viewer, NameAndId target) {
-        if (!Commands.LEVEL_GAMEMASTERS.check(viewer.permissions()) || viewer.hasDisconnected() || viewer.isRemoved()
+        if (viewer instanceof org.leavesmc.leaves.bot.ServerBot || !Commands.LEVEL_GAMEMASTERS.check(viewer.permissions()) || viewer.hasDisconnected() || viewer.isRemoved()
                 || viewer.isDeadOrDying() || !CarpetCommandPermissions.canUse(viewer.createCommandSourceStack(),
                     GeneralCompatConfig.playerCommandOpenPlayerInventory)) return false;
         String option = GeneralCompatConfig.playerCommandOpenPlayerInventoryOption;
@@ -137,6 +138,11 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
         Path file = storage.getPlayerDir().toPath().resolve(target.id() + ".dat");
         if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return false;
         try {
+            if (!CarpetOrgInventoryData.recover(viewer)) return false;
+            synchronized (storage) {
+                CarpetOrgInventoryJournal.checkpoint(viewer);
+                CarpetOrgInventoryJournal.recover(server, target.id());
+            }
             var data = read(file);
             if (!target.id().equals(data.read("UUID", UUIDUtil.CODEC).orElse(null))
                     || NbtUtils.getDataVersion(data) != ca.spottedleaf.dataconverter.minecraft.util.Version.getCurrentVersion()) return false;
@@ -155,11 +161,17 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
     // PrepareSpawnTask loads both spawn data and the final player. Neither may race a menu commit.
     public static void beforeLogin(MinecraftServer server, NameAndId profile) {
         CarpetFakeShadow.beforeLogin(server, profile);
-        if (OPEN.isEmpty() && !CarpetOrgOfflineExperience.active()) return;
         synchronized (server.getPlayerList().playerIo) {
             CarpetOrgOfflineExperience.beforeLogin(profile);
+            UUID offline = UUIDUtil.createOfflinePlayerUUID(profile.name());
             OPEN.remove(profile.id());
-            OPEN.remove(UUIDUtil.createOfflinePlayerUUID(profile.name()));
+            OPEN.remove(offline);
+            try {
+                CarpetOrgInventoryJournal.recover(server, profile.id());
+                if (!offline.equals(profile.id())) CarpetOrgInventoryJournal.recover(server, offline);
+            } catch (IOException | RuntimeException failure) {
+                throw new IllegalStateException("Cannot read unresolved offline inventory " + profile.id(), failure);
+            }
         }
     }
 
@@ -196,19 +208,11 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
         return IntStream.range(0, inventory.getContainerSize()).mapToObj(i -> inventory.getItem(i).copy()).toList();
     }
 
-    private static void restore(Container inventory, List<ItemStack> snapshot) {
-        for (int i = 0; i < snapshot.size(); i++) {
-            if (!ItemStack.matches(inventory.getItem(i), snapshot.get(i))) inventory.setItem(i, snapshot.get(i));
-        }
-        inventory.setChanged();
-    }
-
     /** Preserve every unrelated tag, including unknown metadata on slots the viewer did not touch. */
     private void commit(List<ItemStack> before) throws IOException {
         var contents = getContainer();
         Set<Integer> changed = new HashSet<>();
         for (int i = 0; i < before.size(); i++) if (!ItemStack.matches(before.get(i), contents.getItem(i))) changed.add(i);
-        if (changed.isEmpty()) return;
         var next = baseline.copy();
         if (changed.stream().anyMatch(i -> i < capacity)) {
             ListTag items = next.getList(key).orElseGet(ListTag::new);
@@ -238,7 +242,7 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
             if (OPEN.get(target.id()) != this || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || !baseline.equals(read(file))) {
                 throw new IOException("The player logged in or the saved data changed");
             }
-            replace(file, baseline, next);
+            CarpetOrgInventoryJournal.commit(viewer, target.id(), file, baseline, next);
             baseline = next;
         }
     }
@@ -247,6 +251,9 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
         Path update = Files.createTempFile(file.getParent(), "carpet-inventory-", ".tmp");
         try {
             NbtIo.writeCompressed(next, update);
+            try (var channel = java.nio.channels.FileChannel.open(update, java.nio.file.StandardOpenOption.WRITE)) {
+                channel.force(true);
+            }
             Path backup = Files.createTempFile(file.getParent(), "carpet-backup-", ".tmp");
             try {
                 Files.copy(file, backup, StandardCopyOption.REPLACE_EXISTING);
@@ -276,12 +283,23 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
     }
 
     @Override public void removed(Player player) {
+        if (player != viewer || closed) return;
         OPEN.remove(target.id(), this);
-        super.removed(player);
+        closed = true;
+        if (!clicking) closeInventory();
     }
 
-    @Override public boolean canDragTo(Slot slot) { return false; }
-    @Override public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) { return false; }
+    private void closeInventory() {
+        boolean carried = !getCarried().isEmpty();
+        super.removed(viewer);
+        if (carried) viewer.getBukkitEntity().saveData();
+    }
+
+    @Override public boolean canDragTo(Slot slot) {
+        return slot.container != getContainer() || capacity != 36 || slot.getContainerSlot() <= 40;
+    }
+
+    @Override public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) { return canDragTo(slot); }
 
     @Override public ItemStack quickMoveStack(Player player, int slot) {
         return clicking && stillValid(player) && slot >= 0 && slot < slots.size() && getSlot(slot).mayPickup(player)
@@ -289,25 +307,28 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
     }
 
     @Override public void clicked(int index, int button, ContainerInput type, Player player) {
-        // Restrict offline edits to cursor and shift transfers that can be rolled back in full.
-        if (clicking || !stillValid(player) || index < 0 || index >= slots.size() || button < 0 || button > 1
-                || type != ContainerInput.PICKUP && type != ContainerInput.QUICK_MOVE) return;
-        var inventory = snapshot(viewer.getInventory());
+        if (clicking || closed || viewer.containerMenu != this || !stillValid(player)
+            || index != -999 && (index < 0 || index >= slots.size())) return;
+        var transaction = new CarpetOrgMenuTransaction(viewer, this);
         var contents = snapshot(getContainer());
-        var cursor = getCarried().copy();
         clicking = true;
+        boolean committed = false;
         try {
-            super.clicked(index, button, type, player);
+            transaction.preview(() -> super.clicked(index, button, type, player));
+            if (closed || viewer.containerMenu != this) throw new IOException("Menu closed during the click");
+            if (!transaction.changed()) return;
             commit(contents);
-        } catch (Exception failure) {
-            restore(viewer.getInventory(), inventory);
-            restore(getContainer(), contents);
-            setCarried(cursor);
+            committed = true;
+            transaction.finish();
+        } catch (IOException | RuntimeException failure) {
+            if (!committed) transaction.rollback();
             OPEN.remove(target.id(), this);
-            LOGGER.warn("Cancelled offline inventory change for {}: {}", target.id(), failure.getMessage());
+            if (committed) LOGGER.error("Cannot finish committed offline inventory change for {}", target.id(), failure);
+            else LOGGER.warn("Cancelled offline inventory change for {}: {}", target.id(), failure.getMessage());
             if (viewer.containerMenu == this) viewer.closeContainer();
         } finally {
             clicking = false;
+            if (closed) closeInventory();
         }
     }
 }

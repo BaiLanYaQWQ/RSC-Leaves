@@ -3,8 +3,6 @@
 package org.leavesmc.leaves.carpet;
 
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtAccounter;
-import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -16,21 +14,14 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
-import org.bukkit.NamespacedKey;
-import org.bukkit.persistence.PersistentDataType;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 
 /** A 27-slot mail draft. Only a committed file, never a stale menu copy, can become a parcel. */
 final class CarpetOrgMailDraft extends ChestMenu {
-    private static final NamespacedKey CURSOR = new NamespacedKey("leaves", "carpet_mail_cursor");
     private final ServerPlayer actor;
     private final NameAndId recipient;
     private final CarpetOrgMailStore store;
@@ -50,7 +41,7 @@ final class CarpetOrgMailDraft extends ChestMenu {
 
     static int open(ServerPlayer sender, NameAndId target) throws IOException {
         if (sender.containerMenu instanceof CarpetOrgMailDraft) sender.closeContainer();
-        if (!recoverCursor(sender)) throw new IOException("Free an inventory slot for an earlier draft cursor");
+        if (!CarpetOrgInventoryData.recover(sender)) throw new IOException("Free an inventory slot for an earlier draft cursor");
         var store = new CarpetOrgMailStore(sender.level().getServer());
         var ops = sender.registryAccess().createSerializationContext(NbtOps.INSTANCE);
         var metadata = CarpetOrgMailStore.document(sender.getScoreboardName(), target.name(), target.id(), List.of(), ops);
@@ -92,10 +83,7 @@ final class CarpetOrgMailDraft extends ChestMenu {
             var ops = actor.registryAccess().createSerializationContext(NbtOps.INSTANCE);
             var slots = java.util.stream.IntStream.range(0, 27).mapToObj(getContainer()::getItem).toList();
             var after = CarpetOrgMailStore.draft(expected, slots, ops);
-            var data = actor.getBukkitEntity().getPersistentDataContainer();
-            byte[] before = data.get(CURSOR, PersistentDataType.BYTE_ARRAY);
-            byte[] cursor = encodeCursor();
-            store.transfer(actor, parcel, after, () -> setCursor(actor, cursor), () -> setCursor(actor, before));
+            store.transfer(actor, parcel, after, () -> {}, () -> {});
             committed = true;
             expected = after;
             transaction.finish();
@@ -123,8 +111,7 @@ final class CarpetOrgMailDraft extends ChestMenu {
 
     private void closeDraft() {
         try {
-            boolean carried = actor.getBukkitEntity().getPersistentDataContainer().has(CURSOR);
-            if (carried) setCursor(actor, null);
+            boolean carried = !getCarried().isEmpty();
             super.removed(actor);
             if (carried) actor.getBukkitEntity().saveData();
         } finally {
@@ -133,53 +120,6 @@ final class CarpetOrgMailDraft extends ChestMenu {
             } catch (IOException | RuntimeException failure) {
                 com.mojang.logging.LogUtils.getLogger().error("Draft #{} retained for the next mail recovery", parcel, failure);
             }
-        }
-    }
-
-    private static void setCursor(ServerPlayer player, byte[] bytes) {
-        var data = player.getBukkitEntity().getPersistentDataContainer();
-        if (bytes == null) data.remove(CURSOR);
-        else data.set(CURSOR, PersistentDataType.BYTE_ARRAY, bytes);
-    }
-
-    private byte[] encodeCursor() throws IOException {
-        if (getCarried().isEmpty()) return null;
-        var bytes = new ByteArrayOutputStream();
-        var ops = actor.registryAccess().createSerializationContext(NbtOps.INSTANCE);
-        var tag = new CompoundTag();
-        tag.put("item", ItemStack.CODEC.encodeStart(ops, getCarried()).getOrThrow());
-        try (var out = new DataOutputStream(bytes)) {
-            NbtIo.write(tag, out);
-        }
-        return bytes.toByteArray();
-    }
-
-    // Vanilla player.dat omits the cursor. Store it under the same receipt as the inventory,
-    // then reclaim it exactly once on login after an interrupted draft.
-    static boolean recoverCursor(ServerPlayer player) {
-        if (player.containerMenu instanceof CarpetOrgMailDraft || !player.isAlive()) return false;
-        var data = player.getBukkitEntity().getPersistentDataContainer();
-        if (!data.has(CURSOR)) return true;
-        int slot = player.getInventory().getFreeSlot();
-        if (slot < 0) {
-            if (player.tickCount == 2) player.sendSystemMessage(Component.literal("Free an inventory slot to recover your draft cursor"));
-            return false;
-        }
-        try {
-            var ops = player.registryAccess().createSerializationContext(NbtOps.INSTANCE);
-            var bytes = data.get(CURSOR, PersistentDataType.BYTE_ARRAY);
-            try (var in = new DataInputStream(new ByteArrayInputStream(bytes))) {
-                var tag = NbtIo.read(in, NbtAccounter.create(64L << 20));
-                var item = ItemStack.CODEC.parse(ops, tag.get("item")).getOrThrow();
-                player.getInventory().setItem(slot, item);
-                setCursor(player, null);
-                player.getInventory().setChanged();
-                player.getBukkitEntity().saveData();
-            }
-            return true;
-        } catch (IOException | RuntimeException failure) {
-            if (player.tickCount == 2) com.mojang.logging.LogUtils.getLogger().error("Cannot recover draft cursor for {}", player.getUUID(), failure);
-            return false;
         }
     }
 }

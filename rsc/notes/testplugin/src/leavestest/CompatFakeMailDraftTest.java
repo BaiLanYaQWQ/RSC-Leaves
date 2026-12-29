@@ -39,7 +39,6 @@ import java.util.UUID;
  * disposable flat world, with leaves-mail-test-only and -Dcarpet.test.mailDraft=<pass>.
  */
 public final class CompatFakeMailDraftTest extends JavaPlugin implements Listener {
-    private static final NamespacedKey CURSOR = new NamespacedKey("leaves", "carpet_mail_cursor");
     private static final NamespacedKey RECEIPT = new NamespacedKey("leaves", "carpet_mail_receipt");
     private MinecraftServer server;
     private ServerPlayer from;
@@ -60,9 +59,10 @@ public final class CompatFakeMailDraftTest extends JavaPlugin implements Listene
                 server.overworld().getWorld().getChunkAt(0, 0);
                 folder = server.getWorldPath(LevelResource.ROOT).resolve("config/carpet-org-addition/express");
                 GeneralCompatConfig.commandMail = "true";
-                from = player("MailboxFrom", pass.equals("save"));
-                to = player("MailboxTo", pass.equals("save"));
+                from = player("MailboxFrom", pass.equals("save") || pass.equals("inventorySave"));
+                to = player("MailboxTo", pass.equals("save") || pass.equals("inventorySave"));
                 switch (pass) {
+                    case "inventorySave", "inventoryVerify", "inventoryRecheck" -> CompatFakeOrgCustodyTest.run(pass, from, to);
                     case "save" -> save();
                     case "verify" -> verify();
                     case "recheck" -> recheck();
@@ -93,7 +93,10 @@ public final class CompatFakeMailDraftTest extends JavaPlugin implements Listene
             @Override public boolean hasClientLoaded() { return true; }
             @Override public void send(Packet<?> packet, ChannelFutureListener listener) {}
         };
-        if (!fresh) actor.getBukkitEntity().loadData();
+        if (!fresh) {
+            server.getPlayerList().loadPlayerData(actor.nameAndId());
+            actor.getBukkitEntity().loadData();
+        }
         actor.level().addNewPlayer(actor);
         return actor;
     }
@@ -121,6 +124,11 @@ public final class CompatFakeMailDraftTest extends JavaPlugin implements Listene
         menu.clicked(1, 1, ContainerInput.QUICK_CRAFT, from);
         menu.clicked(2, 1, ContainerInput.QUICK_CRAFT, from);
         menu.clicked(-999, 2, ContainerInput.QUICK_CRAFT, from);
+    }
+
+    private boolean savedCursor() throws Exception {
+        var path = server.getPlayerList().playerIo.getPlayerDir().toPath().resolve(from.getStringUUID() + ".dat");
+        return !NbtIo.readCompressed(path, net.minecraft.nbt.NbtAccounter.create(64L << 20)).getListOrEmpty("CarpetOrgEscrowCursor").isEmpty();
     }
 
     private CompoundTag parcel() throws Exception {
@@ -162,7 +170,7 @@ public final class CompatFakeMailDraftTest extends JavaPlugin implements Listene
             "Paper returned the cancelled drop");
         menu.clicked(0, 1, ContainerInput.PICKUP, from);
         check(menu.getSlot(0).getItem().getCount() == 5 && menu.getCarried().getCount() == 6
-            && from.getBukkitEntity().getPersistentDataContainer().has(CURSOR), "in-flight cursor");
+            && savedCursor(), "in-flight cursor");
         to.getInventory().setItem(0, new ItemStack(Items.IRON_INGOT, 2));
         check(CarpetOrgMail.send(to, from.nameAndId()) == 2 && !collect(), "open draft number protected");
         check(CarpetOrgMail.take(to, 2, CarpetOrgMail.Operation.RECALL), "recall peer");
@@ -187,12 +195,12 @@ public final class CompatFakeMailDraftTest extends JavaPlugin implements Listene
         from.tickCount = 2;
         for (int i = 1; i < 36; i++) from.getInventory().setItem(i, new ItemStack(Items.STONE, 64));
         observe.invoke(null, from);
-        check(from.getBukkitEntity().getPersistentDataContainer().has(CURSOR), "defer when inventory full");
+        check(savedCursor(), "defer when inventory full");
         for (int i = 1; i < 36; i++) from.getInventory().setItem(i, ItemStack.EMPTY);
         from.tickCount = 20;
         observe.invoke(null, from);
         observe.invoke(null, from);
-        check(from.getInventory().countItem(Items.GOLD_INGOT) == 7 && !from.getBukkitEntity().getPersistentDataContainer().has(CURSOR),
+        check(from.getInventory().countItem(Items.GOLD_INGOT) == 7 && !savedCursor(),
             "recover cursor once while mail disabled");
         GeneralCompatConfig.commandMail = "true";
         check(!CarpetOrgMail.take(from, 1, CarpetOrgMail.Operation.COLLECT), "owner cannot claim recipient's mail");
@@ -203,7 +211,7 @@ public final class CompatFakeMailDraftTest extends JavaPlugin implements Listene
 
     private void recheck() throws Exception {
         check(!collect() && to.getInventory().countItem(Items.GOLD_INGOT) == 5 && to.getInventory().countItem(Items.IRON_INGOT) == 2
-            && from.getInventory().countItem(Items.GOLD_INGOT) == 7 && !from.getBukkitEntity().getPersistentDataContainer().has(CURSOR),
+            && from.getInventory().countItem(Items.GOLD_INGOT) == 7 && !savedCursor(),
             "conserved assets across repeated restart");
         check(CarpetOrgMail.multiple(from, to.nameAndId()) == 1, "fresh draft");
         from.containerMenu.clicked(54, 0, ContainerInput.QUICK_MOVE, from);
