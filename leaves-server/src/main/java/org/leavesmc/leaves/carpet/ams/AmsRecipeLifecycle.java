@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.protocol.game.ClientboundUpdateRecipesPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -32,6 +33,7 @@ import net.minecraft.world.item.crafting.ShapelessRecipe;
 import net.minecraft.world.item.crafting.SmeltingRecipe;
 import net.minecraft.world.item.enchantment.Enchantments;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
+import org.leavesmc.leaves.carpet.tis.TisPossession;
 
 /** One owner per recipe manager. Never reload world data packs or remove recipes registered by plugins. */
 public final class AmsRecipeLifecycle {
@@ -77,7 +79,10 @@ public final class AmsRecipeLifecycle {
     }
 
     private void refresh(MinecraftServer server, RecipeManager manager, int desired) {
-        var players = List.copyOf(server.getPlayerList().getPlayers());
+        // BotList owns synthetic players separately. Snapshot both before any discovery event.
+        var bots = server.getBotList().bots.stream().filter(bot -> bot.isCarpetBot() && !bot.isRemoved()).toList();
+        var players = new ArrayList<>(server.getPlayerList().getPlayers());
+        players.addAll(bots);
         int added = desired & ~applied;
         var recipes = manager.recipes;
         var removed = new ArrayList<RecipeHolder<?>>();
@@ -100,9 +105,18 @@ public final class AmsRecipeLifecycle {
         applied = desired;
         manager.carpetRefreshRecipeData();
         server.getPlayerList().reloadRecipes();
+        // PossessionSync handles attach and return. An attached client also needs the new
+        // display IDs for every previously unlocked recipe when the generation changes.
+        for (var bot : bots) {
+            if (!bot.isRemoved() && TisPossession.controlled(bot)) {
+                bot.connection.send(new ClientboundUpdateRecipesPacket(
+                    manager.getSynchronizedItemProperties(), manager.getSynchronizedStonecutterRecipes()));
+                bot.getRecipeBook().sendInitialRecipeBook(bot);
+            }
+        }
         if (added != 0) {
             for (var player : players) {
-                if (player.connection != null && player.connection.isAcceptingMessages()) grant(player, recipes, added);
+                if (!player.isRemoved() && player.connection != null && player.connection.isAcceptingMessages()) grant(player, recipes, added);
             }
         }
     }

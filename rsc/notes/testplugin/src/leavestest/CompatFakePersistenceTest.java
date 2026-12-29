@@ -1,6 +1,8 @@
 package leavestest;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -8,6 +10,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.gamerules.GameRules;
 import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
@@ -17,6 +20,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.leavesmc.leaves.bot.BotList;
 import org.leavesmc.leaves.bot.ServerBot;
 import org.leavesmc.leaves.event.bot.BotCreateEvent;
+import org.leavesmc.leaves.event.bot.BotDeathEvent;
 import org.leavesmc.leaves.event.bot.BotRemoveEvent;
 
 final class CompatFakePersistenceTest implements Listener {
@@ -25,11 +29,23 @@ final class CompatFakePersistenceTest implements Listener {
     private final MinecraftServer server = MinecraftServer.getServer();
     private final BotList bots = server.getBotList();
     private boolean veto;
+    private boolean vetoDeath;
+    private boolean vetoRemoval;
 
     CompatFakePersistenceTest(PhaseOneTest rules) { this.rules = rules; }
 
     @EventHandler public void veto(BotCreateEvent event) {
         if (veto && event.getBot().equals(NAME)) event.setCancelled(true);
+    }
+
+    @EventHandler public void cancelDeath(BotDeathEvent event) {
+        if (vetoDeath && event.getBot().getName().equals(NAME)) event.setCancelled(true);
+    }
+
+    @EventHandler public void cancelRemoval(BotRemoveEvent event) {
+        if (vetoRemoval && event.getReason() == BotRemoveEvent.RemoveReason.DEATH && event.getBot().getName().equals(NAME)) {
+            event.setCancelled(true);
+        }
     }
 
     void run() throws Exception {
@@ -78,6 +94,11 @@ final class CompatFakePersistenceTest implements Listener {
             actor.die(actor.damageSources().playerAttack(stranger));
             actor = spawn(owner);
             checkSaved(actor);
+            actor.setLastHurtByPlayer(stranger, 100);
+            check(actor.getKillCredit() == stranger, "recent player kill credit");
+            actor.die(actor.damageSources().generic());
+            actor = spawn(owner);
+            checkSaved(actor);
             actor.getInventory().clearContent();
             actor.experienceLevel = 0;
             actor.totalExperience = 0;
@@ -89,6 +110,7 @@ final class CompatFakePersistenceTest implements Listener {
             var drops = level.getEntitiesOfClass(ItemEntity.class, area, item -> item.getItem().is(Items.CLAY_BALL));
             check(drops.size() == 1 && drops.getFirst().getItem().getCount() == 5, "single death drop");
             drops.forEach(ItemEntity::discard);
+            actor = checkDeathLoot(owner, actor);
             rules.set("fakePlayerResident", true);
             rules.set("fakePlayerReloadAction", true);
             rules.set("commandPlayerActionPerTick", "true");
@@ -118,8 +140,50 @@ final class CompatFakePersistenceTest implements Listener {
             PhaseTwoPlayer.remove(owner);
             rules.set("fakePlayerUseOfflinePlayerUUID", false);
             rules.set("fakePlayerKeepInventory", false);
+            rules.set("headHunter", false);
+            rules.set("playerDropsNotDespawning", false);
             rules.set("commandPlayer", "ops");
         }
+    }
+
+    private ServerBot checkDeathLoot(ServerPlayer owner, ServerBot actor) throws Exception {
+        var area = actor.getBoundingBox().inflate(2);
+        var level = actor.level();
+        var id = actor.getUUID();
+        rules.set("headHunter", true);
+        rules.set("playerDropsNotDespawning", true);
+        actor.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.CLAY_BALL, 3));
+        var cursed = new ItemStack(Items.IRON_HELMET);
+        cursed.enchant(level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.VANISHING_CURSE), 1);
+        actor.setItemSlot(EquipmentSlot.HEAD, cursed);
+        actor.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
+        vetoDeath = true;
+        actor.die(actor.damageSources().generic());
+        vetoDeath = false;
+        check(bots.getBotByName(NAME) == actor && actor.getMainHandItem().getCount() == 3, "death veto retains inventory");
+        vetoRemoval = true;
+        actor.die(actor.damageSources().generic());
+        vetoRemoval = false;
+        check(bots.getBotByName(NAME) == actor && actor.getOffhandItem().is(Items.SHIELD), "removal veto retains equipment");
+        check(level.getEntitiesOfClass(ItemEntity.class, area).isEmpty(), "vetoed death spawned loot");
+        actor.die(actor.damageSources().generic());
+        ServerBot restored = spawn(owner);
+        var loot = level.getEntitiesOfClass(ItemEntity.class, area);
+        try {
+            check(restored.getInventory().isEmpty() && restored.getEnderChestInventory().getItem(4).getCount() == 3,
+                "death duplicated inventory or cleared ender chest");
+            check(loot.size() == 3 && loot.stream().allMatch(item -> item.getAge() == -32768)
+                && loot.stream().anyMatch(item -> item.getItem().is(Items.CLAY_BALL) && item.getItem().getCount() == 3)
+                && loot.stream().anyMatch(item -> item.getItem().is(Items.SHIELD)), "permanent drops and vanishing curse");
+            var head = loot.stream().map(ItemEntity::getItem).filter(item -> item.is(Items.PLAYER_HEAD)).findFirst().orElseThrow();
+            var profile = head.get(DataComponents.PROFILE);
+            check(profile != null && profile.partialProfile().id().equals(id), "fake player head profile");
+        } finally {
+            loot.forEach(ItemEntity::discard);
+        }
+        rules.set("headHunter", false);
+        rules.set("playerDropsNotDespawning", false);
+        return restored;
     }
 
     private ServerBot spawn(ServerPlayer owner) throws Exception {

@@ -135,8 +135,60 @@ def check(client, operator):
     print('PASS one Carpet session and three guest permission checks across Nether, End and Overworld')
 
 
+def check_bot(operator):
+    """A fake player has no physical client to finish the dimension change."""
+    directory = fixture / 'world/scripts'
+    assert directory.is_dir() and not directory.is_symlink()
+    name = f'Dim{time.monotonic_ns() & 0xffffffff:08x}'
+    app = 'rsc_travel_' + name.lower()
+    file = directory / (app + '.sc')
+    with file.open('x', encoding='utf8') as script:
+        script.write(f"""__config() -> {{'scope' -> 'global', 'stay_loaded' -> false}};
+global_moves = 0;
+global_step = [];
+__on_player_changes_dimension(p, origin, before, destination, after) -> (
+    if(query(p,'name') == '{name}', (
+        global_moves += 1;
+        global_step = [global_moves, before, after, query(p,'dimension'), destination:1]
+    ))
+);
+""")
+
+    def issue(command):
+        operator['send'](operator['ids']['SERVERBOUND_CHAT_COMMAND'], operator['string'](command))
+
+    def value(expression, expected):
+        utf = operator['utf']
+        message = operator['chat'](expression, ' = ')
+        assert b'\x08' + utf('text') + utf(expected) in message, (expression, expected, message[-360:])
+
+    chat = operator['chat']
+    try:
+        value(f"script run player('{name}')", 'null')
+        chat(f'script load {app}', app + ' app loaded')
+        try:
+            chat(f'player {name} spawn', name)
+            value(f"script run query(player('{name}'),'dimension')", 'overworld')
+            issue(f'gamemode spectator {name}')
+            before = 'overworld'
+            for number, after in enumerate(('the_nether', 'the_end', 'overworld'), 1):
+                issue(f'execute in minecraft:{after} run teleport {name} 20 74 20')
+                issue(f'execute in minecraft:{after} run teleport {name} 21 74 20')
+                value(f'script in {app} run global_step', f'[{number}, {before}, {after}, {after}, 74]')
+                value(f"script run length(filter(player('all'),query(_,'name')=='{name}'))", '1')
+                before = after
+        finally:
+            issue(f'player {name} kill')
+            chat(f'script unload {app}', app)
+            value(f"script run game_tick(); player('{name}')", 'null')
+    finally:
+        file.unlink()
+    print('PASS Carpet bot crossed Nether, End and Overworld with one Scarpet event per crossing and no duplicates')
+
+
 op = connect('CarpetTester')
 try:
+    check_bot(op)
     player = connect(guest)
     try:
         check(player, op)

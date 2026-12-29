@@ -1,5 +1,6 @@
 package org.leavesmc.leaves.bot;
 
+import carpet.script.external.ScarpetRuntime;
 import com.google.common.collect.Maps;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.Property;
@@ -38,6 +39,9 @@ import org.jetbrains.annotations.Nullable;
 import org.leavesmc.leaves.LeavesConfig;
 import org.leavesmc.leaves.carpet.CarpetFakeManager;
 import org.leavesmc.leaves.carpet.CarpetFakeShadow;
+import org.leavesmc.leaves.carpet.CarpetScriptCommand;
+import org.leavesmc.leaves.carpet.ams.AmsManagementCommands;
+import org.leavesmc.leaves.carpet.ams.AmsRecipeLifecycle;
 import org.leavesmc.leaves.carpet.config.modules.FakePlayerCompatConfig;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 import org.leavesmc.leaves.carpet.tis.TisPossession;
@@ -361,7 +365,7 @@ public class BotList {
         this.server.server.getPluginManager().callEvent(event1);
 
         // A listener may already have retired this bot. Never put a removed entity back on TAB.
-        if (bot.isCarpetBot() && (this.botsByUUID.get(bot.getUUID()) != bot || bot.isRemoved())) return null;
+        if (bot.isCarpetBot() && !activeCarpetBot(bot)) return null;
         net.kyori.adventure.text.Component joinMessage = event1.joinMessage();
         if (returning == null && joinMessage != null && !joinMessage.equals(net.kyori.adventure.text.Component.empty())) {
             this.server.getPlayerList().broadcastSystemMessage(PaperAdventure.asVanilla(joinMessage), false);
@@ -373,11 +377,28 @@ public class BotList {
         bot.level().getChunkSource().chunkMap.addEntity(bot);
         bot.renderData();
         bot.initInventoryMenu();
-        if (!bot.isCarpetBot()) {
+        if (bot.isCarpetBot()) {
+            // No network login for synthetic connections. Effects and recipe grants can each
+            // invoke plugins that remove this bot or replace it with another of the same UUID.
+            if (LeavesConfig.protocol.leavesCarpetSupport) {
+                AmsManagementCommands.onJoin(bot);
+                if (!activeCarpetBot(bot)) return null;
+            }
+            AmsRecipeLifecycle.loggedIn(bot);
+            if (!activeCarpetBot(bot)) return null;
+            if (CarpetScriptCommand.fullEnabled()) {
+                bot.scarpetJoined = true;
+                ScarpetRuntime.onJoin(bot);
+            }
+        } else {
             botsNameByWorldUuid.computeIfAbsent(bot.level().uuid.toString(), k -> new HashSet<>()).add(bot.getBukkitEntity().getName());
         }
         if (returning == null) BotList.LOGGER.info("{}[{}] logged in with entity id {} at ([{}]{}, {}, {})", bot.getName().getString(), "Local", bot.getId(), bot.level().serverLevelData.getLevelName(), bot.getX(), bot.getY(), bot.getZ());
         return bot;
+    }
+
+    private boolean activeCarpetBot(ServerBot bot) {
+        return this.botsByUUID.get(bot.getUUID()) == bot && !bot.isRemoved();
     }
 
     public boolean removingCarpetBot(ServerBot bot) {
@@ -453,6 +474,14 @@ public class BotList {
             bot.removeTaskId = -1;
         }
 
+        // A cancelled removal or failed save leaves this session live. Snapshot before
+        // disconnect so Scarpet still sees the retiring actor during a shadow handoff.
+        if (bot.scarpetJoined) {
+            bot.scarpetJoined = false;
+            if (CarpetScriptCommand.fullEnabled() && !this.server.isStopped()) {
+                ScarpetRuntime.onLeave(bot, Component.literal(reason.name().toLowerCase(Locale.ROOT)));
+            }
+        }
         bot.disconnect();
         if (bot.isCarpetBot()) {
             if (!relogin) this.carpetIdentity.leave(bot.getScoreboardName());
@@ -462,7 +491,11 @@ public class BotList {
         if (!bot.isCarpetBot() && !event.shouldSave()) this.resumeDataStorage.removeSavedData(bot.nameAndId().name());
         if (bot.isCarpetShadow() ? shadowDrops : !event.shouldSave()) {
             bot.dropExperience();
-            bot.dropAll(true);
+            if (bot.isCarpetBot() && reason == BotRemoveEvent.RemoveReason.DEATH) {
+                bot.dropCarpetDeathLoot();
+            } else {
+                bot.dropAll(true);
+            }
             if (!bot.isCarpetBot()) {
                 botsNameByWorldUuid.getOrDefault(bot.level().uuid.toString(), new HashSet<>()).remove(bot.getBukkitEntity().getName());
             }

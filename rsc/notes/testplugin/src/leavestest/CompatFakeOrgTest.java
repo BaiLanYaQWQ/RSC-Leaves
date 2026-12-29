@@ -327,11 +327,13 @@ final class CompatFakeOrgTest {
             check(dispatcher.execute("navigate stop", source) == 1 && !CarpetOrgNavigation.navigating(player), "navigation stop");
             check(dispatcher.execute("navigate blockPos 7 224 7", source) == 1 && !CarpetOrgNavigation.navigating(player), "waypoint arrival");
             check(dispatcher.execute("locations remove " + name, source) == 1 && !store.names().contains(name), "waypoint delete");
-            try {
-                store.load("../escape");
-                throw new AssertionError("waypoint traversal");
-            } catch (IllegalArgumentException expected) {
-                // This must fail during name validation, before any I/O.
+            for (String invalid : List.of("../escape", "COM1", "com¹", "LPT².json", "CoM³ .extra", "lpt¹", "COM²", "LPT³")) {
+                try {
+                    store.load(invalid);
+                    throw new AssertionError("accepted reserved waypoint " + invalid);
+                } catch (IllegalArgumentException expected) {
+                    // This must fail during name validation, before any I/O.
+                }
             }
             CarpetOrgPages.print(source, List.of(net.minecraft.network.chat.Component.literal("a"), net.minecraft.network.chat.Component.literal("b")));
             Bukkit.getLogger().info("[FAKE] PASS waypoint add, paired coordinates, filter, navigation, arrival, pagination and path validation");
@@ -374,6 +376,7 @@ final class CompatFakeOrgTest {
             check(!player.isSpectator() && player.position().distanceToSqr(previous) < 0.01, "restore spectator location");
             check(commands.execute("player CFReceiver spawn at 7 224 7 facing 0 0 in minecraft:overworld in survival", admin) == 1, "XP receiver");
             receiver = server.getBotList().getBotByName("CFReceiver");
+            restockBot(receiver);
             receiver.createPlayer = player.getUUID();
             CarpetOrgExperience.write(player, java.math.BigInteger.valueOf(101));
             CarpetOrgExperience.write(receiver, java.math.BigInteger.ZERO);
@@ -393,6 +396,34 @@ final class CompatFakeOrgTest {
                 CarpetOrgExperience.write(receiver, java.math.BigInteger.ZERO);
                 server.getBotList().removeBot(receiver, BotRemoveEvent.RemoveReason.INTERNAL, null, false, false);
             }
+        }
+    }
+
+    private void restockBot(ServerBot bot) throws Exception {
+        var inventory = bot.getInventory();
+        try {
+            rules.set("fakePlayerAutoReplenishment", false);
+            for (boolean network : List.of(false, true)) {
+                rules.set("fakePlayerTicksLikeRealPlayer", network);
+                rules.set("forceRestock", false);
+                inventory.clearContent();
+                inventory.setItem(2, new ItemStack(Items.STONE, 3));
+                inventory.setItem(11, new ItemStack(Items.STONE, 40));
+                bot.tick();
+                bot.networkTick();
+                check(inventory.getItem(2).getCount() == 3 && inventory.getItem(11).getCount() == 40,
+                    "disabled fake-player restock, network=" + network);
+                rules.set("forceRestock", true);
+                bot.tick();
+                bot.networkTick();
+                check(inventory.getItem(2).getCount() == 43 && inventory.getItem(11).isEmpty()
+                    && inventory.countItem(Items.STONE) == 43, "fake-player restock, network=" + network);
+            }
+            Bukkit.getLogger().info("[FAKE] PASS Carpet forceRestock in entity and network tick modes");
+        } finally {
+            inventory.clearContent();
+            rules.set("forceRestock", false);
+            rules.set("fakePlayerTicksLikeRealPlayer", false);
         }
     }
 

@@ -22,6 +22,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.criteria.ObjectiveCriteria;
@@ -30,6 +31,8 @@ import org.bukkit.Location;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.leavesmc.leaves.bot.BotCreateState;
 import org.leavesmc.leaves.bot.BotList;
@@ -55,6 +58,20 @@ final class CompatFakeTest implements Listener {
     private ServerBot bot;
     private int executed;
     private boolean flip;
+    private ServerBot traveler;
+    private int dimensionEvents;
+    private int teleports;
+
+    @EventHandler public void travel(PlayerTeleportEvent event) {
+        if (traveler == null || event.getPlayer() != traveler.getBukkitEntity()) return;
+        teleports++;
+        if (teleports == 1) event.setCancelled(true);
+        if (teleports == 2) event.setTo(new Location(event.getFrom().getWorld(), 8.5, 224, 8.5));
+    }
+
+    @EventHandler public void changed(PlayerChangedWorldEvent event) {
+        if (traveler != null && event.getPlayer() == traveler.getBukkitEntity()) dimensionEvents++;
+    }
 
     CompatFakeTest(PhaseOneTest rules) { this.rules = rules; }
 
@@ -99,6 +116,7 @@ final class CompatFakeTest implements Listener {
             rules.set("fakePlayerNamePrefix", "#none");
             rules.set("fakePlayerNameSuffix", "#none");
             identity();
+            dimensions();
             new CompatFakePersistenceTest(rules).run();
             new CompatFakeOfflineTest(rules).run();
             new CompatFakeManagerTest(rules).run();
@@ -161,6 +179,37 @@ final class CompatFakeTest implements Listener {
         } catch (CommandSyntaxException denied) {
             return 0;
         }
+    }
+
+    private void dimensions() {
+        var nether = server.getLevel(Level.NETHER);
+        check(nether != null, "nether world");
+        traveler = create("CFTravel", true);
+        var id = traveler.getUUID();
+        var command = PlayerTeleportEvent.TeleportCause.COMMAND;
+        var start = traveler.position();
+        try {
+            check(!traveler.teleportTo(nether, 8, 73, 8, java.util.Set.of(), 0, 0, true, command)
+                && traveler.level() == level && traveler.position().equals(start) && dimensionEvents == 0,
+                "cancelled teleport changed the bot");
+            check(traveler.teleportTo(nether, 8, 73, 8, java.util.Set.of(), 0, 0, true, command)
+                && traveler.level() == level && traveler.position().equals(new Vec3(8.5, 224, 8.5))
+                && dimensionEvents == 0, "redirect to a same-dimension destination");
+            for (var target : List.of(nether, level)) {
+                var origin = traveler.level();
+                check(traveler.teleportTo(target, 8, target == level ? 224 : 73, 8, java.util.Set.of(), 0, 0, true, command),
+                    "cross-dimension teleport refused");
+                check(!traveler.isChangingDimension() && traveler.connection.hasClientLoaded()
+                    && !traveler.isRemoved() && traveler.level() == target && origin.getEntity(id) == null
+                    && target.getEntity(id) == traveler && bots.getBot(id) == traveler,
+                    "stale client acknowledgement or entity after dimension transfer");
+            }
+            check(teleports == 4 && dimensionEvents == 2, "expected one event per transfer");
+        } finally {
+            remove(traveler);
+            traveler = null;
+        }
+        Bukkit.getLogger().info("[FAKE] PASS teleport cancellation, redirection, dimension ownership and acknowledgement");
     }
 
     private void identity() throws Exception {
@@ -337,15 +386,36 @@ final class CompatFakeTest implements Listener {
         check(board.getObjective("cft_stat") == null, "occupied objective");
         var objective = board.addObjective("cft_stat", stat, Component.literal("test"),
             ObjectiveCriteria.RenderType.INTEGER, false, null);
+        var timers = List.of(Stats.PLAY_TIME, Stats.TOTAL_WORLD_TIME, Stats.TIME_SINCE_DEATH, Stats.CROUCH_TIME, Stats.TIME_SINCE_REST)
+            .stream().map(id -> board.addObjective("cft_" + id.getPath(), Stats.CUSTOM.get(id),
+                Component.literal("timer"), ObjectiveCriteria.RenderType.INTEGER, false, null)).toList();
+        boolean sneaking = bot.isShiftKeyDown();
         try {
             rules.set("fakePlayerNoScoreboardCounter", false);
             bot.awardStat(stat);
             check(board.getPlayerScoreInfo(bot, objective).value() == 1, "stat recorded");
+            bot.setShiftKeyDown(true);
+            for (boolean network : List.of(false, true)) {
+                rules.set("fakePlayerTicksLikeRealPlayer", network);
+                bot.tick();
+                bot.networkTick();
+                int expected = network ? 2 : 1;
+                for (var timer : timers) {
+                    var score = board.getPlayerScoreInfo(bot, timer);
+                    check(score != null && score.value() == expected, timer.getName() + " tick count in network mode " + network);
+                }
+            }
             rules.set("fakePlayerNoScoreboardCounter", true);
             bot.awardStat(stat);
             bot.awardStat(stat, 5);
+            bot.tick();
+            bot.networkTick();
+            for (var timer : timers) check(board.getPlayerScoreInfo(bot, timer).value() == 2, timer.getName() + " suppressed");
             check(board.getPlayerScoreInfo(bot, objective).value() == 1, "stat suppressed");
         } finally {
+            bot.setShiftKeyDown(sneaking);
+            rules.set("fakePlayerTicksLikeRealPlayer", false);
+            timers.forEach(board::removeObjective);
             board.removeObjective(objective);
         }
     }

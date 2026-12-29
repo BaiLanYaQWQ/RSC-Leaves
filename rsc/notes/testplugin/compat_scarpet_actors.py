@@ -30,12 +30,49 @@ def lookups(name):
 
 
 def inventory_snapshot():
-    # Only change the inventory of a disposable bot created by this test.
+    # Subscribe before creating the disposable actor. No client handshake is involved.
     name = f"SCInv{time.monotonic_ns() & 0xffffffff:08x}"
+    directory = Path(".verify/world/scripts")
+    assert directory.is_dir() and not directory.is_symlink()
+    app = f"rsc_actor_{name.lower()}"
+    file = directory / (app + ".sc")
+    with file.open("x", encoding="utf8") as script:
+        script.write(f"""__config() -> {{'scope' -> 'global', 'stay_loaded' -> false}};
+global_joins = 0; global_jumps = 0; global_leaves = 0; global_reason = '';
+global_liftoffs = 0;
+__on_player_connects(p) -> if(query(p,'name') == '{name}', global_joins += 1);
+__on_player_jumps(p) -> if(query(p,'name') == '{name}', global_liftoffs += 1);
+__on_player_disconnects(p, reason) -> (
+    if(query(p,'name') == '{name}', (global_leaves += 1; global_reason = reason))
+);
+__on_statistic(p, category, stat, amount) -> (
+    if(stat == 'jump' && category == 'custom' && query(p,'name') == '{name}', global_jumps += amount)
+);
+""")
+    try:
+        chat("script load " + app, app + " app loaded")
+        try:
+            exercise_bot(name, app)
+            message = chat(f"script in {app} run [global_joins,global_jumps,global_leaves,global_reason]", " = ")
+            assert b"\x08" + utf("text") + utf("[1, 1, 1, command]") in message, message[-320:]
+        finally:
+            chat("script unload " + app, app)
+    finally:
+        file.unlink()
+    print("PASS one Carpet bot login, jump statistic and logout with command reason; profile stats untouched")
+
+
+def exercise_bot(name, app):
     check(f"player('{name}')", "null")
     try:
         chat(f"player {name} spawn", name)
         lookups(name)
+        check(f"query(player('{name}'),'on_ground')", "true")
+        # Script evaluation suppresses nested events. Schedule the jump on the bot's own tick.
+        chat(f"player {name} jump once", name)
+        check(f"game_tick(); game_tick(); statistic(player('{name}'),'custom','jump')", "0")
+        message = chat(f"script in {app} run [global_joins,global_liftoffs,global_jumps,global_leaves]", " = ")
+        assert b"\x08" + utf("text") + utf("[1, 1, 1, 0]") in message, message[-320:]
         check(f"query(entity_id(query(player('{name}'),'uuid')),'name')", name)
         check(f"inventory_get('{name}',0)", "null")
         try:

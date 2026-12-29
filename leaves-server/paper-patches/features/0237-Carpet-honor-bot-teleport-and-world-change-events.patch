@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Wed, 30 Dec 2026 00:29:49 +0800
+Subject: [PATCH] Carpet honor bot teleport and world change events
+
+Let plugins veto or redirect a Carpet fake player before a dimension transfer, and notify them after placement. Keep original Leaves bots and photographers excluded.
+
+diff --git a/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java b/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java
+index d449ed780da9d0b50810087853973f0db2496429..21667b697058f2eff4462f9538dd855f67d5c970 100644
+--- a/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java
++++ b/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java
+@@ -51,7 +51,9 @@ class PaperEventManager {
+                         || event instanceof org.bukkit.event.player.PlayerInteractEntityEvent
+                         || event instanceof org.bukkit.event.player.PlayerBucketEvent
+                         || event instanceof org.bukkit.event.player.PlayerHarvestBlockEvent
+-                        || event instanceof org.bukkit.event.player.PlayerShearEntityEvent)) return;
++                        || event instanceof org.bukkit.event.player.PlayerShearEntityEvent
++                        || event instanceof org.bukkit.event.player.PlayerTeleportEvent
++                        || event instanceof org.bukkit.event.player.PlayerChangedWorldEvent)) return;
+             }
+         }
+         // Leaves end - skip bot

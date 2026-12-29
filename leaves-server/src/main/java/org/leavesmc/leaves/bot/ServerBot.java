@@ -1,5 +1,7 @@
 package org.leavesmc.leaves.bot;
 
+import carpet.script.CarpetEventServer;
+import carpet.script.external.ScarpetNativeEvents;
 import com.google.common.collect.ImmutableMap;
 import com.mojang.authlib.GameProfile;
 import io.papermc.paper.adventure.PaperAdventure;
@@ -45,6 +47,8 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.gameevent.GameEvent;
@@ -65,6 +69,7 @@ import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.leavesmc.leaves.LeavesConfig;
+import org.leavesmc.leaves.carpet.CarpetOrgGameplay;
 import org.leavesmc.leaves.carpet.config.modules.FakePlayerCompatConfig;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 import org.leavesmc.leaves.carpet.tis.TisMicroTiming;
@@ -77,6 +82,7 @@ import org.leavesmc.leaves.bot.agent.actions.ServerMoveAction;
 import org.leavesmc.leaves.bot.agent.configs.AbstractBotConfig;
 import org.leavesmc.leaves.carpet.CarpetFakeActions;
 import org.leavesmc.leaves.carpet.CarpetFakeShadow;
+import org.leavesmc.leaves.carpet.CarpetMobDrops;
 import org.leavesmc.leaves.entity.bot.CraftBot;
 import org.leavesmc.leaves.event.bot.BotActionScheduleEvent;
 import org.leavesmc.leaves.event.bot.BotCreateEvent;
@@ -104,6 +110,7 @@ public class ServerBot extends ServerPlayer {
 
     private final boolean carpet;
     CarpetFakeShadow carpetShadow;
+    boolean scarpetJoined;
 
     public boolean isCarpetShadow() {
         return this.carpetShadow != null;
@@ -215,7 +222,8 @@ public class ServerBot extends ServerPlayer {
         this.configs = configBuilder.build();
 
         this.stats = new BotStatsCounter(server);
-        this.recipeBook = new BotRecipeBook();
+        // Carpet bots keep ServerPlayer's native book in their own bot or shadow snapshot.
+        if (!carpet) this.recipeBook = new BotRecipeBook();
         this.container = new BotInventoryContainer(this.getInventory());
         this.tracingRange = world.spigotConfig.playerTrackingRange * world.spigotConfig.playerTrackingRange;
 
@@ -279,6 +287,8 @@ public class ServerBot extends ServerPlayer {
             if (this.carpet && (this.isRemoved() || this.hasDisconnected())) return;
         }
 
+        // Possession runs ServerPlayer.tick directly. Other Carpet bots use this copy in both tick modes.
+        if (this.carpet) CarpetOrgGameplay.tick(this);
         // copy ServerPlayer start
         if (this.joining) {
             this.joining = false;
@@ -373,6 +383,13 @@ public class ServerBot extends ServerPlayer {
         this.livingEntityTick();
 
         this.foodData.tick(this);
+        if (this.carpet && this.valid && (!this.isSpectator() || !this.touchingUnloadedChunk())) {
+            this.awardStat(net.minecraft.stats.Stats.PLAY_TIME);
+            this.awardStat(net.minecraft.stats.Stats.TOTAL_WORLD_TIME);
+            if (this.isAlive()) this.awardStat(net.minecraft.stats.Stats.TIME_SINCE_DEATH);
+            if (this.isDiscrete()) this.awardStat(net.minecraft.stats.Stats.CROUCH_TIME);
+            if (!this.isSleeping()) this.awardStat(net.minecraft.stats.Stats.TIME_SINCE_REST);
+        }
 
         double d = Mth.clamp(this.getX(), -2.9999999E7, 2.9999999E7);
         double d1 = Mth.clamp(this.getZ(), -2.9999999E7, 2.9999999E7);
@@ -439,7 +456,9 @@ public class ServerBot extends ServerPlayer {
 
     @Override
     public @Nullable ServerBot teleport(@NotNull TeleportTransition teleportTransition) {
-        if (this.carpet && TisPossession.controlled(this)) return (ServerBot) super.teleport(teleportTransition);
+        // The standard player path honors plugin cancellation, dimension events and portal fixes.
+        // Uncontrolled Carpet bots acknowledge the movement in internalTeleport.
+        if (this.carpet) return (ServerBot) super.teleport(teleportTransition);
         if (this.isSleeping() || this.isRemoved()) {
             return null;
         }
@@ -834,16 +853,17 @@ public class ServerBot extends ServerPlayer {
 
     @Override
     public int awardRecipes(@NotNull Collection<RecipeHolder<?>> recipes) {
-        return 0;
+        return this.carpet ? super.awardRecipes(recipes) : 0;
     }
 
     @Override
     public int resetRecipes(@NotNull Collection<RecipeHolder<?>> recipes) {
-        return 0;
+        return this.carpet ? super.resetRecipes(recipes) : 0;
     }
 
     @Override
     public void triggerRecipeCrafted(@NotNull RecipeHolder<?> recipe, @NotNull List<ItemStack> items) {
+        if (this.carpet) super.triggerRecipeCrafted(recipe, items);
     }
 
     @Override
@@ -852,14 +872,17 @@ public class ServerBot extends ServerPlayer {
 
     @Override
     public void awardStat(@NotNull Stat<?> stat) {
-        if (this.carpet) this.awardStat(stat, 1);
+        if (this.carpet && !GeneralCompatConfig.fakePlayerNoScoreboardCounter) this.awardStat(stat, 1);
     }
 
     @Override
     public void awardStat(@NotNull Stat<?> stat, int count) {
         if (!this.carpet) {
             super.awardStat(stat, count);
-        } else if (!GeneralCompatConfig.fakePlayerNoScoreboardCounter) {
+            return;
+        }
+        if (ScarpetNativeEvents.enabled()) CarpetEventServer.Event.STATISTICS.onPlayerStatistic(this, stat, count);
+        if (!GeneralCompatConfig.fakePlayerNoScoreboardCounter) {
             // Keep Carpet objectives live without recording statistics against anyone's profile.
             this.level().getCraftServer().getScoreboardManager().forAllObjectives(stat, this, score -> score.add(count));
         }
@@ -937,6 +960,22 @@ public class ServerBot extends ServerPlayer {
         Vec3 viewEnd = vec3.add(viewStart.x * d, viewStart.y * d, viewStart.z * d);
         AABB aABB = entity.getBoundingBox().expandTowards(viewStart.scale(d)).inflate(1.0, 1.0, 1.0);
         return ProjectileUtil.getEntityHitResult(entity, vec3, viewEnd, aABB, EntitySelector.CAN_BE_PICKED, d1);
+    }
+
+    void dropCarpetDeathLoot() {
+        // BotList has committed the inventory save. Detach all slots before firing drop callbacks.
+        var loot = this.getInventory().getContents();
+        this.getInventory().clearContent();
+        if (GeneralCompatConfig.headHunter) {
+            ItemEntity head = this.spawnAtLocation(this.level(), CarpetMobDrops.playerHead(this));
+            if (head != null && GeneralCompatConfig.playerDropsNotDespawning) head.setUnlimitedLifetime();
+        }
+        for (ItemStack item : loot) {
+            if (item.isEmpty() || EnchantmentHelper.has(item, EnchantmentEffectComponents.PREVENT_EQUIPMENT_DROP)) continue;
+            ItemEntity drop = this.drop(item, false, net.minecraft.util.Prediction.SERVER_ONLY, true, true, null);
+            if (drop != null && GeneralCompatConfig.playerDropsNotDespawning) drop.setUnlimitedLifetime();
+        }
+        this.detectEquipmentUpdates();
     }
 
     public void dropAll(boolean death) {

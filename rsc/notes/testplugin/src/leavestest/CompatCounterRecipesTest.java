@@ -28,7 +28,10 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerRecipeDiscoverEvent;
+import org.leavesmc.leaves.bot.BotCreateState;
+import org.leavesmc.leaves.bot.ServerBot;
 import org.leavesmc.leaves.carpet.ams.AmsRecipeLifecycle;
+import org.leavesmc.leaves.event.bot.BotRemoveEvent;
 
 import static leavestest.CompatCounterTest.check;
 
@@ -116,11 +119,49 @@ final class CompatCounterRecipesTest implements Listener {
             ordering(bones);
             all(false);
             check(manager.byKey(key("leather")).isEmpty() && manager.byKey(key("elytra")).isEmpty(), "stale recipe IDs");
+            carpetRecipeBooks(player);
         } finally {
             HandlerList.unregisterAll(this);
             all(false);
         }
         Bukkit.getLogger().info("[COUNTER] PASS eight AMS recipes, ingredient and durability checks, discovery veto, hint and cache refresh, ordered runtime matches");
+    }
+
+    private void carpetRecipeBooks(ServerPlayer fixture) throws Exception {
+        var bots = test.server.getBotList();
+        var location = fixture.getBukkitEntity().getLocation();
+        var state = BotCreateState.builder("CFRecipe", location.clone()).name("CFRecipe").build();
+        check(!bots.hasSavedCarpetBot(state.fullName()), "recipe fixture must have no saved profile");
+        int before = discoveries;
+        ServerBot bot = null;
+        ServerBot ordinary = null;
+        try {
+            bot = bots.createNewBot(state, true);
+            ordinary = bots.createNewBot(BotCreateState.builder("LFRecipe", location.clone()).name("LFRecipe").build(), false);
+            check(bot != null && ordinary != null && discoveries == before, "spawn with AMS disabled");
+            all(true);
+            var recipe = manager.byKey(key("bone_block")).orElseThrow();
+            check(discoveries == before + 8 && bot.getRecipeBook().contains(recipe.id())
+                && !bot.getRecipeBook().contains(key("elytra")), "live Carpet recipe discovery and plugin veto");
+            check(ordinary.awardRecipes(List.of(recipe)) == 0 && !ordinary.getRecipeBook().contains(recipe.id())
+                && discoveries == before + 8, "ordinary Leaves bot keeps its empty recipe book");
+            check(bots.removeBot(bot, BotRemoveEvent.RemoveReason.INTERNAL, null, true, false), "save recipe book");
+            bot = bots.createNewBot(state, true);
+            check(bot != null && bot.getRecipeBook().contains(recipe.id()) && !bot.getRecipeBook().contains(key("elytra"))
+                && discoveries == before + 9, "relogin retains grants and retries only the vetoed recipe");
+            all(false);
+            check(!bot.getRecipeBook().contains(recipe.id()) && !bot.getRecipeBook().contains(key("leather")), "live recipe removal");
+            all(true);
+            check(discoveries == before + 17 && bot.getRecipeBook().contains(recipe.id())
+                && !bot.getRecipeBook().contains(key("elytra")), "Carpet regrant and second veto");
+        } finally {
+            for (var actor : new ServerBot[]{bot, ordinary}) {
+                if (actor != null && bots.getBot(actor.getUUID()) == actor) {
+                    check(bots.removeBot(actor, BotRemoveEvent.RemoveReason.INTERNAL, null, false, false), "cleanup recipe bot");
+                }
+            }
+        }
+        Bukkit.getLogger().info("[COUNTER] PASS Carpet bot AMS grants, veto, relogin, removal and regrant; ordinary bot unchanged");
     }
 
     private void ordering(CraftingInput bones) throws Exception {
