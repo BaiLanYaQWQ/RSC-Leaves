@@ -36,7 +36,6 @@ public class GlobalConfigManager {
         }
         verifiedConfigs.values().forEach(config -> config.validator().runAfterLoader(config.get(), false));
         clearRemovedConfig();
-        LeavesConfig.save();
 
         loaded = true;
     }

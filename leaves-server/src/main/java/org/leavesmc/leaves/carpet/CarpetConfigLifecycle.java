@@ -73,7 +73,7 @@ public final class CarpetConfigLifecycle {
         Map<String, Object> values = new LinkedHashMap<>();
         try {
             boolean existing = Files.exists(file);
-            if (existing) next.load(file.toFile());
+            if (existing) AtomicConfigFile.load(file, next);
             boolean phaseZero = next.options().getHeader().stream().anyMatch(line -> line != null && line.startsWith("Leaves Carpet Phase 0:"));
             boolean phaseOne = next.options().getHeader().stream().anyMatch(line -> line != null && line.startsWith("Leaves Carpet Phase 1。"));
             if (!existing || phaseZero || phaseOne) next.options().setHeader(List.of(

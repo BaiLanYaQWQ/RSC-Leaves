@@ -86,9 +86,9 @@ public final class LeavesConfig {
             }
         } else {
             try {
-                config.load(file);
+                AtomicConfigFile.load(file.toPath(), config);
             } catch (final Exception ex) {
-                LeavesLogger.LOGGER.error("Failure to load leaves config", ex);
+                LeavesLogger.LOGGER.error("Failure to load leaves config {}", file, ex);
                 throw new RuntimeException(ex);
             }
         }
@@ -99,6 +99,8 @@ public final class LeavesConfig {
 
         GlobalConfigManager.init();
         CarpetConfigLifecycle.init(file.toPath());
+        // Only normalize leaves.yml after both configuration files have been read successfully.
+        LeavesConfig.save();
 
         LeavesCommand.INSTANCE.register();
     }
@@ -114,7 +116,7 @@ public final class LeavesConfig {
         next.options().copyDefaults(true).parseComments(false);
         if (config.getDefaults() != null) next.setDefaults(config.getDefaults());
         try {
-            next.load(configFile);
+            AtomicConfigFile.load(configFile.toPath(), next);
             next.options().setHeader(Collections.singletonList(CONFIG_HEADER));
         } catch (final Exception ex) {
             throw new IllegalArgumentException("Cannot load " + configFile + ": " + ex.getMessage(), ex);

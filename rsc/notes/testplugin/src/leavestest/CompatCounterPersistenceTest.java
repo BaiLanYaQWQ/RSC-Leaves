@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Arrays;
 import java.util.List;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -110,6 +111,27 @@ final class CompatCounterPersistenceTest {
             stale.options().setHeader(List.of(oldTitle, "preserve this"));
             stale.save(migration.toFile());
             String untouched = Files.readString(migration);
+            for (Path corrupt : List.of(leaves, migration)) {
+                byte[] previous = Files.readAllBytes(corrupt);
+                byte[] invalid = { '#', ' ', (byte) 0xff, '\n' }; // A comment must fail before YAML can ignore it.
+                try {
+                    Files.write(corrupt, invalid);
+                    try {
+                        LeavesConfig.reload();
+                        throw new AssertionError("invalid UTF-8 accepted: " + corrupt);
+                    } catch (IllegalArgumentException expected) {
+                        check(expected.getMessage().contains(corrupt.toString())
+                            && expected.getMessage().contains("Invalid UTF-8")
+                            && expected.getMessage().contains("backup"), "encoding repair instructions");
+                    }
+                    check(Arrays.equals(invalid, Files.readAllBytes(corrupt))
+                        && LeavesConfig.config == oldLeaves && carpetYaml.get(null) == oldGeneral, "corrupt file or memory changed");
+                    check(corrupt.equals(leaves) ? Files.readString(migration).equals(untouched)
+                        : Files.readString(leaves).equals(first), "invalid UTF-8 changed companion file");
+                } finally {
+                    Files.write(corrupt, previous);
+                }
+            }
             AtomicConfigFile.write(leaves, "settings: [\n");
             try {
                 LeavesConfig.reload();
@@ -158,7 +180,7 @@ final class CompatCounterPersistenceTest {
             carpetFile.set(null, oldCarpetFile);
             for (var file : List.of(general, leaves, target, migration, dir)) Files.deleteIfExists(file);
         }
-        Bukkit.getLogger().info("[COUNTER] PASS atomic configuration, comments, read-only migration, two-file validation, access, symlinks, encoding failure and rollback");
+        Bukkit.getLogger().info("[COUNTER] PASS atomic configuration, comments, read-only migration, two-file validation, access, symlinks, strict UTF-8 read/write and rollback");
     }
 
     private static void failed(YamlConfiguration leaves, YamlConfiguration general, Class<? extends Exception> cause) {

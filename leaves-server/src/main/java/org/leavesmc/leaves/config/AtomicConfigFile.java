@@ -1,8 +1,12 @@
 package org.leavesmc.leaves.config;
 
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
+
 import java.io.IOException;
 import java.nio.CharBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemException;
@@ -21,6 +25,15 @@ import java.nio.file.attribute.PosixFileAttributeView;
 /** Stage complete UTF-8 configuration files beside their real destination, including symlink targets. */
 public final class AtomicConfigFile {
     private AtomicConfigFile() {}
+
+    /** Bukkit's File overload replaces malformed UTF-8 before YAML parsing, which can corrupt a later save. */
+    public static void load(Path file, YamlConfiguration config) throws IOException, InvalidConfigurationException {
+        try (var reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            config.load(reader);
+        } catch (CharacterCodingException failure) {
+            throw new IOException("Invalid UTF-8. Restore a backup or save the original file as UTF-8 before retrying.", failure);
+        }
+    }
 
     public static void write(Path file, String text) throws IOException {
         Path absolute = file.toAbsolutePath();
