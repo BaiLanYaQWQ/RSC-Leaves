@@ -152,14 +152,10 @@ public final class TisPossession {
             if (active.phase != Phase.ACTIVE) throw error(account, "operation_in_progress", "An attachment request is already pending");
             throw error(account, "detach_before_attaching", "You are already attached. Use %1$s first", detachCommand());
         }
-        if (!server.isSameThread() || !server.isRunning() || account.connection == null || !account.connection.isAcceptingMessages()
-                || account.connection.connection.getPacketListener() != account.connection || !account.connection.hasClientLoaded()
-                || !server.getPlayerList().realPlayers.contains(account) || server.getPlayerList().getPlayer(account.getUUID()) != account
-                || account.isChangingDimension() || !live(account) || !live(fake)) {
+        if (!ready(server, account) || !live(fake)) {
             throw error(account, "players_must_be_alive", "Both players must be alive and online");
         }
-        var vehicle = account.getRootVehicle();
-        if (vehicle != account && vehicle.getControllingPassenger() == account) {
+        if (controlsVehicle(account)) {
             throw error(account, "dismount_before_attaching", "Dismount before attaching");
         }
         // Recheck the real sender. An /execute as or plugin-supplied command source can be elevated.
@@ -173,12 +169,11 @@ public final class TisPossession {
         if (!session.permissionsMatch()) throw error(account, "higher_target_permissions", "The target has higher permissions");
         session.reserve();
         try {
+            // Either close can synchronously remove a player, revoke permission or request a detach.
             session.endActions(fake);
-            if (!session.canDrive()) {
-                session.close();
-                throw new SimpleCommandExceptionType(TisTranslations.translate(
-                        message("attachment_cancelled", "Attachment to %1$s was cancelled", session.bodyProfile.name()), account)).create();
-            }
+            session.checkReservation();
+            session.endActions(account);
+            session.checkReservation();
             session.beginSwitch();
             return 1;
         } catch (RuntimeException failure) {
@@ -189,6 +184,26 @@ public final class TisPossession {
 
     private static boolean live(ServerPlayer player) {
         return player.isAlive() && !player.isRemoved() && !player.hasDisconnected() && !player.wonGame;
+    }
+
+    private static boolean ready(MinecraftServer server, ServerPlayer account) {
+        return server.isSameThread() && server.isRunning() && account.connection != null && account.connection.isAcceptingMessages()
+                && account.connection.connection.getPacketListener() == account.connection && account.connection.hasClientLoaded()
+                && server.getPlayerList().realPlayers.contains(account) && server.getPlayerList().getPlayer(account.getUUID()) == account
+                && !account.isChangingDimension() && live(account);
+    }
+
+    private static boolean controlsVehicle(ServerPlayer player) {
+        var vehicle = player.getRootVehicle();
+        return vehicle != player && vehicle.getControllingPassenger() == player;
+    }
+
+    private void checkReservation() throws CommandSyntaxException {
+        if (phase == Phase.RESERVED && game.connection.tisPossession == this && target.connection.getPacketListener() == target
+                && ready(server, account) && !controlsVehicle(account) && canDrive()) return;
+        close();
+        throw new SimpleCommandExceptionType(TisTranslations.translate(
+                message("attachment_cancelled", "Attachment to %1$s was cancelled", bodyProfile.name()), account)).create();
     }
 
     private boolean canDrive() {
@@ -253,7 +268,6 @@ public final class TisPossession {
     }
 
     private void beginSwitch() {
-        endActions(account);
         TisSpeedTestCommand.preparingPossession(account);
         ServuxLitematicsProtocol.discardUpload(account);
         mayCopyData = accountOwner.hasPermission("minecraft.nbt.copy");
@@ -373,7 +387,8 @@ public final class TisPossession {
             }
             try {
                 if (live(body)) endActions(body);
-                beginSwitch();
+                if (phase == Phase.RETURNING) endActions(account);
+                if (phase == Phase.RETURNING) beginSwitch();
             } catch (RuntimeException failure) {
                 failed(failure);
             }
