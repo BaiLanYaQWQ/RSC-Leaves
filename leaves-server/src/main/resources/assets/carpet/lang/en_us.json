@@ -941,7 +941,7 @@
   "rule.simpleInGameCalculator.name": "Chat calculator",
   "rule.movableBlockEntities.name": "Movable block entities",
   "rule.removed.name": "Removed setting",
-  "rule.carpetCommandPermissionLevel.desc": "Required permission level for /carpet. Can only be set in carpet/general.yml.",
+  "rule.carpetCommandPermissionLevel.desc": "Set the permission level required for /carpet. Only a level 4 player acting as themselves or the local server console can change it by command. You can also edit carpet/general.yml.",
   "rule.removed.desc": "Read-only placeholder for a removed setting.",
   "rule.commandPlayer.desc": "By default, operators can run /player Steve spawn. Set to true to let players create and control their own Carpet players. Choosing a spawn position requires admin access.",
   "rule.allowListingFakePlayers.desc": "Include Carpet players in the server list count and sample. Does not affect Leaves /bot.",
@@ -1367,5 +1367,6 @@
   "rule.realPlayerControlDisabled.desc": "Prevent /player from controlling real players.",
   "rule.scriptsAutoload.desc": "Load local apps at world startup in full Scarpet mode, respecting each app’s stay_loaded setting.",
   "rule.scriptsAppStore.desc": "Set the Scarpet app repository. Choose none to disable online apps while keeping local apps available.",
-  "rule.antiCheatDisabled.desc": "Relax player and vehicle movement and floating checks, allow gliding with usable elytra and raise minimum block and entity interaction ranges to 32 blocks."
+  "rule.antiCheatDisabled.desc": "Relax player and vehicle movement and floating checks, allow gliding with usable elytra and raise minimum block and entity interaction ranges to 32 blocks.",
+  "error.ownerOnly": "Only a level 4 player acting as themselves or the local server console can change this rule."
 }

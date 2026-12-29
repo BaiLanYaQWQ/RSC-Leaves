@@ -82,7 +82,7 @@
   "rule.antiCheatDisabled.extra.1": "El servidor confía más en la posición que informa el cliente.",
   "rule.antiCheatDisabled.extra.2": "Aumenta a 32 bloques la distancia de minado permitida.",
   "rule.carpetCommandPermissionLevel.name": "Nivel de permiso de /carpet",
-  "rule.carpetCommandPermissionLevel.desc": "Define el nivel de permiso necesario para usar /carpet. Solo se puede cambiar en carpet/general.yml. Después, recargá la configuración.",
+  "rule.carpetCommandPermissionLevel.desc": "Define el nivel de permiso para /carpet. Solo lo pueden cambiar por comando los jugadores de nivel 4 en nombre propio y la consola local. También podés editar carpet/general.yml.",
   "rule.carpets.name": "Atajos con alfombras",
   "rule.carpets.desc": "Permite que los jugadores sin permisos de operador ejecuten ciertos comandos de Carpet al colocar alfombras.",
   "rule.chainStone.name": "Adherencia de las cadenas",
@@ -1165,5 +1165,6 @@
   "rule.yeetOutOfOrderChatKick.name": "Evitar expulsiones por mensajes fuera de orden",
   "rule.yeetOutOfOrderChatKick.desc": "Descarta en silencio los mensajes de chat fuera de orden y mantiene la conexión. El servidor sigue verificando las firmas, las sesiones y el orden de los mensajes.",
   "rule.yeetUpdateSuppressionCrash.name": "Evitar cierres por supresión de actualizaciones",
-  "rule.yeetUpdateSuppressionCrash.desc": "Usa los eventos y las protecciones contra la supresión de actualizaciones de Leaves para manejar las excepciones al actualizar bloques vecinos. Se respeta la configuración de Leaves."
+  "rule.yeetUpdateSuppressionCrash.desc": "Usa los eventos y las protecciones contra la supresión de actualizaciones de Leaves para manejar las excepciones al actualizar bloques vecinos. Se respeta la configuración de Leaves.",
+  "error.ownerOnly": "Solo los jugadores de nivel 4 que actúen en nombre propio y la consola local pueden cambiar esta regla."
 }

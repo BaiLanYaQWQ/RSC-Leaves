@@ -82,7 +82,7 @@
   "rule.antiCheatDisabled.extra.1": "Le serveur se fie davantage à la position indiquée par le client.",
   "rule.antiCheatDisabled.extra.2": "Augmente la distance de minage autorisée du joueur à 32 blocs",
   "rule.carpetCommandPermissionLevel.name": "Niveau de permission de /carpet",
-  "rule.carpetCommandPermissionLevel.desc": "Définit le niveau de permission requis pour /carpet. Modifiez cette règle uniquement dans carpet/general.yml, puis rechargez la configuration.",
+  "rule.carpetCommandPermissionLevel.desc": "Définit le niveau de permission requis pour /carpet. Seuls les joueurs de niveau 4 agissant en leur nom et la console locale peuvent le modifier par commande. Vous pouvez aussi modifier carpet/general.yml.",
   "rule.carpets.name": "Raccourcis avec des tapis",
   "rule.carpets.desc": "Permet aux joueurs non opérateurs d’exécuter certaines commandes de Carpet en posant des tapis.",
   "rule.chainStone.name": "Adhérence des chaînes",
@@ -1165,5 +1165,6 @@
   "rule.yeetOutOfOrderChatKick.name": "Garder la connexion en cas de messages désordonnés",
   "rule.yeetOutOfOrderChatKick.desc": "Ignore silencieusement les messages du tchat reçus dans le désordre sans déconnecter le joueur. Le serveur vérifie toujours la signature, la session et l’ordre des messages.",
   "rule.yeetUpdateSuppressionCrash.name": "Protection de Leaves contre les erreurs de mise à jour",
-  "rule.yeetUpdateSuppressionCrash.desc": "Traite les erreurs de mise à jour des voisins avec l’évènement et la protection de Leaves contre la suppression des mises à jour. Les réglages actuels de Leaves sont conservés."
+  "rule.yeetUpdateSuppressionCrash.desc": "Traite les erreurs de mise à jour des voisins avec l’évènement et la protection de Leaves contre la suppression des mises à jour. Les réglages actuels de Leaves sont conservés.",
+  "error.ownerOnly": "Seuls les joueurs de niveau 4 agissant en leur nom et la console locale peuvent modifier cette règle."
 }

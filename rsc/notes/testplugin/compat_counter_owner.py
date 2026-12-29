@@ -1,0 +1,138 @@
+"""Verify /carpet owner changes on a dedicated, disposable loopback server only.
+
+Run from a verification workspace with .verify/owner-test-only containing
+'disposable', language=en_us and explicit offline ops RuleOwner (4), RuleDeputy (2).
+Whitelist RuleGuest without granting operator rights. Start from the default ops rule.
+"""
+import json
+import re
+import runpy
+import sys
+import time
+from pathlib import Path
+
+from carpet_wire import read_tag
+
+port = int(sys.argv[1])
+world = Path('.verify')
+rule = 'carpetCommandPermissionLevel'
+config = world / 'carpet/general.yml'
+props = (world / 'server.properties').read_text().splitlines()
+ops = {entry['name']: entry['level'] for entry in json.loads((world / 'ops.json').read_text())}
+if (not 1024 <= port < 65536 or port == 25565 or 'server-ip=127.0.0.1' not in props
+        or f'server-port={port}' not in props or 'online-mode=false' not in props
+        or (world / 'owner-test-only').read_text().strip() != 'disposable'
+        or ('white-list=true' in props and 'RuleGuest' not in {p['name'] for p in json.loads((world / 'whitelist.json').read_text())})
+        or ops != {'RuleOwner': 4, 'RuleDeputy': 2}):
+    raise SystemExit('use the dedicated local owner test fixture')
+
+
+def saved():
+    line = re.search(r'(?m)^  ' + rule + r': (.+)$', config.read_text())
+    return line.group(1).strip().strip("'\"")
+
+
+if saved() != 'ops' or 'carpetAlwaysSetDefault: false' not in config.read_text():
+    raise SystemExit('start from the default permission rule and temporary protocol edits')
+
+
+class Client:
+    def __init__(self, name):
+        self.name = name
+        sys.argv[1:] = [str(port), name, '_compat_helpers']
+        self.mc = runpy.run_path(str(Path(__file__).with_name('batch2wire.py')))
+        self.ids = self.mc['ids']
+        self.request = 0
+        self.send('hello', {'420': 'owner-probe'})
+        tags = self.packet('Rules')
+        assert any(item['Rule'] == rule and item['Value'] == 'ops' for item in tags.values())
+
+    def send(self, channel, fields):
+        utf = self.mc['utf']
+
+        def compound(data):
+            return b''.join(b'\x08' + utf(k) + utf(v) if isinstance(v, str)
+                            else b'\x0a' + utf(k) + compound(v) for k, v in data.items()) + b'\0'
+
+        payload = self.mc['string']('carpet:' + channel) + b'\x0a' + compound(fields)
+        self.mc['send'](self.ids['SERVERBOUND_CUSTOM_PAYLOAD'], payload)
+
+    def packet(self, key):
+        deadline = time.monotonic() + 7
+        while time.monotonic() < deadline:
+            packet, data = self.mc['recv']()
+            if packet == self.ids['CLIENTBOUND_DISCONNECT']:
+                raise RuntimeError(data.read(400))
+            if packet == self.ids['CLIENTBOUND_KEEP_ALIVE']:
+                self.mc['send'](self.ids['SERVERBOUND_KEEP_ALIVE'], data.read())
+            if packet != self.ids['CLIENTBOUND_CUSTOM_PAYLOAD'] or data.read(self.mc['read'](data)) != b'carpet:hello':
+                continue
+            parsed = read_tag(data.read())
+            if key in parsed:
+                return parsed[key]
+        raise AssertionError((self.name, key))
+
+    def command(self, text, allowed=True, legacy=False):
+        self.request += 1
+        request = rule if legacy else str(self.request)
+        if legacy:
+            self.send('rule', {'Rule': rule, 'Value': text})
+        else:
+            self.send('hello', {'clientCommand': {'id': request, 'command': 'carpet ' + text}})
+        result = self.packet('clientCommand')
+        assert result['id'] == request and result['return'] == int(allowed), (self.name, text, result)
+        return result
+
+    def query(self, current, stored):
+        result = self.command(rule)
+        assert result['output'][0].startswith(rule + ' = ' + current + ' '), result
+        assert saved() == stored, (result, saved())
+
+    def close(self):
+        self.mc['raw'].close()
+        self.mc['conn'].close()
+
+
+clients = []
+try:
+    for name in ('RuleOwner', 'RuleDeputy', 'RuleGuest'):
+        clients.append(Client(name))
+    owner, deputy, guest = clients
+    owner.query('ops', 'ops')
+    deputy.query('ops', 'ops')
+    guest.command(rule + ' 4', False)
+    guest.command('4', False, legacy=True)
+    owner.command(rule + ' 3', False)
+    owner.query('ops', 'ops')
+    denied = deputy.command('setDefault ' + rule + ' 4', False)
+    assert 'level 4' in denied.get('error', ''), denied
+    deputy.command('removeDefault ' + rule, False)
+    deputy.command('4', False, legacy=True)
+    deputy.mc['chat']('execute as RuleOwner run carpet ' + rule + ' 4', 'level 4')
+    owner.mc['chat']('execute as RuleDeputy run carpet ' + rule + ' 4', 'level 4')
+    owner.query('ops', 'ops')
+    owner.command(rule + ' 4')
+    owner.query('4', 'ops')
+    deputy.command(rule, False)
+    owner.command('removeDefault ' + rule)
+    owner.query('ops', 'ops')
+    owner.command('setDefault ' + rule + ' 2')
+    owner.query('2', '2')
+    deputy.query('2', '2')
+    deputy.command('removeDefault ' + rule, False)
+    owner.query('2', '2')
+    owner.command('4', legacy=True)
+    owner.query('4', '4')
+    owner.mc['chat']('carpet removeDefault ' + rule, rule)
+    owner.query('ops', 'ops')
+    owner.mc['chat']('carpet ' + rule + ' 4', rule)
+    owner.query('4', '4')
+    print('PASS owner-only normal command, temporary clientCommand, both defaults, carpet:rule, delegated sources and level 2/guest rejection')
+finally:
+    try:
+        if clients:
+            clients[0].command('removeDefault ' + rule)
+            clients[0].query('ops', 'ops')
+    finally:
+        for client in clients:
+            client.close()

@@ -171,7 +171,7 @@
   "rule.canMineSpawner.name": "可採集生怪磚",
   "rule.carpetAlwaysSetDefault.desc": "設定 Carpet 規則時，自動將其設為預設值",
   "rule.carpetAlwaysSetDefault.name": "Carpet 始終設定預設值",
-  "rule.carpetCommandPermissionLevel.desc": "設定使用 /carpet 所需的權限等級。只能修改 carpet/general.yml，修改後須重新載入設定。",
+  "rule.carpetCommandPermissionLevel.desc": "設定 /carpet 所需的權限等級。僅限權限等級 4 的玩家本人和本機控制台透過指令修改，也可以編輯 carpet/general.yml。",
   "rule.carpetCommandPermissionLevel.name": "Carpet 指令權限等級",
   "rule.carpets.desc": "非管理員也能藉由放置地毯使用部分 Carpet 指令功能。",
   "rule.carpets.name": "多功能地毯",
@@ -1493,5 +1493,6 @@
   "rule.realPlayerControlDisabled.desc": "禁止使用 /player 指令控制真人玩家。",
   "rule.recordServerCommand.name": "記錄伺服器指令",
   "rule.recordServerCommand.desc": "可選擇只記錄玩家執行的指令，或記錄所有來源執行的指令。",
-  "rule.manipulateBlockLimit.name": "方塊操作上限"
+  "rule.manipulateBlockLimit.name": "方塊操作上限",
+  "error.ownerOnly": "此規則僅限權限等級 4 的玩家本人或本機控制台修改。"
 }

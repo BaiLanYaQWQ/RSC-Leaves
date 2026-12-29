@@ -9,6 +9,7 @@ import io.papermc.paper.command.brigadier.Commands;
 import org.bukkit.command.CommandSender;
 import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Player;
+import org.jspecify.annotations.Nullable;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 import org.leavesmc.leaves.command.CommandUtils;
 import org.leavesmc.leaves.command.RootNode;
@@ -36,10 +37,10 @@ public final class CarpetCompatCommand extends RootNode {
     protected LiteralArgumentBuilder<CommandSourceStack> compile() {
         CommandUtils.registerPermissions(List.of(PERMISSION));
         return Commands.literal("carpet").requires(source -> canUse(source.getSender()))
-            .executes(ctx -> execute(ctx.getSource().getSender(), ""))
+            .executes(ctx -> execute(ctx.getSource(), ""))
             .then(Commands.argument("arguments", StringArgumentType.greedyString())
                 .suggests((ctx, builder) -> suggest(builder))
-                .executes(ctx -> execute(ctx.getSource().getSender(), StringArgumentType.getString(ctx, "arguments"))));
+                .executes(ctx -> execute(ctx.getSource(), StringArgumentType.getString(ctx, "arguments"))));
     }
 
     private static CompletableFuture<Suggestions> suggest(SuggestionsBuilder builder) {
@@ -73,9 +74,10 @@ public final class CarpetCompatCommand extends RootNode {
         return handle.level().getServer().getProfilePermissions(handle.nameAndId()).level().id() >= Integer.parseInt(level);
     }
 
-    private static int execute(CommandSender sender, String input) {
+    private static int execute(CommandSourceStack source, String input) {
+        CommandSender sender = source.getSender();
         try {
-            return run(sender, input, Cause.COMMAND, sender::sendMessage);
+            return run(sender, input, Cause.COMMAND, sender::sendMessage, true, source);
         } catch (IllegalArgumentException e) {
             sender.sendMessage("Carpet: " + e.getMessage());
             return 0;
@@ -88,19 +90,29 @@ public final class CarpetCompatCommand extends RootNode {
 
     /** Leaves menu and carpet:rule edits are persistent. A Carpet client may also set a temporary value. */
     public static int run(CommandSender sender, String input, Cause cause, Consumer<String> output, boolean persist) {
+        return run(sender, input, cause, output, persist, null);
+    }
+
+    static int runClient(net.minecraft.server.level.ServerPlayer player, String input, Consumer<String> output, boolean persist) {
+        return run(player.getBukkitEntity(), input, Cause.PROTOCOL, output, persist, player.createCommandSourceStack());
+    }
+
+    private static int run(CommandSender sender, String input, Cause cause, Consumer<String> output, boolean persist,
+                           @Nullable CommandSourceStack source) {
         if (!canUse(sender)) throw new IllegalArgumentException("Missing permission: " + PERMISSION);
         if (input.length() > 1152 || input.chars().anyMatch(Character::isISOControl)) {
             throw new IllegalArgumentException("Invalid Carpet command");
         }
         var lang = CarpetTranslations.forSender(sender);
         try {
-            return dispatch(sender, input, cause, output, lang, persist || GeneralCompatConfig.carpetAlwaysSetDefault);
+            return dispatch(sender, input, cause, output, lang, persist || GeneralCompatConfig.carpetAlwaysSetDefault, source);
         } catch (CarpetTranslations.RuleError error) {
             throw new IllegalArgumentException(error.message(lang), error);
         }
     }
 
-    private static int dispatch(CommandSender sender, String input, Cause cause, Consumer<String> output, CarpetTranslations lang, boolean persist) {
+    private static int dispatch(CommandSender sender, String input, Cause cause, Consumer<String> output, CarpetTranslations lang,
+                                boolean persist, @Nullable CommandSourceStack source) {
         String[] args = input.strip().split(" +", 2);
         String name = args[0];
         Player viewer = cause == Cause.COMMAND && sender instanceof Player player ? player : null;
@@ -132,9 +144,9 @@ public final class CarpetCompatCommand extends RootNode {
                     if (!match) continue;
                 }
                 matches.add(key);
-                if (viewer == null) output.accept(key + " = " + format(value) + (key.equals("removed") ? " [" + lang.tr("menu.readOnly") + "]" : ""));
+                if (viewer == null) output.accept(key + " = " + format(value) + (CarpetRuleChanges.readOnly(key, source) ? " [" + lang.tr("menu.readOnly") + "]" : ""));
             }
-            if (viewer != null) new CarpetMenu(viewer, lang).list(matches, filter, page, home);
+            if (viewer != null) new CarpetMenu(viewer, lang, source).list(matches, filter, page, home);
             else output.accept("RSC-Leaves Carpet: " + lang.tr("menu.summary", matches.size()));
             return matches.size();
         }
@@ -145,12 +157,12 @@ public final class CarpetCompatCommand extends RootNode {
             name = args[0];
         } else if (name.equals("removeDefault")) {
             if (args.length == 1) throw new IllegalArgumentException("removeDefault <rule>");
-            return change(viewer, args[1], null, cause, output, lang, true);
+            return change(viewer, args[1], null, cause, output, lang, true, source);
         }
         if (args.length == 2) {
-            return change(viewer, name, args[1], cause, output, lang, persist);
+            return change(viewer, name, args[1], cause, output, lang, persist, source);
         } else if (viewer != null) {
-            new CarpetMenu(viewer, lang).details(name);
+            new CarpetMenu(viewer, lang, source).details(name);
         } else {
             var binding = get(name);
             output.accept(name + " = " + format(binding.value()) + " (" + lang.tr("menu.default") + ": " + format(binding.defaultValue())
@@ -160,21 +172,22 @@ public final class CarpetCompatCommand extends RootNode {
             var options = CarpetRuleMetadata.options(name);
             if (!options.isEmpty()) output.accept(lang.tr("menu.options") + ": " + String.join(", ", options));
             output.accept(CarpetConfigHooks.SHARED.containsKey(name) ? "leaves.yml: settings." + CarpetConfigHooks.SHARED.get(name)
-                : name.equals("removed") ? lang.tr("menu.readOnly") : "carpet/general.yml: " + binding.path()
+                : CarpetRuleChanges.readOnly(name, source) ? lang.tr("menu.readOnly") : "carpet/general.yml: " + binding.path()
                 + (binding.restart() ? " (" + lang.tr("menu.restart") + ")" : "")
                 + " [" + lang.tr(CarpetRuleRegistry.implemented(name) ? "menu.active" : "menu.storage") + "]");
         }
         return 1;
     }
 
-    private static int change(Player viewer, String name, String value, Cause cause, Consumer<String> output, CarpetTranslations lang, boolean persist) {
+    private static int change(Player viewer, String name, String value, Cause cause, Consumer<String> output, CarpetTranslations lang,
+                              boolean persist, @Nullable CommandSourceStack source) {
         if (name.equals("ultraSecretSetting") && "mixin_audit".equalsIgnoreCase(value)) {
             return org.leavesmc.leaves.carpet.tis.TisDebugSettings.audit(viewer == null ? output : viewer::sendMessage) ? 1 : 0;
         }
-        String message = CarpetRuleChanges.change(name, value, cause, lang, persist);
+        String message = CarpetRuleChanges.change(name, value, cause, lang, persist, source);
         if (viewer == null) output.accept(message);
         // Resolve again after the mutation so changing language also translates the confirmation.
-        else viewer.sendMessage(new CarpetMenu(viewer).row(name, CarpetConfigLifecycle.savedValue(name)));
+        else viewer.sendMessage(new CarpetMenu(viewer, source).row(name, CarpetConfigLifecycle.savedValue(name)));
         return 1;
     }
 }

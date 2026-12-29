@@ -1,6 +1,10 @@
 package org.leavesmc.leaves.carpet;
 
+import io.papermc.paper.command.brigadier.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.server.level.ServerPlayer;
 import org.bukkit.Bukkit;
+import org.jspecify.annotations.Nullable;
 import org.leavesmc.leaves.event.carpet.CarpetRuleChangeEvent.Cause;
 
 import java.util.Map;
@@ -20,14 +24,35 @@ public final class CarpetRuleChanges {
         change(name, value, Cause.API, CarpetTranslations.forSender(Bukkit.getConsoleSender()), persist);
     }
 
-    static boolean readOnly(String name) {
-        return name.equals("removed") || name.equals("carpetCommandPermissionLevel");
+    // /execute as replaces the executor, not the original CommandSource. Require both identities,
+    // the live player's permissions and the actual stack's permissions (which may be reduced).
+    private static boolean isOwner(@Nullable CommandSourceStack source) {
+        if (!(source instanceof net.minecraft.commands.CommandSourceStack stack)
+            || !Commands.LEVEL_OWNERS.check(stack.permissions())) return false;
+        var server = stack.getServer();
+        if (stack.source == server) return stack.getEntity() == null && stack.getSender() == Bukkit.getConsoleSender();
+        if (!(stack.getEntity() instanceof ServerPlayer player) || stack.source != player.commandSource()
+            || stack.getSender() != player.getBukkitEntity() || player.isRemoved() || player.connection == null
+            || player.connection.player != player || !player.connection.isAcceptingMessages() || player.hasDisconnected()) return false;
+        var list = server.getPlayerList();
+        return list.getPlayersByUUID().get(player.getUUID()) == player && list.realPlayers.contains(player)
+            && Commands.LEVEL_OWNERS.check(server.getProfilePermissions(player.nameAndId()));
+    }
+
+    static boolean readOnly(String name, @Nullable CommandSourceStack source) {
+        return name.equals("removed") || name.equals("carpetCommandPermissionLevel") && !isOwner(source);
     }
 
     static String change(String name, String text, Cause cause, CarpetTranslations language, boolean persist) {
+        return change(name, text, cause, language, persist, null);
+    }
+
+    static String change(String name, String text, Cause cause, CarpetTranslations language, boolean persist,
+                         @Nullable CommandSourceStack source) {
         if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("Carpet requires the server thread");
         var binding = get(name);
-        if (readOnly(name)) {
+        if (readOnly(name, source)) {
+            if (name.equals("carpetCommandPermissionLevel")) throw new CarpetTranslations.RuleError("error.ownerOnly");
             throw new CarpetTranslations.RuleError("error.readOnly", name);
         }
         Object value;

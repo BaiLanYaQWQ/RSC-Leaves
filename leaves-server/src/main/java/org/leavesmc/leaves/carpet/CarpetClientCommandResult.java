@@ -9,7 +9,6 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import org.bukkit.command.CommandSender;
-import org.leavesmc.leaves.event.carpet.CarpetRuleChangeEvent;
 
 /** A command reply has the permissions and identity of its player, never the console. */
 public final class CarpetClientCommandResult implements CommandSource {
@@ -29,8 +28,7 @@ public final class CarpetClientCommandResult implements CommandSource {
     /** Invoked after Paper's preprocess event so cancellation and redirection work as in chat. */
     public boolean runCarpet(String command) {
         if (!command.equals("carpet") && !command.startsWith("carpet ")) return false;
-        this.value = CarpetCompatCommand.run(this.player.getBukkitEntity(), command.substring(6).strip(),
-            CarpetRuleChangeEvent.Cause.PROTOCOL, this::message, this.legacyRule);
+        this.value = CarpetCompatCommand.runClient(this.player, command.substring(6).strip(), this::message, this.legacyRule);
         return true;
     }
 

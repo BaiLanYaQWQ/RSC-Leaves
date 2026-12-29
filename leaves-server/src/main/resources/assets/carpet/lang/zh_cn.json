@@ -1389,7 +1389,7 @@
   "rule.zombifiedPiglinDropLootIfAngryReintroduced.desc": "对玩家发怒的僵尸猪灵维持击杀归属时间，使其死亡时可获得玩家击杀掉落。",
   "rule.zombifiedPiglinDropLootIfAngryReintroduced.extra.0": "它将相关表现还原回了 MC < 25w02a（1.21.5 的快照）的表现，撤销了 MC-56653 的修复",
   "rule.zombifiedPiglinDropLootIfAngryReintroduced.name": "重新引入僵尸猪灵在愤怒时掉落战利品",
-  "rule.carpetCommandPermissionLevel.desc": "执行 /carpet 所需的权限等级。只能在 carpet/general.yml 中修改。",
+  "rule.carpetCommandPermissionLevel.desc": "设置 /carpet 所需的权限等级。仅 4 级玩家本人和本机控制台可通过命令修改，也可编辑 carpet/general.yml。",
   "rule.removed.desc": "已移除设置的只读占位项。",
   "rule.allowSpawningOfflinePlayers.desc": "允许在线认证服务器生成未注册的假人。关闭时在工作线程验证名称后重新检查权限和位置。",
   "rule.cleanLogs.desc": "省略服务端控制台中已命名生物的死亡信息。关闭时继续遵守 Spigot 的命名实体死亡日志设置。",
@@ -1430,5 +1430,6 @@
   "settings.command.unknown_rule": "未知的规则选项",
   "settings.command.version": "版本",
   "message.disableRespawnBlocksExplode": "此处已禁止床和重生锚爆炸",
-  "error.amsNetwork": "请先启用 amsNetworkProtocol，再修改 %s。"
+  "error.amsNetwork": "请先启用 amsNetworkProtocol，再修改 %s。",
+  "error.ownerOnly": "此规则仅限 4 级玩家本人或本机控制台修改。"
 }

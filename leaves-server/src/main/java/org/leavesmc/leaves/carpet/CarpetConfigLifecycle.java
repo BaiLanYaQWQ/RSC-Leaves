@@ -19,6 +19,7 @@ import static org.leavesmc.leaves.carpet.CarpetRuleRegistry.get;
 
 /** Independent of Leaves' settings.* tree, whose cleanup pass removes unknown keys. */
 public final class CarpetConfigLifecycle {
+    private static final String OWNER_HEADER = "experimentalMinecartEnabled、largeShulkerBox 重启生效。仅 4 级玩家本人或本机控制台可通过命令修改 carpetCommandPermissionLevel。";
     private static Path file;
     private static YamlConfiguration yaml;
     private static final Map<String, Object> saved = new HashMap<>();
@@ -82,8 +83,11 @@ public final class CarpetConfigLifecycle {
                 "Leaves Carpet Phase 2。未移植的行为仅保存和同步规则。",
                 "Carpet 假人规则独立保存，不修改 Leaves /bot 的设置。",
                 "下列共享项仅在 leaves.yml 保存：" + String.join(", ", CarpetConfigHooks.SHARED.keySet().stream().sorted().toList()),
-                "experimentalMinecartEnabled、largeShulkerBox 重启生效。carpetCommandPermissionLevel 仅可在文件中修改。"));
-            boolean missing = phaseZero || phaseOne;
+                OWNER_HEADER));
+            var header = new java.util.ArrayList<>(next.options().getHeader());
+            boolean ownerHeader = java.util.Collections.replaceAll(header, "experimentalMinecartEnabled、largeShulkerBox 重启生效。carpetCommandPermissionLevel 仅可在文件中修改。", OWNER_HEADER);
+            if (ownerHeader) next.options().setHeader(header);
+            boolean missing = phaseZero || phaseOne || ownerHeader;
             boolean migrateShared = false;
             for (String name : List.of("renewableDeepslate", "renewableSponges")) {
                 String path = get(name).path();

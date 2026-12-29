@@ -81,7 +81,7 @@
   "rule.antiCheatDisabled.extra.1": "O servidor passa a confiar mais nas posições informadas pelo cliente.",
   "rule.antiCheatDisabled.extra.2": "A distância máxima de mineração aumenta para 32 blocos.",
   "rule.antiCheatDisabled.name": "Desativar verificação de movimento",
-  "rule.carpetCommandPermissionLevel.desc": "Define o nível de permissão necessário para usar /carpet. Só pode ser alterado em carpet/general.yml. Recarregue a configuração após editar.",
+  "rule.carpetCommandPermissionLevel.desc": "Define o nível de permissão de /carpet. Só o próprio jogador de nível 4 ou o console local pode alterar a regra por comando. Também é possível editar carpet/general.yml.",
   "rule.carpetCommandPermissionLevel.name": "Permissão para /carpet",
   "rule.carpets.desc": "Permite que jogadores sem permissão de operador usem certas funções do Carpet ao colocar tapetes.",
   "rule.carpets.name": "Tapetes multifuncionais",
@@ -1165,5 +1165,6 @@
   "rule.yeetOutOfOrderChatKick.name": "Manter a conexão com mensagens fora de ordem",
   "rule.yeetOutOfOrderChatKick.desc": "Descarta em silêncio mensagens de chat fora de ordem e mantém o jogador conectado. Preserva as verificações de assinatura, sessão e ordem das mensagens do servidor.",
   "rule.yeetUpdateSuppressionCrash.name": "Proteção do Leaves contra falhas de atualização",
-  "rule.yeetUpdateSuppressionCrash.desc": "Usa o evento e a proteção do Leaves contra supressão de atualizações para tratar falhas ao atualizar vizinhos. Mantém as configurações existentes do Leaves."
+  "rule.yeetUpdateSuppressionCrash.desc": "Usa o evento e a proteção do Leaves contra supressão de atualizações para tratar falhas ao atualizar vizinhos. Mantém as configurações existentes do Leaves.",
+  "error.ownerOnly": "Apenas o próprio jogador de nível 4 ou o console local pode alterar esta regra."
 }

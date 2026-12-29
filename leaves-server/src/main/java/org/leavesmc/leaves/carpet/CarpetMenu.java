@@ -1,10 +1,12 @@
 package org.leavesmc.leaves.carpet;
 
+import io.papermc.paper.command.brigadier.CommandSourceStack;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.jspecify.annotations.Nullable;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -16,12 +18,12 @@ import static org.leavesmc.leaves.carpet.CarpetRuleRegistry.format;
 import static org.leavesmc.leaves.carpet.CarpetRuleRegistry.get;
 
 /** Interactive chat only. Console and the Carpet clientCommand channel retain plain output. */
-record CarpetMenu(Player player, CarpetTranslations lang) {
+record CarpetMenu(Player player, CarpetTranslations lang, @Nullable CommandSourceStack source) {
     private static final int PAGE_SIZE = 8;
     private static final String ROOT = "/carpet";
 
-    CarpetMenu(Player player) {
-        this(player, CarpetTranslations.forSender(player));
+    CarpetMenu(Player player, @Nullable CommandSourceStack source) {
+        this(player, CarpetTranslations.forSender(player), source);
     }
 
     void list(List<String> names, String filter, int page, boolean home) {
@@ -86,7 +88,7 @@ record CarpetMenu(Player player, CarpetTranslations lang) {
         var line = text().append(text("- " + label, WHITE).clickEvent(runCommand(command))
             .hoverEvent(text(tooltip.isBlank() ? command : tooltip, GRAY)));
         String selected = format(value);
-        if (CarpetRuleChanges.readOnly(name)) {
+        if (CarpetRuleChanges.readOnly(name, source)) {
             return line.append(text(" " + selected + " (" + lang.tr("menu.readOnly") + ")", GRAY)).build();
         }
         List<String> choices = CarpetRuleMetadata.options(name);
@@ -137,7 +139,7 @@ record CarpetMenu(Player player, CarpetTranslations lang) {
             }
         }
         var footer = text().append(link(lang.tr("menu.home"), ROOT));
-        if (!CarpetRuleChanges.readOnly(name)) {
+        if (!CarpetRuleChanges.readOnly(name, source)) {
             footer.append(text(" ")).append(link(lang.tr("menu.reset"), ROOT + " removeDefault " + name));
         }
         player.sendMessage(footer.build());
