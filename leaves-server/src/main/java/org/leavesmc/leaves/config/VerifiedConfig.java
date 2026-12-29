@@ -36,11 +36,11 @@ public record VerifiedConfig(ConfigValidator<? super Object> validator, boolean 
 
         try {
             if (persist) {
-                Object previous = LeavesConfig.config.get(path);
+                Object previous = LeavesConfig.config.get(path, null);
                 LeavesConfig.config.set(path, validator.saveConvert(value));
                 try {
                     LeavesConfig.saveChecked();
-                } catch (IOException e) {
+                } catch (IOException | RuntimeException e) {
                     LeavesConfig.config.set(path, previous);
                     throw new IllegalArgumentException("Cannot save " + path, e);
                 }

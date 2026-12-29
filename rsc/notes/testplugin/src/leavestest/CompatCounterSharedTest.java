@@ -78,6 +78,7 @@ final class CompatCounterSharedTest implements Listener {
         try {
             ownerPermission(player);
             scriptPermission(player);
+            CompatCounterPersistenceTest.run();
             coral();
             amethyst(player);
             guardian();

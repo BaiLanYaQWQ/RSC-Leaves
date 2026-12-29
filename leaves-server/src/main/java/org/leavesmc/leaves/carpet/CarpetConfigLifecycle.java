@@ -4,13 +4,13 @@ import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.leavesmc.leaves.carpet.tis.TisDebugSettings;
 import org.leavesmc.leaves.carpet.tis.TisMicroTimingMarkers;
+import org.leavesmc.leaves.config.AtomicConfigFile;
 import org.leavesmc.leaves.event.carpet.CarpetRuleChangeEvent.Cause;
 import org.leavesmc.leaves.protocol.CarpetServerProtocol;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,6 +21,7 @@ import static org.leavesmc.leaves.carpet.CarpetRuleRegistry.get;
 
 /** Independent of Leaves' settings.* tree, whose cleanup pass removes unknown keys. */
 public final class CarpetConfigLifecycle {
+    private static final String GENERAL_HEADER = "RSC-Leaves Carpet。默认隐藏的 Org 规则也会保存在此文件。";
     private static final String OWNER_HEADER = "experimentalMinecartEnabled、largeShulkerBox 重启生效。仅 4 级玩家本人或本机控制台可通过命令修改 carpetCommandPermissionLevel。";
     private static Path file;
     private static YamlConfiguration yaml;
@@ -50,11 +51,11 @@ public final class CarpetConfigLifecycle {
         var candidate = new HashMap<>(saved);
         candidate.put(binding.name(), value);
         CarpetRuleRegistry.validateTogether(candidate);
-        Object old = yaml.get(binding.path());
+        Object old = yaml.get(binding.path(), null);
         yaml.set(binding.path(), value);
         try {
             write(yaml);
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             yaml.set(binding.path(), old);
             throw new IllegalArgumentException("Cannot save " + file + ": " + e.getMessage(), e);
         }
@@ -62,14 +63,7 @@ public final class CarpetConfigLifecycle {
     }
 
     private static void write(YamlConfiguration config) throws IOException {
-        Files.createDirectories(file.getParent());
-        Path temp = Files.createTempFile(file.getParent(), "general-", ".tmp");
-        try {
-            config.save(temp.toFile());
-            Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(temp);
-        }
+        AtomicConfigFile.write(file, config.saveToString());
     }
 
     /** Validate first, then let Leaves refresh its own settings before sampling shared values. */
@@ -82,14 +76,16 @@ public final class CarpetConfigLifecycle {
             boolean phaseZero = next.options().getHeader().stream().anyMatch(line -> line != null && line.startsWith("Leaves Carpet Phase 0:"));
             boolean phaseOne = next.options().getHeader().stream().anyMatch(line -> line != null && line.startsWith("Leaves Carpet Phase 1。"));
             if (!existing || phaseZero || phaseOne) next.options().setHeader(List.of(
-                "Leaves Carpet Phase 2。未移植的行为仅保存和同步规则。",
+                GENERAL_HEADER,
                 "Carpet 假人规则独立保存，不修改 Leaves /bot 的设置。",
                 "下列共享项仅在 leaves.yml 保存：" + String.join(", ", CarpetConfigHooks.SHARED.keySet().stream().sorted().toList()),
                 OWNER_HEADER));
             var header = new java.util.ArrayList<>(next.options().getHeader());
             boolean ownerHeader = java.util.Collections.replaceAll(header, "experimentalMinecartEnabled、largeShulkerBox 重启生效。carpetCommandPermissionLevel 仅可在文件中修改。", OWNER_HEADER);
-            if (ownerHeader) next.options().setHeader(header);
-            boolean missing = phaseZero || phaseOne || ownerHeader;
+            boolean title = !header.isEmpty() && "Leaves Carpet Phase 2。未移植的行为仅保存和同步规则。".equals(header.getFirst());
+            if (title) header.set(0, GENERAL_HEADER);
+            if (ownerHeader || title) next.options().setHeader(header);
+            boolean missing = phaseZero || phaseOne || ownerHeader || title;
             boolean migrateShared = false;
             for (String name : List.of("renewableDeepslate", "renewableSponges")) {
                 String path = get(name).path();

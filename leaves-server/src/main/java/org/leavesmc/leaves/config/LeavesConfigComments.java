@@ -179,6 +179,7 @@ public final class LeavesConfigComments {
         put("settings.protocol.xaero-map-protocol", "是否开启 Xaero 的世界地图 协议支持。");
         put("settings.protocol.xaero-map-server-id", "Xaero 的世界地图使用此唯一标识符确定服务器，请确保每个服务器使用唯一的标识符。 这是一个 int 范围内的随机值。如果你不清楚这个范围，请使用服务器生成的随机值。");
         put("settings.protocol.leaves-carpet-support", "是否开启 Carpet 客户端握手和规则同步。客户端修改规则需要 leaves.command.carpet 权限；此开关不影响服务端 /carpet 命令。");
+        put("settings.protocol.leaves-carpet-full-scarpet", "仅在启用 Carpet 协议后加载完整 Scarpet。停服修改并重启，使用前检查主世界 scripts/。");
         put("settings.protocol.rei-server-protocol", "是否开启 Roughly Enough Items 协议支持。");
         put("settings.protocol.chat-image-protocol", "是否开启 ChatImage 协议支持。 此功能需要启用 'settings.fix.vanilla-display-name'。");
         put("settings.fix.vanilla-hopper", "开启后会使用较为激进的方案将漏斗的运行逻辑还原为原版行为。 开启后可能会轻微降低性能。");
@@ -226,82 +227,85 @@ public final class LeavesConfigComments {
         }
 
         try {
-            List<String> source = Files.readAllLines(file.toPath(), StandardCharsets.UTF_8);
-            List<String> lines = stripKnownComments(source);
-
-            List<Integer> insertAfter = new ArrayList<>();
-            List<String> insertText = new ArrayList<>();
-            List<String> keys = new ArrayList<>();
-            List<Integer> indents = new ArrayList<>();
-
-            for (int i = 0; i < lines.size(); i++) {
-                Matcher matcher = KEY_LINE.matcher(lines.get(i));
-                if (!matcher.matches()) {
-                    continue;
-                }
-                int indent = matcher.group(1).length();
-                String key = matcher.group(2);
-                while (!indents.isEmpty() && indents.get(indents.size() - 1) >= indent) {
-                    indents.remove(indents.size() - 1);
-                    keys.remove(keys.size() - 1);
-                }
-                indents.add(indent);
-                keys.add(key);
-
-                List<String> comment = COMMENTS.get(String.join(".", keys));
-                if (comment == null) {
-                    continue;
-                }
-
-                int end = i;
-                for (int j = i + 1; j < lines.size(); j++) {
-                    String line = lines.get(j);
-                    if (line.isBlank()) {
-                        continue;
-                    }
-                    int lineIndent = indentOf(line);
-                    boolean listItem = line.stripLeading().startsWith("- ");
-                    // 列表项与键同级缩进，仍属于该配置项的块
-                    if (lineIndent < indent || (lineIndent == indent && !listItem)) {
-                        break;
-                    }
-                    end = j;
-                }
-
-                StringBuilder builder = new StringBuilder();
-                for (String part : comment) {
-                    builder.append(" ".repeat(indent)).append("# ").append(part).append('\n');
-                }
-                insertAfter.add(end);
-                insertText.add(builder.toString());
-            }
-
-            StringBuilder out = new StringBuilder();
-            int cursor = 0;
-            for (int c = 0; c < insertAfter.size(); c++) {
-                int at = insertAfter.get(c);
-                for (; cursor <= at; cursor++) {
-                    out.append(lines.get(cursor)).append('\n');
-                }
-                out.append(insertText.get(c));
-            }
-            for (; cursor < lines.size(); cursor++) {
-                out.append(lines.get(cursor)).append('\n');
-            }
-
-            String result = out.toString();
-            // 关闭 YAML 注释解析后 snakeyaml 不再输出 header，这里补回文件头
-            String header = "# " + LeavesConfig.CONFIG_HEADER;
-            if (!result.startsWith(header)) {
-                result = header + "\n\n" + result;
-            }
-            String previous = String.join("\n", source) + "\n";
-            if (!result.equals(previous)) {
-                Files.writeString(file.toPath(), result, StandardCharsets.UTF_8);
-            }
+            String original = Files.readString(file.toPath(), StandardCharsets.UTF_8);
+            String rendered = render(original);
+            if (!rendered.equals(original)) AtomicConfigFile.write(file.toPath(), rendered);
         } catch (final IOException ex) {
             LeavesLogger.LOGGER.error("Unable to inject leaves config comments", ex);
         }
+    }
+
+    /** Format the complete YAML in memory, before replacing any live file. */
+    public static @NotNull String render(final @NotNull String yaml) {
+        List<String> lines = stripKnownComments(yaml.lines().toList());
+
+        List<Integer> insertAfter = new ArrayList<>();
+        List<String> insertText = new ArrayList<>();
+        List<String> keys = new ArrayList<>();
+        List<Integer> indents = new ArrayList<>();
+
+        for (int i = 0; i < lines.size(); i++) {
+            Matcher matcher = KEY_LINE.matcher(lines.get(i));
+            if (!matcher.matches()) {
+                continue;
+            }
+            int indent = matcher.group(1).length();
+            String key = matcher.group(2);
+            while (!indents.isEmpty() && indents.get(indents.size() - 1) >= indent) {
+                indents.remove(indents.size() - 1);
+                keys.remove(keys.size() - 1);
+            }
+            indents.add(indent);
+            keys.add(key);
+
+            List<String> comment = COMMENTS.get(String.join(".", keys));
+            if (comment == null) {
+                continue;
+            }
+
+            int end = i;
+            for (int j = i + 1; j < lines.size(); j++) {
+                String line = lines.get(j);
+                if (line.isBlank()) {
+                    continue;
+                }
+                int lineIndent = indentOf(line);
+                boolean listItem = line.stripLeading().startsWith("- ");
+                // 列表项与键同级缩进，仍属于该配置项的块
+                if (lineIndent < indent || (lineIndent == indent && !listItem)) {
+                    break;
+                }
+                end = j;
+            }
+
+            StringBuilder builder = new StringBuilder();
+            for (String part : comment) {
+                builder.append(" ".repeat(indent)).append("# ").append(part).append('\n');
+            }
+            insertAfter.add(end);
+            insertText.add(builder.toString());
+        }
+
+        StringBuilder out = new StringBuilder();
+        int cursor = 0;
+        for (int c = 0; c < insertAfter.size(); c++) {
+            int at = insertAfter.get(c);
+            for (; cursor <= at; cursor++) {
+                out.append(lines.get(cursor)).append('\n');
+            }
+            out.append(insertText.get(c));
+        }
+        for (; cursor < lines.size(); cursor++) {
+            out.append(lines.get(cursor)).append('\n');
+        }
+
+        String result = out.toString();
+        // 关闭 YAML 注释解析后 snakeyaml 不再输出 header，这里补回文件头
+        String header = "# " + LeavesConfig.CONFIG_HEADER;
+        if (!result.startsWith(header)) {
+            result = header + "\n\n" + result;
+        }
+        return result;
     }
 
     private static @NotNull List<String> stripKnownComments(final @NotNull List<String> lines) {

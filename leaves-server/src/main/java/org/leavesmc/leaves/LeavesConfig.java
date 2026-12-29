@@ -18,6 +18,7 @@ import org.leavesmc.leaves.bot.ServerBot;
 import org.leavesmc.leaves.carpet.CarpetConfigLifecycle;
 import org.leavesmc.leaves.command.bot.BotCommand;
 import org.leavesmc.leaves.command.leaves.LeavesCommand;
+import org.leavesmc.leaves.config.AtomicConfigFile;
 import org.leavesmc.leaves.config.GlobalConfigManager;
 import org.leavesmc.leaves.config.LeavesConfigComments;
 import org.leavesmc.leaves.config.annotations.GlobalConfig;
@@ -129,8 +130,7 @@ public final class LeavesConfig {
     }
 
     public static void saveChecked() throws IOException {
-        config.save(LeavesConfig.configFile);
-        LeavesConfigComments.inject(LeavesConfig.configFile);
+        AtomicConfigFile.write(configFile.toPath(), LeavesConfigComments.render(config.saveToString()));
     }
 
     public static ModifyConfig modify = new ModifyConfig();
