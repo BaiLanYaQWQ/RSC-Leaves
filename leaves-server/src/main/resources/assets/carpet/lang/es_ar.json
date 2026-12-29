@@ -218,7 +218,7 @@
   "rule.interactionUpdates.name": "Actualizaciones por interacción",
   "rule.interactionUpdates.desc": "Controla las actualizaciones de bloques al colocar, usar objetos o minar. Al desactivarla, el cliente sigue sincronizado y los contenedores rotos siguen soltando su contenido. No cambia la opción global de Leaves.",
   "rule.lagFreeSpawning.name": "Optimización de apariciones naturales",
-  "rule.lagFreeSpawning.desc": "Optimiza las comprobaciones de colisión en columnas vacías en el hilo principal. Durante una misma ronda de intentos, reutiliza criaturas del mismo tipo que todavía no se agregaron al mundo. No afecta la generación del terreno.",
+  "rule.lagFreeSpawning.desc": "Agiliza las comprobaciones de colisión de las criaturas durante la aparición natural y la generación de chunks. Reutiliza los intentos fallidos con criaturas del mismo tipo en una ronda de aparición natural. Conserva las comprobaciones normales para formas complejas y los bordes de los chunks.",
   "rule.language.name": "Idioma",
   "rule.language.desc": "Elegí uno de los seis idiomas disponibles para mostrar los menús y mensajes de Carpet en el mismo idioma para todos. Seleccioná auto para usar el idioma del cliente de Minecraft de cada jugador. Los textos sin traducir se muestran en inglés.",
   "rule.lightningKillsDropsFix.name": "Protección de objetos contra rayos",

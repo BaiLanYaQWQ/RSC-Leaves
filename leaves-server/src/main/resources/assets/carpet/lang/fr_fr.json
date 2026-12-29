@@ -218,7 +218,7 @@
   "rule.interactionUpdates.name": "Mises à jour lors des interactions",
   "rule.interactionUpdates.desc": "Contrôle les mises à jour des blocs lors de la pose, de l’utilisation d’objets et du minage. Même désactivée, la règle préserve la synchronisation du client et la restitution du contenu des conteneurs. Le réglage global de Leaves ne change pas.",
   "rule.lagFreeSpawning.name": "Optimisation des apparitions naturelles",
-  "rule.lagFreeSpawning.desc": "Optimise les tests de collision dans les colonnes vides sur le fil principal. Lors d’une même série de tentatives, réutilise les créatures du même type non encore ajoutées au monde. N’affecte pas la génération du terrain.",
+  "rule.lagFreeSpawning.desc": "Accélère les tests de collision lors de l’apparition naturelle des créatures et de la génération des tronçons. Une même série de tentatives d’apparition naturelle réutilise les créatures du même type qui ne sont pas encore dans le monde. Les formes complexes et les limites de tronçons conservent les tests habituels.",
   "rule.language.name": "Langue",
   "rule.language.desc": "Choisissez l’une des six langues disponibles pour afficher les menus et messages de Carpet dans la même langue pour tous. Sélectionnez auto pour suivre la langue du client Minecraft de chaque joueur. Les textes non traduits s’affichent en anglais.",
   "rule.lightningKillsDropsFix.name": "Protection des objets contre la foudre",

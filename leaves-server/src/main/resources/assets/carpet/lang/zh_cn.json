@@ -727,7 +727,7 @@
   "rule.kirinArm.name": "麒麟臂",
   "rule.knockbackStick.desc": "允许通过铁砧给木棍附魔击退。",
   "rule.knockbackStick.name": "击退棒",
-  "rule.lagFreeSpawning.desc": "优化主线程自然刷怪的空列碰撞检查，在同一轮尝试中复用未加入世界的同类候选生物；不优化地形生成。",
+  "rule.lagFreeSpawning.desc": "优化自然刷怪和区块生成时的碰撞检查。自然刷怪在同一轮尝试中复用尚未加入世界的同类生物。遇到复杂碰撞形状或区块边界时使用原版检查。",
   "rule.lagFreeSpawning.name": "无卡顿生成",
   "rule.language.desc": "设置所有玩家的 Carpet 菜单和消息语言。选择 auto 时跟随每位玩家的 Minecraft 客户端语言，缺少的翻译使用英语。",
   "rule.language.name": "语言",

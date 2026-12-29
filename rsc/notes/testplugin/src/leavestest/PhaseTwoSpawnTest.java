@@ -24,6 +24,8 @@ import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.biome.MobSpawnSettings.SpawnerData;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.ImposterProtoChunk;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.chunk.UpgradeData;
 import net.minecraft.world.level.chunk.status.ChunkPyramid;
@@ -34,11 +36,15 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
 import net.minecraft.world.level.levelgen.structure.structures.NetherFortressPieces;
+import net.minecraft.world.phys.AABB;
 import org.bukkit.Bukkit;
+import org.leavesmc.leaves.carpet.LagFreeSpawningHelper;
+import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /** Only the registry, generator and normal biome fallback come from the server. Never publish the test chunk. */
 final class PhaseTwoSpawnTest {
@@ -51,6 +57,7 @@ final class PhaseTwoSpawnTest {
     private final WorldGenRegion region;
     private final StructureManager structures;
     private final BlockPos inside, gap, outside;
+    private int collisionScans;
 
     PhaseTwoSpawnTest(PhaseOneTest rules) {
         this.rules = rules;
@@ -60,21 +67,36 @@ final class PhaseTwoSpawnTest {
         inside = gap.west(3);
         outside = gap.above(20);
         for (var p : List.of(inside, gap, outside)) chunk.setBlockState(p.below(), Blocks.STONE.defaultBlockState(), 0);
-        // Paper reports zero light for unlit protochunks, giving a deterministic covered spawn site.
-        var holder = new GenerationChunkHolder(pos) {
-            @Override public ChunkAccess getChunkIfPresentUnchecked(ChunkStatus status) { return chunk; }
+        region = regionFor(chunk);
+        structures = level.structureManager().forWorldGenRegion(region);
+    }
+
+    private static GenerationChunkHolder holder(ProtoChunk candidate) {
+        return new GenerationChunkHolder(candidate.getPos()) {
+            @Override public ChunkAccess getChunkIfPresentUnchecked(ChunkStatus status) { return candidate; }
             @Override protected void addSaveDependency(CompletableFuture<?> sync) { throw new AssertionError("test chunk save"); }
             @Override public int getTicketLevel() { return 0; }
             @Override public int getQueueLevel() { return 0; }
         };
-        region = new WorldGenRegion(level, StaticCache2D.create(pos.x(), pos.z(), 0, (x, z) -> holder),
-            ChunkPyramid.GENERATION_PYRAMID.getStepTo(ChunkStatus.SPAWN), chunk) {
+    }
+
+    private WorldGenRegion regionFor(ProtoChunk candidate) {
+        var pos = candidate.getPos();
+        // The vanilla scan includes one block of margin, so supply the SPAWN step's neighbouring chunks.
+        var cache = StaticCache2D.create(pos.x(), pos.z(), 1, (x, z) -> holder(x == pos.x() && z == pos.z()
+            ? candidate : new ProtoChunk(new ChunkPos(x, z), UpgradeData.EMPTY, level, level.palettedContainerFactory(), null)));
+        return new WorldGenRegion(level, cache,
+            ChunkPyramid.GENERATION_PYRAMID.getStepTo(ChunkStatus.SPAWN), candidate) {
             @Override public Difficulty getDifficulty() { return Difficulty.NORMAL; }
+            @Override public boolean noCollision(AABB box) {
+                collisionScans++;
+                return super.noCollision(box);
+            }
         };
-        structures = level.structureManager().forWorldGenRegion(region);
     }
 
     void run() throws Exception {
+        generationCollisions();
         rules.set(HUSKS, false);
         rules.set(SHULKERS, false);
         rules.set(PIGLINS, false);
@@ -112,6 +134,53 @@ final class PhaseTwoSpawnTest {
         rules.set(HUSKS, false);
         rules.set(SHULKERS, false);
         Bukkit.getLogger().info("[PHASE2] PASS structure spawn tables, bounds, husk sky, brute placement and vanilla hut");
+    }
+
+    private void generationCollisions() throws Exception {
+        var point = gap.atY((gap.getY() & ~15) + 8);
+        var cow = EntityTypes.COW.getSpawnAABB(point.getX(), point.getY(), point.getZ());
+        var sheep = EntityTypes.SHEEP.getSpawnAABB(point.getX(), point.getY(), point.getZ());
+        boolean previous = GeneralCompatConfig.lagFreeSpawning;
+        try {
+            rules.set("lagFreeSpawning", false);
+            generationCheck(region, cow, true, false, "off");
+            rules.set("lagFreeSpawning", true);
+            generationCheck(region, cow, true, true, "cow at integer coordinates");
+            generationCheck(region, sheep, true, true, "sheep at integer coordinates");
+            // The same private protochunk is read exclusively by the worker until the future finishes.
+            CompletableFuture.runAsync(() -> {
+                check(!Bukkit.isPrimaryThread(), "generation worker");
+                generationCheck(region, cow, true, true, "worker");
+            }).get(10, TimeUnit.SECONDS);
+
+            for (var at : List.of(point.north().west(), point.north(), point.west(), point)) {
+                chunk.setBlockState(at.above(), Blocks.STONE.defaultBlockState(), 0);
+                generationCheck(region, cow, false, false, "head blocked at " + at);
+                chunk.setBlockState(at.above(), Blocks.AIR.defaultBlockState(), 0);
+            }
+            chunk.setBlockState(point, Blocks.STONE_SLAB.defaultBlockState(), 0);
+            generationCheck(region, sheep, false, false, "slab");
+            chunk.setBlockState(point, Blocks.AIR.defaultBlockState(), 0);
+            chunk.setBlockState(point.below(), Blocks.OAK_FENCE.defaultBlockState(), 0);
+            generationCheck(region, cow, false, false, "protruding fence");
+            chunk.setBlockState(point.below(), Blocks.AIR.defaultBlockState(), 0);
+            generationCheck(region, cow.move(-7, 0, 0), true, false, "chunk margin");
+            generationCheck(region, cow.move(0, 7, 0), true, false, "section boundary");
+
+            var wrapped = new LevelChunk(level, chunk.getPos());
+            wrapped.getSection(wrapped.getSectionIndex(point.getY())).setBlockState(point.getX() & 15, point.getY() & 15,
+                point.getZ() & 15, Blocks.STONE.defaultBlockState());
+            generationCheck(regionFor(new ImposterProtoChunk(wrapped, false)), cow, false, false, "read-only wrapper");
+        } finally {
+            rules.set("lagFreeSpawning", previous);
+        }
+    }
+
+    private void generationCheck(WorldGenRegion region, AABB box, boolean clear, boolean fast, String name) {
+        check(region.noCollision(box) == clear, "vanilla generation " + name);
+        int before = collisionScans;
+        check(LagFreeSpawningHelper.hasNoGenerationCollision(region, box) == clear, "generation collision " + name);
+        check(collisionScans == before + (fast ? 0 : 1), "generation collision path " + name);
     }
 
     private void verify(String rule, boolean fullBox, WeightedList<SpawnerData> expected) throws Exception {

@@ -217,7 +217,7 @@
   "rule.huskSpawningInTemples.name": "Cascosos nos templos do deserto",
   "rule.interactionUpdates.desc": "Controla as atualizações de blocos ao colocar blocos, usar itens ou minerar. Desativar a regra mantém a sincronização com o cliente e os itens soltos por recipientes, sem alterar a opção global do Leaves.",
   "rule.interactionUpdates.name": "Atualizações por interação",
-  "rule.lagFreeSpawning.desc": "Otimiza a verificação de colisões em colunas vazias na thread principal. Durante uma tentativa de geração natural, reaproveita criaturas do mesmo tipo que ainda não entraram no mundo. Não afeta a geração de terreno.",
+  "rule.lagFreeSpawning.desc": "Acelera a verificação de colisões de criaturas na geração natural e durante a geração de chunks. Na mesma rodada de geração natural, reutiliza criaturas do mesmo tipo que ainda não entraram no mundo. Mantém a verificação normal para formas complexas e limites de chunks.",
   "rule.lagFreeSpawning.name": "Otimização da geração de criaturas",
   "rule.language.desc": "Define o idioma dos menus e das mensagens do Carpet para todos. Escolha um dos seis idiomas ou use auto para seguir o idioma do Minecraft de cada jogador. Textos sem tradução aparecem em inglês.",
   "rule.language.name": "Idioma",

@@ -758,7 +758,7 @@
   "rule.kirinArm.name": "麒麟臂",
   "rule.knockbackStick.desc": "啟用擊退棒，即帶有擊退附魔的木棒",
   "rule.knockbackStick.name": "擊退棒",
-  "rule.lagFreeSpawning.desc": "生物自然生成時，優化主執行緒對空白方塊列的碰撞檢查。同一輪生成嘗試中會重複使用尚未加入世界的同種生物。不影響地形生成。",
+  "rule.lagFreeSpawning.desc": "加快自然生成生物與產生區塊時的碰撞檢查。同一輪自然生成會重複使用尚未加入世界的同種生物。遇到複雜碰撞形狀或區塊邊界時使用原版檢查。",
   "rule.lagFreeSpawning.name": "自然生成效能優化",
   "rule.language.desc": "設定所有玩家的 Carpet 選單與訊息語言。可指定六種語言之一，或選擇 auto 跟隨每位玩家的 Minecraft 用戶端語言。未翻譯的文字會以英文顯示。",
   "rule.language.name": "語言",

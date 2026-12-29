@@ -965,7 +965,7 @@
   "rule.chainStone.desc": "Pistons move chains together along their axis, including aligned end rods and blocks that support a central attachment. The stick_to_all mode relaxes the attachment requirement.",
   "rule.mergeTNT.desc": "Merge up to 128 compatible stationary primed TNT entities on the ground at the same position and fuse time. Each still explodes, even after the rule is disabled.",
   "rule.rotatorBlock.desc": "A dispenser can rotate a supported block with a cactus without consuming it. This causes block updates and does not affect droppers.",
-  "rule.lagFreeSpawning.desc": "Optimize empty-column checks and reuse unspawned candidates within a single natural spawning attempt. This does not affect terrain generation.",
+  "rule.lagFreeSpawning.desc": "Speed up collision checks for natural spawning and for mobs placed during chunk generation. Natural spawning reuses unspawned candidates of the same type within one attempt. Complex shapes and chunk boundaries use the normal checks.",
   "rule.movableBlockEntities.desc": "Pistons can move block entities such as chests, barrels and hoppers. Double chests move together. Open containers stay in place. Disabling the rule does not interrupt movement in progress.",
   "rule.renewableBlackstone.desc": "Lava next to or below blue ice can turn into blackstone. Vanilla water and basalt reactions take priority.",
   "rule.fillUpdates.desc": "Control neighbor and shape updates for /fill, /clone, /setblock and structure placement. Disabling this rule uses strict placement and does not override explicit strict mode.",
