@@ -3,18 +3,26 @@ package leavestest;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.trading.ItemCost;
+import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.item.trading.MerchantOffers;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
@@ -32,6 +40,7 @@ import org.leavesmc.leaves.bot.ServerBot;
 import org.leavesmc.leaves.event.bot.BotRemoveEvent;
 
 import java.util.List;
+import java.util.Optional;
 
 final class CompatFakeActionTest {
     private final PhaseOneTest rules;
@@ -89,6 +98,7 @@ final class CompatFakeActionTest {
             check(command("empty apple") == 1, "empty command");
             actor.carpetActions.tick();
             check(chest.isEmpty() && actor.containerMenu == actor.inventoryMenu, "empty container");
+            trade();
             for (var text : List.of("craft four minecraft:oak_planks", "craft nine iron_ingot",
                     "craft inventory oak_log air air air", "trade 1", "trade 2 void_trade",
                     "rename iron_sword \"Name 1\"", "enchanting iron_sword sharpness",
@@ -138,6 +148,57 @@ final class CompatFakeActionTest {
     private int countOutput() {
         return actor.level().getEntitiesOfClass(ItemEntity.class, actor.getBoundingBox().inflate(2),
             item -> item.getItem().is(Items.OAK_PLANKS)).stream().mapToInt(item -> item.getItem().getCount()).sum();
+    }
+
+    private void trade() throws Exception {
+        var villager = new Villager(EntityTypes.VILLAGER, server.overworld());
+        var inventory = actor.getInventory();
+        inventory.clearContent();
+        try {
+            villager.snapTo(actor.position());
+            check(server.overworld().addFreshEntity(villager), "spawn trade partner");
+            var offers = new MerchantOffers();
+            var offer = new MerchantOffer(new ItemCost(Items.EMERALD, 2), Optional.of(new ItemCost(Items.BOOK)),
+                new ItemStack(Items.COMPASS), 10, 0, 0.0F);
+            offers.add(offer);
+            villager.setOffers(offers);
+            villager.setTradingPlayer(actor);
+            villager.openTradingScreen(actor, Component.literal("trade"), 1);
+            check(actor.containerMenu instanceof MerchantMenu, "open fake player trade menu");
+            rules.set("fakePlayerActionKeepItem", true);
+            rules.set("fakePlayerShulkerBoxItemHandling", false);
+            inventory.setItem(10, new ItemStack(Items.EMERALD, 3));
+            inventory.setItem(11, new ItemStack(Items.BOOK, 2));
+            check(command("trade 1") == 1, "assign trade");
+            actor.carpetActions.tick();
+            check(offer.getUses() == 1 && inventory.getItem(10).getCount() == 1 && inventory.getItem(11).getCount() == 1,
+                "keep last item in each trade source");
+            var box = new ItemStack(Items.SHULKER_BOX);
+            box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(new ItemStack(Items.EMERALD, 2), new ItemStack(Items.BOOK))));
+            inventory.setItem(12, box);
+            actor.carpetActions.tick();
+            check(offer.getUses() == 1, "blocked trade without box access");
+            rules.set("fakePlayerShulkerBoxItemHandling", true);
+            actor.carpetActions.tick();
+            check(offer.getUses() == 2 && inventory.getItem(10).getCount() == 1 && inventory.getItem(11).getCount() == 1
+                && inventory.getItem(12).get(DataComponents.CONTAINER).itemCopies().allMatch(ItemStack::isEmpty),
+                "supply both trade costs from shulker box");
+            rules.set("fakePlayerActionKeepItem", false);
+            actor.carpetActions.tick();
+            check(offer.getUses() == 2 && actor.containerMenu.getSlot(0).getItem().getCount() == 1, "partial trade payment");
+            inventory.setItem(10, new ItemStack(Items.EMERALD));
+            actor.carpetActions.tick();
+            check(offer.getUses() == 3 && inventory.getItem(10).isEmpty() && inventory.getItem(11).isEmpty(), "complete partial payment");
+        } finally {
+            actor.carpetActions.stop();
+            actor.closeContainer();
+            inventory.clearContent();
+            villager.discard();
+            actor.level().getEntitiesOfClass(ItemEntity.class, actor.getBoundingBox().inflate(2),
+                drop -> drop.getItem().is(Items.COMPASS)).forEach(ItemEntity::discard);
+            rules.set("fakePlayerShulkerBoxItemHandling", false);
+            rules.set("fakePlayerActionKeepItem", false);
+        }
     }
 
     private static final class Veto implements Listener {

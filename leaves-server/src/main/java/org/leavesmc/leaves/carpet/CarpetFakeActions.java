@@ -274,6 +274,12 @@ public final class CarpetFakeActions {
             if (!live(menu) || target.hasItem()) return false;
         }
         if (filter.test(ItemStack.EMPTY)) return true;
+        return supplyOne(menu, destination, filter);
+    }
+
+    private boolean supplyOne(AbstractContainerMenu menu, int destination, Predicate<ItemStack> filter) {
+        var target = menu.getSlot(destination);
+        int before = target.getItem().getCount();
         for (int i = 0; i < menu.slots.size(); i++) {
             var slot = menu.getSlot(i);
             if (slot.container != bot.getInventory() || slot.getContainerSlot() >= 36 || !slot.hasItem() || !slot.mayPickup(bot)) continue;
@@ -284,7 +290,7 @@ public final class CarpetFakeActions {
             if (menu.getCarried().isEmpty()) continue;
             click(menu, destination, 1, ContainerInput.PICKUP);
             if (!menu.getCarried().isEmpty()) click(menu, i, 0, ContainerInput.PICKUP);
-            return live(menu) && target.hasItem();
+            return live(menu) && menu.getCarried().isEmpty() && target.getItem().getCount() > before;
         }
         if (GeneralCompatConfig.fakePlayerShulkerBoxItemHandling) {
             for (var box : bot.getInventory().getNonEquipmentItems()) {
@@ -297,7 +303,7 @@ public final class CarpetFakeActions {
                     menu.setCarried(ItemStack.EMPTY);
                     bot.getInventory().placeItemBackInInventory(left, Prediction.SERVER_ONLY);
                 }
-                return live(menu) && target.hasItem();
+                return live(menu) && target.getItem().getCount() > before;
             }
         }
         return false;
@@ -348,6 +354,20 @@ public final class CarpetFakeActions {
         return true;
     }
 
+    private boolean supplyTradeCost(MerchantMenu menu, int destination, ItemStack cost) {
+        var target = menu.getSlot(destination);
+        if (target.hasItem() && !ItemStack.isSameItemSameComponents(target.getItem(), cost)) {
+            clear(menu, destination);
+            if (!live(menu) || target.hasItem()) return false;
+        }
+        if (cost.isEmpty()) return true;
+        Predicate<ItemStack> matches = stack -> ItemStack.isSameItemSameComponents(stack, cost);
+        while (target.getItem().getCount() < cost.getCount()) {
+            if (!supplyOne(menu, destination, matches) || !matches.test(target.getItem())) return false;
+        }
+        return true;
+    }
+
     private boolean trade(AbstractContainerMenu menu) {
         if (!(menu instanceof MerchantMenu merchant)) return false;
         if (current.voidTrade) {
@@ -363,7 +383,8 @@ public final class CarpetFakeActions {
         var offer = merchant.getOffers().get(index);
         if (offer.isOutOfStock()) return false;
         merchant.setSelectionHint(index);
-        merchant.tryMoveItems(index);
+        // Vanilla autofill empties source stacks and cannot draw ingredients from a shulker box.
+        if (!supplyTradeCost(merchant, 0, offer.getCostA()) || !supplyTradeCost(merchant, 1, offer.getCostB())) return false;
         var output = menu.getSlot(2);
         if (!ItemStack.isSameItemSameComponents(output.getItem(), offer.getResult()) || !collect(menu, 2)) {
             if (current.voidTrade && live(menu)) bot.closeContainer();
