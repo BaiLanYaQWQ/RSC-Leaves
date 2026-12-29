@@ -67,6 +67,7 @@ import org.jetbrains.annotations.Nullable;
 import org.leavesmc.leaves.LeavesConfig;
 import org.leavesmc.leaves.carpet.config.modules.FakePlayerCompatConfig;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
+import org.leavesmc.leaves.carpet.tis.TisMicroTiming;
 import org.leavesmc.leaves.carpet.tis.TisPossession;
 import org.leavesmc.leaves.LeavesLogger;
 import org.leavesmc.leaves.bot.agent.Actions;
@@ -610,6 +611,13 @@ public class ServerBot extends ServerPlayer {
         }
     }
 
+    void restoreCarpetSpawn(ValueInput input) {
+        // Keep the command's new GameProfile and owner. Saved actions belong only to automatic resumption.
+        super.readAdditionalSaveData(input);
+        this.setHealth(20.0F);
+        this.deathTime = 0;
+    }
+
     @Override
     public void readAdditionalSaveData(@NotNull ValueInput nbt) {
         super.readAdditionalSaveData(nbt);
@@ -944,15 +952,18 @@ public class ServerBot extends ServerPlayer {
         if (this.carpet && TisPossession.paused(this)) return;
         if (this.canUseActions()) {
             if (this.carpet) {
-                if (this.isRemoved()) return;
-                this.carpetActions.tick();
-                if (this.isRemoved()) return;
-                if (!this.carpetActions.fishing()) this.carpetSupplies.tickFishing(this);
-                // Plugin callbacks may issue a replacement command. New actions start next tick.
-                if (this.actions.isEmpty()) return;
-                for (var action : List.copyOf(this.actions)) {
+                try (var phase = TisMicroTiming.active()
+                        ? TisMicroTiming.phase(this.level(), "async_task", "action_pack/" + this.getScoreboardName()) : TisMicroTiming.noop()) {
                     if (this.isRemoved()) return;
-                    action.tryTick(this);
+                    this.carpetActions.tick();
+                    if (this.isRemoved()) return;
+                    if (!this.carpetActions.fishing()) this.carpetSupplies.tickFishing(this);
+                    // Plugin callbacks may issue a replacement command. New actions start next tick.
+                    if (this.actions.isEmpty()) return;
+                    for (var action : List.copyOf(this.actions)) {
+                        if (this.isRemoved()) return;
+                        action.tryTick(this);
+                    }
                 }
             } else {
                 this.actions.forEach(action -> action.tryTick(this));

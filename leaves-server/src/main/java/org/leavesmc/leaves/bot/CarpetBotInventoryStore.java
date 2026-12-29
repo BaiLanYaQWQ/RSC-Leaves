@@ -20,11 +20,13 @@ import org.slf4j.Logger;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
 
 /** Separate from resident login snapshots and all real-player saves. */
 final class CarpetBotInventoryStore {
@@ -42,8 +44,12 @@ final class CarpetBotInventoryStore {
                     || bot.getKillCredit() instanceof Player || source.is(DamageTypeTags.BYPASSES_INVULNERABILITY))));
     }
 
-    private Path file(ServerBot bot) {
-        return directory.resolve(BotUtil.getBotUUID(bot.getScoreboardName().toLowerCase(Locale.ROOT)) + ".dat");
+    private Path file(String name) {
+        return directory.resolve(BotUtil.getBotUUID(name.toLowerCase(Locale.ROOT)) + ".dat");
+    }
+
+    boolean unclaimed(String name) {
+        return !Files.notExists(file(name), LinkOption.NOFOLLOW_LINKS);
     }
 
     static void replace(Path file, CompoundTag tag) throws IOException {
@@ -56,13 +62,14 @@ final class CarpetBotInventoryStore {
         }
     }
 
-    boolean save(ServerBot bot, boolean keep) {
-        if (bot.getEnderChestInventory().isEmpty() && (!keep || bot.getInventory().isEmpty()
-                && bot.totalExperience == 0 && bot.experienceLevel == 0 && bot.experienceProgress == 0)) return true;
+    boolean save(ServerBot bot, boolean keep, BooleanSupplier retire) {
         try {
-            var file = file(bot);
+            String name = bot.getScoreboardName();
+            if (unclaimed(name)) throw new IOException("An unclaimed inventory already exists");
+            if (bot.getEnderChestInventory().isEmpty() && (!keep || bot.getInventory().isEmpty()
+                    && bot.totalExperience == 0 && bot.experienceLevel == 0 && bot.experienceProgress == 0)) return retire.getAsBoolean();
+            var file = file(name);
             Files.createDirectories(directory);
-            if (Files.exists(file)) throw new IOException("An unclaimed inventory already exists");
             var data = NbtUtils.addCurrentDataVersion(new CompoundTag());
             data.putString("Name", bot.getScoreboardName());
             if (bot.createPlayer != null) data.store("Owner", UUIDUtil.CODEC, bot.createPlayer);
@@ -76,7 +83,10 @@ final class CarpetBotInventoryStore {
             }
             encode(bot, data, "EnderItems", bot.getEnderChestInventory());
             replace(file, data);
-            return true;
+            // The online snapshot remains authoritative until the roster commit succeeds.
+            if (retire.getAsBoolean()) return true;
+            Files.delete(file);
+            return false;
         } catch (Exception failure) {
             LOGGER.error("Could not keep Carpet inventory for {}, leaving the bot online", bot.getScoreboardName(), failure);
             return false;
@@ -103,9 +113,10 @@ final class CarpetBotInventoryStore {
 
     /** Called after both spawn callbacks, before the player is published in the world. */
     boolean restore(ServerBot bot) {
-        var file = file(bot);
-        if (Files.notExists(file)) return true;
+        var file = file(bot.getScoreboardName());
+        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return true;
         try {
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Invalid inventory file");
             var data = NbtIo.readCompressed(file, NbtAccounter.create(64L << 20));
             if (!bot.getScoreboardName().equalsIgnoreCase(data.getStringOr("Name", ""))) return false;
             var creator = bot.createState.creator();

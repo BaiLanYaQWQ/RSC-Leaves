@@ -40,6 +40,7 @@ import org.leavesmc.leaves.bot.agent.actions.AbstractBotAction;
 import org.leavesmc.leaves.bot.agent.actions.ServerDropAction;
 import org.leavesmc.leaves.carpet.config.modules.FakePlayerCompatConfig;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
+import org.leavesmc.leaves.carpet.tis.TisMicroTiming;
 import org.leavesmc.leaves.carpet.tis.TisPossession;
 
 import java.lang.ref.WeakReference;
@@ -257,29 +258,32 @@ public final class CarpetAmsPlayerActions {
             return;
         }
         if (TisPossession.paused(player)) return;
-        // Bukkit events can run another /player action, replacing or clearing this task mid-tick.
-        for (var entry : List.copyOf(actions.tasks.entrySet())) {
-            String key = entry.getKey();
-            Task task = entry.getValue();
-            if (actions.tasks.get(key) != task) continue;
-            try {
-                if (!task.authorized(player)) {
+        try (var phase = TisMicroTiming.active()
+                ? TisMicroTiming.phase(player.level(), "async_task", "action_pack/" + player.getScoreboardName()) : TisMicroTiming.noop()) {
+            // Bukkit events can run another /player action, replacing or clearing this task mid-tick.
+            for (var entry : List.copyOf(actions.tasks.entrySet())) {
+                String key = entry.getKey();
+                Task task = entry.getValue();
+                if (actions.tasks.get(key) != task) continue;
+                try {
+                    if (!task.authorized(player)) {
+                        if (actions.tasks.remove(key, task)) actions.end(player, key);
+                        continue;
+                    }
+                    if (task.delay-- > 0) continue;
+                    task.delay = task.interval - 1;
+                    for (int i = 0; i < task.perTick && actions.tasks.get(key) == task; i++) {
+                        if (!connected(player) || player.isDeadOrDying() || player.isSpectator()) break;
+                        actions.execute(player, task);
+                    }
+                    if (task.remaining > 0 && --task.remaining == 0 && actions.tasks.remove(key, task)) actions.end(player, key);
+                } catch (RuntimeException failure) {
                     if (actions.tasks.remove(key, task)) actions.end(player, key);
-                    continue;
+                    com.mojang.logging.LogUtils.getLogger().warn("Cancelled Carpet {} action for {}", task.name, player.getScoreboardName(), failure);
                 }
-                if (task.delay-- > 0) continue;
-                task.delay = task.interval - 1;
-                for (int i = 0; i < task.perTick && actions.tasks.get(key) == task; i++) {
-                    if (!connected(player) || player.isDeadOrDying() || player.isSpectator()) break;
-                    actions.execute(player, task);
-                }
-                if (task.remaining > 0 && --task.remaining == 0 && actions.tasks.remove(key, task)) actions.end(player, key);
-            } catch (RuntimeException failure) {
-                if (actions.tasks.remove(key, task)) actions.end(player, key);
-                com.mojang.logging.LogUtils.getLogger().warn("Cancelled Carpet {} action for {}", task.name, player.getScoreboardName(), failure);
             }
+            if (actions.tasks.isEmpty()) ACTIVE.remove(player, actions);
         }
-        if (actions.tasks.isEmpty()) ACTIVE.remove(player, actions);
     }
 
     private void execute(ServerPlayer player, Task task) {

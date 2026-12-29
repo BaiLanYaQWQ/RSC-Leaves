@@ -73,9 +73,13 @@ public class BotList {
     public final CarpetFakeManager carpetManager;
     private final CarpetBotInventoryStore carpetInventories;
     private final Set<UUID> removingCarpetBots = new HashSet<>();
+    private final Set<UUID> unloadingCarpetWorlds = new HashSet<>();
 
-    private BotDataStorage resumeStorage(ServerBot bot) {
-        return bot.isCarpetBot() ? this.carpetDataStorage : this.resumeDataStorage;
+    private boolean saveResume(ServerBot bot) {
+        if (bot.isCarpetShadow()) return bot.carpetShadow.checkpoint(bot, false);
+        if (bot.isCarpetBot()) return this.carpetDataStorage.saveCarpet(bot, !bot.isResident());
+        this.resumeDataStorage.save(bot);
+        return true;
     }
 
     private final Set<String> pendingCarpetNames = new HashSet<>();
@@ -91,7 +95,7 @@ public class BotList {
         this.carpetInventories = new CarpetBotInventoryStore(server);
         this.manualSaveDataStorage = new BotDataStorage(server.storageSource, "fakeplayerdata", "fakeplayer.dat");
         this.resumeDataStorage = new BotDataStorage(server.storageSource, "resume_fakeplayerdata", "resume_fakeplayer.dat");
-        this.carpetDataStorage = new BotDataStorage(server.storageSource, "carpet_fakeplayerdata", "carpet_fakeplayer.dat");
+        this.carpetDataStorage = new BotDataStorage(server.storageSource, "carpet_fakeplayerdata", "carpet_fakeplayer.dat", true);
         INSTANCE = this;
     }
 
@@ -99,10 +103,10 @@ public class BotList {
         MCUtil.ensureMain("Save Bots", () -> {
             final long now = MinecraftServer.currentTick;
             for (ServerBot bot : bots) {
-                if ((!bot.isCarpetBot() || bot.isResident() || bot.isCarpetShadow()) && (interval == -1 || now - bot.lastSave >= interval)) {
-                    if (bot.isCarpetShadow()) bot.carpetShadow.checkpoint(bot, false);
-                    else this.resumeStorage(bot).save(bot);
-                    bot.lastSave = MinecraftServer.currentTick;
+                if (interval == -1 || now - bot.lastSave >= interval) {
+                    // Retrying a failing disk every tick would flood logs and stall the main thread.
+                    boolean saved = saveResume(bot);
+                    bot.lastSave = saved || interval < 200 ? now : now - interval + 200;
                 }
             }
             return null;
@@ -111,8 +115,7 @@ public class BotList {
 
     public void saveAllResumeBots() {
         for (ServerBot bot : this.bots) {
-            if (bot.isCarpetShadow()) bot.carpetShadow.checkpoint(bot, false);
-            else if (bot.isResident()) this.resumeStorage(bot).save(bot);
+            if (bot.isCarpetBot() || bot.isResident()) saveResume(bot);
         }
     }
 
@@ -130,9 +133,10 @@ public class BotList {
 
     private boolean carpetNameAvailable(String name) {
         String key = name.toLowerCase(Locale.ROOT);
-        return !key.equals("list") && BotUtil.isCreateLegal(name)
+        return this.carpetDataStorage.readable() && !key.equals("list") && BotUtil.isCreateLegal(name)
             && LeavesConfig.modify.fakeplayer.unableNames.stream().noneMatch(name::equalsIgnoreCase)
-            && !this.hasSavedCarpetBot(name) && !this.getResumeBotList().contains(key) && !this.getManualSavedBotList().contains(key);
+            && (!this.hasSavedCarpetBot(name) || this.carpetDataStorage.manualCarpetLogin(key))
+            && !this.getResumeBotList().contains(key) && !this.getManualSavedBotList().contains(key);
     }
 
     public ServerBot createNewBot(@NotNull BotCreateState state, boolean carpet) {
@@ -152,7 +156,7 @@ public class BotList {
 
     private ServerBot createNewBot(BotCreateState state, boolean carpet, GameType mode, boolean flying) {
         // Never replace a resident Carpet player whose world or rule is currently disabled.
-        if (carpet && this.hasSavedCarpetBot(state.fullName())) return null;
+        if (carpet && !this.carpetNameAvailable(state.fullName())) return null;
         BotCreateEvent event = new BotCreateEvent(state.fullName(), state.skinName(), state.location(), state.createReason(), state.creator());
         event.setCancelled(!BotUtil.isCreateLegal(state.fullName()));
         this.server.server.getPluginManager().callEvent(event);
@@ -168,18 +172,26 @@ public class BotList {
         if (carpet && this.server.getPlayerList().getPlayer(id) != null) return null;
         GameProfile profile = createBotProfile(id, state.fullName(), state.skin());
         ServerBot bot = new ServerBot(this.server, world, profile, carpet);
-        if (carpet) bot.initCarpetMode(mode, flying);
         bot.createState = state;
         if (event.getCreator() instanceof org.bukkit.entity.Player player) {
             bot.createPlayer = player.getUniqueId();
         }
 
+        if (carpet && this.hasSavedCarpetBot(state.fullName())) {
+            if (this.carpetInventories.unclaimed(state.fullName())) return null;
+            bot.connection = new ServerBotPacketListenerImpl(this.server, bot);
+            var login = this.carpetDataStorage.manualLogin(bot).orElse(null);
+            if (login == null) return null;
+            bot.initCarpetMode(mode, flying);
+            return this.placeNewBot(bot, world, location, login.input(), login.id());
+        }
+        if (carpet) bot.initCarpetMode(mode, flying);
         return this.placeNewBot(bot, world, location, null);
     }
 
     public boolean canShadow(String name) {
         String key = name.toLowerCase(Locale.ROOT);
-        return !key.equals("list") && name.matches("[a-zA-Z0-9_]{4,16}")
+        return this.carpetDataStorage.readable() && !key.equals("list") && name.matches("[a-zA-Z0-9_]{4,16}")
             && !this.pendingCarpetNames.contains(key) && this.getBotByName(name) == null
             && this.bots.size() < LeavesConfig.modify.fakeplayer.limit
             && LeavesConfig.modify.fakeplayer.unableNames.stream().noneMatch(name::equalsIgnoreCase)
@@ -246,10 +258,17 @@ public class BotList {
             ServerBot bot = new ServerBot(this.server, this.server.getLevel(Level.OVERWORLD), new GameProfile(uuid, name), storage == this.carpetDataStorage);
             bot.connection = new ServerBotPacketListenerImpl(this.server, bot);
             Optional<ValueInput> optional;
-            try (ProblemReporter.ScopedCollector scopedCollector = new ProblemReporter.ScopedCollector(bot.problemPath(), LOGGER)) {
-                optional = storage.load(bot, scopedCollector);
-            } catch (Exception e) {
-                throw new RuntimeException(e);
+            if (bot.isCarpetBot()) {
+                var reporter = new ProblemReporter.Collector();
+                optional = storage.load(bot, reporter);
+                if (!reporter.isEmpty()) {
+                    LOGGER.warn("Invalid Carpet snapshot for {}, retained on disk: {}", name, reporter.getReport());
+                    return null;
+                }
+            } else {
+                try (var scoped = new ProblemReporter.ScopedCollector(bot.problemPath(), LOGGER)) {
+                    optional = storage.load(bot, scoped);
+                }
             }
 
             if (optional.isEmpty()) {
@@ -277,6 +296,10 @@ public class BotList {
     }
 
     public ServerBot placeNewBot(@NotNull ServerBot bot, ServerLevel world, Location location, ValueInput save) {
+        return this.placeNewBot(bot, world, location, save, null);
+    }
+
+    private ServerBot placeNewBot(ServerBot bot, ServerLevel world, Location location, ValueInput save, @Nullable UUID manual) {
         Optional<ValueInput> optional = Optional.ofNullable(save);
 
         bot.isRealPlayer = true;
@@ -289,9 +312,10 @@ public class BotList {
         location = event.getSpawnLocation();
         // A plugin may have synchronously filled the last slot or claimed the name during either event.
         // Loaded bots already own their saved identity; never apply new-spawn checks to them.
-        if (bot.isCarpetBot() && (this.server.getPlayerList().getPlayer(bot.getUUID()) != null
+        if (bot.isCarpetBot() && (this.unloadingCarpetWorlds.contains(world.uuid) || this.server.getLevel(world.dimension()) != world
+                || this.server.getPlayerList().getPlayer(bot.getUUID()) != null
                 || this.server.getPlayerList().getPlayerByName(bot.getScoreboardName()) != null
-                || save == null && !this.carpetNameAvailable(bot.getScoreboardName()))) return null;
+                || (save == null || manual != null) && !this.carpetNameAvailable(bot.getScoreboardName()))) return null;
 
         if (bot.isCarpetShadow() && !bot.carpetShadow.restore(bot)) return null;
         bot.setServerLevel(world); // Leaves - 26.2: spawnIn renamed
@@ -302,7 +326,13 @@ public class BotList {
 
         bot.connection.teleport(bot.getX(), bot.getY(), bot.getZ(), bot.getYRot(), bot.getXRot());
 
-        if (bot.isCarpetBot() && !bot.isCarpetShadow() && !(save == null ? this.carpetInventories.restore(bot) : this.carpetDataStorage.finishCarpetLoad(bot))) return null;
+        if (bot.isCarpetBot() && !bot.isCarpetShadow()) {
+            String name = bot.getScoreboardName();
+            if (save == null) {
+                if (!this.carpetInventories.restore(bot)) return null;
+            } else if (this.carpetInventories.unclaimed(name)
+                    || !this.carpetDataStorage.retireCarpet(name, manual == null ? bot.getUUID() : manual)) return null;
+        }
         this.bots.add(bot);
         this.botsByLowerName.put(bot.getScoreboardName().toLowerCase(Locale.ROOT), bot);
         this.botsByUUID.put(bot.getUUID(), bot);
@@ -381,8 +411,12 @@ public class BotList {
         boolean shadowDrops = bot.isCarpetShadow() && reason == BotRemoveEvent.RemoveReason.DEATH && !event.shouldSave();
         if (bot.isCarpetShadow()) {
             if (!bot.carpetShadow.checkpoint(bot, shadowDrops)) return false;
-        } else if (inventoryOnly) {
-            if (!this.carpetInventories.save(bot, event.shouldSave())) return false;
+        } else if (bot.isCarpetBot()) {
+            if (inventoryOnly) {
+                if (!this.carpetInventories.save(bot, event.shouldSave(), () -> retireSnapshot(bot))) return false;
+            } else if (event.shouldSave()) {
+                if (!this.carpetDataStorage.saveCarpet(bot, !resume)) return false;
+            } else if (!retireSnapshot(bot)) return false;
         }
         if (bot.removeTaskId != -1) {
             Bukkit.getScheduler().cancelTask(bot.removeTaskId);
@@ -395,12 +429,12 @@ public class BotList {
             this.carpetManager.retired(bot);
         }
 
-        if (!bot.isCarpetBot() || this.hasSavedCarpetBot(bot.getScoreboardName())) {
-            this.resumeStorage(bot).removeSavedData(bot.nameAndId().name());
+        if (!bot.isCarpetBot()) {
+            this.resumeDataStorage.removeSavedData(bot.nameAndId().name());
         }
-        if (!bot.isCarpetShadow() && event.shouldSave() && !inventoryOnly) {
-            if (resume || bot.isCarpetBot()) {
-                this.resumeStorage(bot).save(bot);
+        if (!bot.isCarpetBot() && event.shouldSave()) {
+            if (resume) {
+                this.resumeDataStorage.save(bot);
             } else {
                 this.manualSaveDataStorage.save(bot);
             }
@@ -469,9 +503,57 @@ public class BotList {
         }
     }
 
-    private void removeOnUnload(ServerBot bot) {
+    /** Preserve Leaves' original pre-listener behavior for /bot. */
+    public void removeLeavesIn(UUID world) {
+        for (ServerBot bot : this.bots) {
+            if (!bot.isCarpetBot() && bot.isResident() && bot.level().uuid.equals(world)) removeOnUnload(bot);
+        }
+    }
+
+    /** Run only after plugins accept the unload. Never let a live actor outlast its world. */
+    public boolean prepareCarpetUnload(UUID world) {
+        if (!this.unloadingCarpetWorlds.add(world)) {
+            LOGGER.warn("Cancelled recursive unload of world {} during Carpet player retirement", world);
+            return false;
+        }
+        try {
+            var actors = this.bots.stream().filter(bot -> bot.isCarpetBot() && bot.level().uuid.equals(world)).toList();
+            // Catch a failing volume or changed shadow data before removing another actor from that world.
+            if (actors.size() > 1) {
+                for (var actor : actors) {
+                    if (!saveResume(actor)) return failedUnload(world, actor);
+                }
+            }
+            for (var actor : actors) {
+                if (actor.level().uuid.equals(world) && this.botsByUUID.get(actor.getUUID()) == actor && !removeOnUnload(actor)) {
+                    return failedUnload(world, actor);
+                }
+            }
+            for (var actor : this.bots) {
+                if (actor.isCarpetBot() && actor.level().uuid.equals(world)) return failedUnload(world, actor);
+            }
+            return true;
+        } finally {
+            this.unloadingCarpetWorlds.remove(world);
+        }
+    }
+
+    private static boolean failedUnload(UUID world, ServerBot actor) {
+        LOGGER.error("Cancelled unload of world {} to keep Carpet player {} online. Check the preceding storage or shadow conflict, verify the last valid snapshot and retry the unload.", world, actor.getScoreboardName());
+        return false;
+    }
+
+    private boolean retireSnapshot(ServerBot bot) {
+        return !this.hasSavedCarpetBot(bot.getScoreboardName())
+            || this.carpetDataStorage.retireCarpet(bot.getScoreboardName(), bot.getUUID());
+    }
+
+    private boolean removeOnUnload(ServerBot bot) {
         bot.resume = bot.isResident();
-        this.removeBot(bot, BotRemoveEvent.RemoveReason.INTERNAL, null, bot.resume, bot.resume);
+        // Carpet always saves a clean shutdown. The resident rule controls automatic login.
+        boolean removed = this.removeBot(bot, BotRemoveEvent.RemoveReason.INTERNAL, null, bot.isCarpetBot() || bot.resume, bot.resume);
+        if (!removed && bot.isCarpetBot()) LOGGER.error("Failed to retire Carpet player {} on unload", bot.getScoreboardName());
+        return removed;
     }
 
     public void removeAll() {
@@ -523,10 +605,14 @@ public class BotList {
     }
 
     public void loadResume(String worldUuid) {
-        if (FakePlayerCompatConfig.fakePlayerResident) {
+        if (FakePlayerCompatConfig.fakePlayerResident && this.carpetDataStorage.readable()) {
             for (String key : Set.copyOf(this.carpetDataStorage.getSavedBotList().keySet())) {
                 if (this.botsByLowerName.containsKey(key)) continue;
-                String name = this.carpetDataStorage.getNameFromLower(key);
+                var name = this.carpetDataStorage.carpetName(key).orElse(null);
+                if (name == null || this.carpetInventories.unclaimed(name)) {
+                    LOGGER.warn("Skipping invalid or conflicting Carpet roster entry {}", key);
+                    continue;
+                }
                 UUID level = BotUtil.getBotLevel(name, this.carpetDataStorage);
                 if (level != null && worldUuid.equals(level.toString()) && BotUtil.isCreateLegal(name)) {
                     this.loadNewBot(name, this.carpetDataStorage);

@@ -80,6 +80,11 @@ final class CompatFakeTest implements Listener {
     void run() throws Exception {
         check(Bukkit.isPrimaryThread() && level.isFlat() && Bukkit.getOnlinePlayers().isEmpty()
             && level.getChunkIfLoaded(new BlockPos(7, 224, 7)) != null, "isolated fixture");
+        String storage = System.getProperty("carpet.test.fakeStorage");
+        if (storage != null) {
+            new CompatFakeStorageTest(rules).run(storage);
+            return;
+        }
         Bukkit.getPluginManager().registerEvents(this, JavaPlugin.getProvidingPlugin(getClass()));
         try {
             for (String key : List.of("fakePlayerAutoReplaceTool", "fakePlayerAutoReplenishment",
