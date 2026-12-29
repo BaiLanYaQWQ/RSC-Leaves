@@ -38,6 +38,7 @@ final class CompatFakeActionTest {
             rules.set("commandPlayerAction", "false");
             check(command("craft one oak_log") == 0, "disabled");
             rules.set("commandPlayerAction", "ops");
+            pathfinding();
             rules.set("fakePlayerMaxItemOperationCount", 1);
             rules.set("fakePlayerActionKeepItem", true);
             actor.getInventory().setItem(10, new ItemStack(Items.OAK_LOG, 4));
@@ -110,6 +111,32 @@ final class CompatFakeActionTest {
     private int countOutput() {
         return actor.level().getEntitiesOfClass(ItemEntity.class, actor.getBoundingBox().inflate(2),
             item -> item.getItem().is(Items.OAK_PLANKS)).stream().mapToInt(item -> item.getItem().getCount()).sum();
+    }
+
+    private void pathfinding() throws Exception {
+        if (!org.leavesmc.leaves.carpet.CarpetOrgFinder.hidden()) {
+            check(command("goto block 12 224 7") == 0, "hidden command disabled");
+            return;
+        }
+        var level = actor.level();
+        var floor = new java.util.LinkedHashMap<BlockPos, net.minecraft.world.level.block.state.BlockState>();
+        try {
+            for (int x = 5; x < 15; ++x) for (int z = 5; z < 10; ++z) {
+                var pos = new BlockPos(x, 223, z);
+                floor.put(pos, level.getBlockState(pos));
+                level.setBlock(pos, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 2 | 16);
+            }
+            actor.setOnGround(true);
+            check(command("goto block 12 224 7") == 1 && command("info") == 1, "hidden goto");
+            for (int i = 0; i < 4; ++i) actor.carpetActions.tick();
+            check(actor.zza > 0 && actor.carpetActions.get().kind().equals("goto")
+                    && actor.carpetActions.save().contains("stop"), "active path is transient");
+            check(command("stop") == 1 && actor.zza == 0 && !actor.isShiftKeyDown(), "path cancellation");
+            Bukkit.getLogger().info("[FAKE] PASS hidden goto path, movement, stop and transient save");
+        } finally {
+            actor.carpetActions.stop();
+            floor.forEach((pos, state) -> level.setBlock(pos, state, 2 | 16));
+        }
     }
 
     private int command(String text) throws Exception {

@@ -96,5 +96,6 @@
   "maxPlayerBlockInteractionRange": "设置玩家方块交互距离，-1 恢复原有属性。",
   "maxPlayerBlockInteractionRangeScope": "方块交互距离作用范围，server 只改变服务端判定，global 还同步客户端属性。",
   "maxPlayerEntityInteractionRange": "设置玩家实体交互距离，-1 恢复原有属性。",
-  "maxPlayerEntityInteractionRangeScope": "实体交互距离作用范围，server 只改变服务端判定，global 还同步客户端属性。"
+  "maxPlayerEntityInteractionRangeScope": "实体交互距离作用范围，server 只改变服务端判定，global 还同步客户端属性。",
+  "realPlayerControlDisabled": "禁止 /player 控制真人。关闭规则后允许本人、真实 OP 和控制台执行动作，其他玩家仍无权代控。"
 }

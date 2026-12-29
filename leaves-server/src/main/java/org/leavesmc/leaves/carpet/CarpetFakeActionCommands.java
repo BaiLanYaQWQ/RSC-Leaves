@@ -15,6 +15,7 @@ import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
@@ -33,12 +34,25 @@ public final class CarpetFakeActionCommands {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext access) {
         var player = CarpetFakeCommands.online();
+        if (CarpetOrgFinder.hidden()) {
+            var go = Commands.literal("goto");
+            go.then(Commands.literal("block").then(Commands.argument("target", BlockPosArgument.blockPos()).executes(context -> {
+                var actor = target(context);
+                return actor != null && actor.carpetActions.goTo(BlockPosArgument.getBlockPos(context, "target"), null) ? 1 : 0;
+            })));
+            go.then(Commands.literal("entity").then(Commands.argument("target", EntityArgument.entity()).executes(context -> {
+                var actor = target(context);
+                var entity = EntityArgument.getEntity(context, "target");
+                return actor != null && actor.carpetActions.goTo(entity.blockPosition(), entity) ? 1 : 0;
+            })));
+            player.then(go);
+        }
         player.then(Commands.literal("stop").executes(context -> assign(context, CarpetFakeActions.Action.simple("stop", List.of()))));
         player.then(Commands.literal("info").executes(context -> {
             var actor = target(context);
             if (actor == null) return 0;
             context.getSource().sendSuccess(() -> Component.literal(actor.getScoreboardName() + " "
-                + CarpetFakeActionCodec.write(actor.carpetActions.get())), false);
+                + (actor.carpetActions.get().kind().equals("goto") ? "goto" : CarpetFakeActionCodec.write(actor.carpetActions.get()))), false);
             return 1;
         }));
         player.then(Commands.literal("fishing").executes(context -> assign(context, CarpetFakeActions.Action.simple("fishing", List.of()))));

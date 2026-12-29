@@ -4,7 +4,7 @@
 
 **热改只表示规则值能保存、读取和同步，不表示该规则的游戏行为已移植。** 491 项支持命令热改，1 项只允许修改文件后重载，2 项只在重启时应用，另有 1 个只读占位。
 
-当前已有 **491 项**行为接入（含 7 项 Leaves 共享），3 项仅存储和同步。
+当前已有 **492 项**行为接入（含 7 项 Leaves 共享），2 项仅存储和同步。
 本批行为及测试边界见 [验证清单](carpet-验证清单.md)。两套假人各自保存背包开关。
 
 ## 特殊项（4）
@@ -240,7 +240,7 @@
 | `preventEndSpikeRespawn` | `String` | `false` | `ams.preventEndSpikeRespawn` | 热改 | 已接入 |
 | `preventServerPause` | `boolean` | `false` | `ams.preventServerPause` | 热改 | 已接入 |
 | `quickVillagerLevelUp` | `boolean` | `false` | `ams.quickVillagerLevelUp` | 热改 | 已接入 |
-| `realPlayerControlDisabled` | `boolean` | `false` | `ams.realPlayerControlDisabled` | 热改 | 仅存储同步 |
+| `realPlayerControlDisabled` | `boolean` | `false` | `ams.realPlayerControlDisabled` | 热改 | 已接入 |
 | `redstoneComponentSound` | `boolean` | `false` | `ams.redstoneComponentSound` | 热改 | 已接入 |
 | `regeneratingDragonEgg` | `boolean` | `false` | `ams.regeneratingDragonEgg` | 热改 | 已接入 |
 | `renewableNetheriteScrap` | `double` | `0.0` | `ams.renewableNetheriteScrap` | 热改 | 已接入 |

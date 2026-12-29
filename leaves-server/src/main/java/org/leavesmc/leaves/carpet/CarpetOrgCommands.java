@@ -59,6 +59,7 @@ public final class CarpetOrgCommands {
     }
 
     static void tick(ServerPlayer player) {
+        CarpetAmsPlayerActions.tick(player);
         CarpetOrgFinder.tick(player);
         CarpetOrgNavigation.tick(player);
         CarpetOrgMail.observe(player);

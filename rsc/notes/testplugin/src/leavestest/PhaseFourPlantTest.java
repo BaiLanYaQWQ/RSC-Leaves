@@ -42,8 +42,9 @@ final class PhaseFourPlantTest implements Listener {
         this.rules = rules;
         var spawn = level.getWorld().getSpawnLocation();
         pos = new BlockPos((spawn.getBlockX() & ~15) + 8, level.getMaxY() - 48, (spawn.getBlockZ() & ~15) + 8);
-        // Paper lights asynchronously. Downward vines put opaque support at the bamboo growth target.
-        bambooPos = pos.offset(4, 0, 4);
+        // Keep the growth target at the sky boundary in its own column. Other fixtures place
+        // opaque blocks high above spawn and Paper may still be relighting those sections.
+        bambooPos = new BlockPos(pos.getX() + 4, level.getMaxY() - 1, pos.getZ() + 4);
     }
 
     void run() throws Exception {
@@ -122,7 +123,8 @@ final class PhaseFourPlantTest implements Listener {
         String context = label + " " + state + " veto=" + cancel;
         check(state.canSurvive(level, pos), "invalid support " + context);
         if (plant.rule().equals(BAMBOO)) {
-            check(level.getRawBrightness(target, 0) >= 9, "bamboo needs skylight " + context);
+            int light = level.getRawBrightness(target, 0);
+            check(light >= 9, "bamboo skylight " + light + " at " + target + " " + context);
         }
         veto = cancel;
         spreads = grows = 0;

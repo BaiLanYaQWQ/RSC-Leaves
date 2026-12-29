@@ -24,6 +24,10 @@ public class ServerDropAction extends AbstractTimerBotAction<ServerDropAction> {
         this.stack = stack;
     }
 
+    public int getSelectedSlot() {
+        return this.slot;
+    }
+
     @Override
     public boolean doTick(@NotNull ServerBot bot) {
         if (!bot.isCarpetBot()) {

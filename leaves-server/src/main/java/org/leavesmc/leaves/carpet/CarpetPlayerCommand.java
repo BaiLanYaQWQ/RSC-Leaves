@@ -18,6 +18,7 @@ import net.minecraft.commands.arguments.coordinates.Vec3Argument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
@@ -44,8 +45,10 @@ import org.leavesmc.leaves.bot.agent.actions.ServerMountAction;
 import org.leavesmc.leaves.bot.agent.actions.ServerMoveAction;
 import org.leavesmc.leaves.bot.agent.actions.ServerSwapAction;
 import org.leavesmc.leaves.bot.agent.actions.ServerUseItemAutoAction;
+import org.leavesmc.leaves.carpet.ams.AmsTranslations;
 import org.leavesmc.leaves.carpet.config.modules.FakePlayerCompatConfig;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
+import org.leavesmc.leaves.carpet.tis.TisPossessionCommand;
 import org.leavesmc.leaves.entity.bot.action.MoveAction.MoveDirection;
 import org.leavesmc.leaves.event.bot.BotCreateEvent;
 import org.leavesmc.leaves.event.bot.BotRemoveEvent;
@@ -64,7 +67,7 @@ import java.util.regex.Pattern;
 import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 
-/** Native control is restricted to Carpet bots. Optional Org inventory access has a separate permission path. */
+/** Carpet bots, authenticated real-player actions and Org inventory permissions use separate access checks. */
 public final class CarpetPlayerCommand {
     private static final Set<String> RESOLVING = new HashSet<>();
     private static final List<String> EXAMPLES = List.of("Steve", "Alex");
@@ -76,6 +79,10 @@ public final class CarpetPlayerCommand {
         var target = argument("player", StringArgumentType.word())
             .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(suggestions(ctx.getSource()), builder))
             .then(spawnCommand())
+            .then(literal("attach").requires(source -> canUseNative(source) && TisPossessionCommand.enabled(source))
+                .executes(TisPossessionCommand::attach))
+            .then(literal("respawn").requires(CarpetPlayerCommand::canUseNative)
+                .executes(ctx -> dispatch(ctx, "respawn", null, player -> CarpetAmsPlayerActions.immediate(ctx, "respawn", player))))
             .then(literal("kill").requires(CarpetPlayerCommand::canUseNative).executes(ctx -> control(ctx, "kill", bot -> BotList.INSTANCE.removeBot(bot,
                 BotRemoveEvent.RemoveReason.COMMAND, ctx.getSource().getBukkitSender(), true, false))))
             .then(literal("stop").requires(CarpetPlayerCommand::canUseNative).executes(ctx -> perform(ctx, "stop", ServerBot::stopCarpetActions)))
@@ -113,7 +120,7 @@ public final class CarpetPlayerCommand {
         }
         for (String close : List.of("esc", "closeScreen")) {
             target.then(literal(close).requires(source -> GeneralCompatConfig.playerCommandCloseScreen)
-                .executes(ctx -> perform(ctx, close, ServerBot::closeContainer)));
+                .executes(ctx -> control(ctx, close, bot -> { bot.closeContainer(); return true; })));
         }
         for (String inventory : List.of("inventory", "enderChest", "enderchest")) {
             target.then(literal(inventory).requires(CarpetPlayerCommand::canOpenInventory)
@@ -207,13 +214,15 @@ public final class CarpetPlayerCommand {
         action.setStartDelayTick(delay);
         // Leaves stores the number of whole ticks to skip, not the period.
         action.setDoIntervalTick(interval - 1);
-        return control(ctx, name, bot -> bot.scheduleCarpetAction(action, ctx.getSource().getBukkitSender()));
+        return dispatch(ctx, name, bot -> bot.scheduleCarpetAction(action, ctx.getSource().getBukkitSender()),
+            player -> CarpetAmsPlayerActions.schedule(ctx.getSource(), player, name, count, delay, interval, action.getCarpetPerTick(),
+                action instanceof ServerDropAction drop ? drop.getSelectedSlot() : ServerDropAction.MAIN_HAND));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> look() {
         var look = literal("look").requires(CarpetPlayerCommand::canUseNative);
         for (String direction : List.of("north", "south", "west", "east", "up", "down")) {
-            look.then(literal(direction).executes(ctx -> perform(ctx, "look", bot -> {
+            look.then(literal(direction).executes(ctx -> lookPlayer(ctx, "look", bot -> {
                 switch (direction) {
                     case "north" -> rotate(bot, 180, 0);
                     case "south" -> rotate(bot, 0, 0);
@@ -225,11 +234,11 @@ public final class CarpetPlayerCommand {
             })));
         }
         return look.then(literal("at").then(argument("position", Vec3Argument.vec3()).executes(ctx ->
-            perform(ctx, "look", bot -> bot.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3Argument.getVec3(ctx, "position"))))))
+            lookPlayer(ctx, "look", bot -> bot.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3Argument.getVec3(ctx, "position"))))))
             .then(argument("rotation", RotationArgument.rotation()).executes(ctx -> {
                 Vec2 rot = rotation(ctx);
                 if (!Float.isFinite(rot.x) || !Float.isFinite(rot.y)) return fail(ctx.getSource(), "player.invalidRotation");
-                return perform(ctx, "look", bot -> rotate(bot, rot.y, rot.x));
+                return lookPlayer(ctx, "look", bot -> rotate(bot, rot.y, rot.x));
             }));
     }
 
@@ -246,15 +255,16 @@ public final class CarpetPlayerCommand {
 
     private static int turn(CommandContext<CommandSourceStack> ctx, float yaw, float pitch) {
         if (!Float.isFinite(yaw) || !Float.isFinite(pitch)) return fail(ctx.getSource(), "player.invalidRotation");
-        return perform(ctx, "turn", bot -> rotate(bot, bot.getYRot() + yaw, bot.getXRot() + pitch));
+        return lookPlayer(ctx, "turn", bot -> rotate(bot, bot.getYRot() + yaw, bot.getXRot() + pitch));
     }
 
     private static Vec2 rotation(CommandContext<CommandSourceStack> ctx) {
         return RotationArgument.getRotation(ctx, "rotation").getRotation(ctx.getSource());
     }
 
-    private static void rotate(ServerBot bot, float yaw, float pitch) {
-        bot.setRot(Mth.wrapDegrees(yaw), Mth.clamp(pitch, -90, 90));
+    private static void rotate(ServerPlayer bot, float yaw, float pitch) {
+        if (bot instanceof ServerBot) bot.setRot(Mth.wrapDegrees(yaw), Mth.clamp(pitch, -90, 90));
+        else bot.forceSetRotation(Mth.wrapDegrees(yaw), false, Mth.clamp(pitch, -90, 90), false);
         bot.setYHeadRot(bot.getYRot());
     }
 
@@ -310,13 +320,13 @@ public final class CarpetPlayerCommand {
     private static List<String> suggestions(CommandSourceStack source) {
         var result = new ArrayList<>(names(source));
         if (canUseNative(source) || canSummonMannequin(source)) result.addAll(examples());
-        if (admin(source) && canOpenInventory(source)
-                && List.of("all_player", "online_player").contains(GeneralCompatConfig.playerCommandOpenPlayerInventoryOption)) {
-            for (var player : source.getServer().getPlayerList().getPlayers()) {
-                if (!(player instanceof ServerBot) && player != source.getPlayer()) result.add(player.getScoreboardName());
-            }
+        boolean inventory = admin(source) && canOpenInventory(source)
+            && List.of("all_player", "online_player").contains(GeneralCompatConfig.playerCommandOpenPlayerInventoryOption);
+        for (var player : source.getServer().getPlayerList().getPlayers()) {
+            if (player instanceof ServerBot) continue;
+            if (inventory && player != source.getPlayer() || CarpetAmsPlayerActions.allowed(source, player)) result.add(player.getScoreboardName());
         }
-        return result;
+        return result.stream().distinct().toList();
     }
 
     private static int usage(CommandSourceStack source) {
@@ -438,15 +448,35 @@ public final class CarpetPlayerCommand {
     }
 
     private static int perform(CommandContext<CommandSourceStack> ctx, String action, Consumer<ServerBot> operation) {
-        return control(ctx, action, bot -> { operation.accept(bot); return true; });
+        return dispatch(ctx, action, bot -> { operation.accept(bot); return true; },
+            player -> CarpetAmsPlayerActions.immediate(ctx, action, player));
+    }
+
+    private static int lookPlayer(CommandContext<CommandSourceStack> ctx, String action, Consumer<ServerPlayer> operation) {
+        return dispatch(ctx, action, bot -> { operation.accept(bot); return true; }, player -> { operation.accept(player); return true; });
     }
 
     private static int control(CommandContext<CommandSourceStack> ctx, String action, Predicate<ServerBot> operation) {
+        return dispatch(ctx, action, operation, null);
+    }
+
+    private static int dispatch(CommandContext<CommandSourceStack> ctx, String action, Predicate<ServerBot> botAction,
+                                Predicate<ServerPlayer> playerAction) {
         var source = ctx.getSource();
         String name = StringArgumentType.getString(ctx, "player");
-        ServerBot bot = BotList.INSTANCE.getBotByName(name);
-        if (!canManage(source, bot)) return fail(source, "player.noAccess", name);
-        if (!operation.test(bot)) return fail(source, "player.actionCancelled");
+        ServerPlayer real = CarpetAmsPlayerActions.find(source, name);
+        if (real != null) {
+            if (GeneralCompatConfig.realPlayerControlDisabled) {
+                source.sendFailure(AmsTranslations.message(source, "rule.realPlayerControlDisabled.blocked"));
+                return 0;
+            }
+            if (playerAction == null || !CarpetAmsPlayerActions.allowed(source, real)) return fail(source, "player.noAccess", name);
+            if (!playerAction.test(real)) return fail(source, "player.actionCancelled");
+        } else {
+            ServerBot bot = BotList.INSTANCE.getBotByName(name);
+            if (botAction == null || !canManage(source, bot)) return fail(source, "player.noAccess", name);
+            if (!botAction.test(bot)) return fail(source, "player.actionCancelled");
+        }
         source.sendSuccess(() -> message(source, "player.action", name, action), false);
         return 1;
     }

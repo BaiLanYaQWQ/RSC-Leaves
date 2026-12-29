@@ -28,6 +28,7 @@ public final class CarpetFakeActionCodec {
 
     public static JsonObject write(CarpetFakeActions.Action action) {
         String key = switch (action.kind()) {
+            case "goto" -> "stop"; // The upstream pathfinder never resumes a transient target.
             case "craft_inventory" -> "inventory_craft";
             case "craft_table" -> "crafting_table_craft";
             case "sorting" -> "categorize";
@@ -76,6 +77,7 @@ public final class CarpetFakeActionCodec {
         String key = entry.getKey();
         JsonObject data = entry.getValue().getAsJsonObject();
         String kind = switch (key) {
+            case "goto" -> "stop";
             case "inventory_craft" -> "craft_inventory";
             case "crafting_table_craft" -> "craft_table";
             case "categorize" -> "sorting";

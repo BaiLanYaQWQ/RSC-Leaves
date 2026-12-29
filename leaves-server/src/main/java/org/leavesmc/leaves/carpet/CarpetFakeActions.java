@@ -89,10 +89,21 @@ public final class CarpetFakeActions {
     private int refreshed;
     private long start;
     private ServerBreakBlockAction mining;
+    private CarpetOrgHiddenPathfinder pathfinder;
+    private BlockPos gotoTarget;
+    private java.util.UUID following;
+    private net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> gotoLevel;
+    private boolean pathStarted;
 
     public CarpetFakeActions(ServerBot bot) { this.bot = bot; }
 
     public void set(Action action) {
+        if (pathfinder != null) pathfinder.stop();
+        pathfinder = null;
+        following = null;
+        gotoLevel = null;
+        gotoTarget = null;
+        pathStarted = false;
         if (mining != null) mining.setCancelled(true);
         mining = null;
         current = action;
@@ -102,6 +113,38 @@ public final class CarpetFakeActions {
     }
 
     public void stop() { set(Action.simple("stop", List.of())); }
+
+    public boolean goTo(BlockPos destination, net.minecraft.world.entity.Entity entity) {
+        if (!CarpetOrgFinder.hidden() || entity == bot || entity != null && (entity.level() != bot.level() || entity.isRemoved())
+                || !bot.level().isInWorldBounds(destination) || !bot.level().getWorldBorder().isWithinBounds(destination)) return false;
+        set(Action.simple("goto", List.of()));
+        bot.stopCarpetMovement();
+        gotoTarget = destination.immutable();
+        gotoLevel = bot.level().dimension();
+        following = entity == null ? null : entity.getUUID();
+        pathfinder = new CarpetOrgHiddenPathfinder(() -> bot, () -> java.util.Optional.ofNullable(gotoTarget));
+        return true;
+    }
+
+    private void move() {
+        if (pathfinder == null || !bot.level().dimension().equals(gotoLevel)) {
+            stop();
+            return;
+        }
+        if (following != null) {
+            var entity = bot.level().getEntity(following);
+            if (entity == null || entity.isRemoved() || !entity.isAlive()) {
+                stop();
+                return;
+            }
+            gotoTarget = entity.blockPosition().immutable();
+        } else if (pathStarted && pathfinder.isFinished()) {
+            stop();
+            return;
+        }
+        pathStarted = true;
+        pathfinder.tick();
+    }
 
     public Action get() {
         var spec = current.librarian;
@@ -134,7 +177,9 @@ public final class CarpetFakeActions {
         var menu = selected.kind.equals("craft_inventory") ? bot.inventoryMenu : bot.containerMenu;
         if (!menu.getCarried().isEmpty()) return;
         try {
-            if (selected.kind.equals("fishing")) {
+            if (selected.kind.equals("goto")) {
+                move();
+            } else if (selected.kind.equals("fishing")) {
                 fish();
             } else if (selected.kind.equals("librarian")) {
                 librarian();
