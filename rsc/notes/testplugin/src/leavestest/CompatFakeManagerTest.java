@@ -62,6 +62,7 @@ final class CompatFakeManagerTest {
                 "relogin identity");
             check(manager("schedule relogin CFManager stop") == 1, "stop online");
             interruptedRelogin();
+            reloginTab();
             check(manager("schedule logout CFManager 1 t") == 1, "schedule logout");
             tick(1);
             check(bots.getBotByName("CFManager") == null && manager("schedule login CFManager 2 t") == 1, "schedule login");
@@ -121,6 +122,42 @@ final class CompatFakeManagerTest {
             && replacement.getInventory().countItem(Items.APPLE) == 3 && manager("schedule list") == 0,
             "new occupant was neither replaced nor modified");
         replacement.selectCarpetSlot(4);
+    }
+
+    private void reloginTab() throws Exception {
+        var board = server.getScoreboard();
+        var previous = board.getPlayersTeam("CFManager");
+        var identity = actor().getUUID();
+        rules.set("fancyFakePlayerName", "bot");
+        bots.networkTick();
+        try {
+            var team = board.getPlayersTeam("CFManager");
+            check(team != null && team == board.getPlayerTeam("bot"), "bot team missing");
+            check(manager("schedule relogin CFManager 1") == 1, "start TAB cycle");
+            tick(1);
+            check(bots.getBot(identity) == null && board.getPlayersTeam("CFManager") == team, "team lost during offline tick");
+            check(manager("schedule relogin CFManager 4") == 4, "change period while returning");
+            tick(1);
+            var returned = actor();
+            check(returned.getUUID().equals(identity) && board.getPlayersTeam("CFManager") == team,
+                "interval change lost the original return or team");
+            tick(3);
+            check(actor() == returned, "shortened new period");
+            tick(1);
+            check(bots.getBot(identity) == null, "new period did not trigger");
+            rules.set("commandPlayerManager", "false");
+            tick(1);
+            check(bots.getBot(identity) == null && board.getPlayersTeam("CFManager") == previous,
+                "permission revocation left a decoration or restored without permission");
+            rules.set("commandPlayerManager", "ops");
+            check(manager("schedule list") == 0 && manager("spawn CFManager") == 1, "return after permission loss");
+            check(actor().getUUID().equals(identity) && actor().getInventory().countItem(Items.APPLE) == 3, "return lost identity or items");
+            Bukkit.getLogger().info("[FAKE] PASS relogin TAB team, changed interval, lost permission and inventory recovery");
+        } finally {
+            rules.set("commandPlayerManager", "ops");
+            rules.set("fancyFakePlayerName", "false");
+            bots.networkTick();
+        }
     }
 
     private void tick(int count) {

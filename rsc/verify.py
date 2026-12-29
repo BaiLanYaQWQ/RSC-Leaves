@@ -428,9 +428,11 @@ def bot_checks(root, args):
     # persist one stable name per command without weakening either restriction.
     permissions = 'world/carpetamsaddition/custom_command_permission_level.json'
     server.write(permissions, json.dumps({'pa': 3, 'playerAction': 1, 'pmgr': 1, 'playernonetherportalteleport': 4}))
-    with server.boot('aliases'):
+    install_plugin(server.directory, probe('CompatFakeReloginProbe', 'ReloginProbe'))
+    with server.boot('aliases', ['-Dcarpet.relogin.fixture=true']):
         server.client('compat_fake_org_wire', COMPAT_ORG_PERMISSION_FIXTURE='1')
         server.client('compat_org_selectors', COMPAT_ORG_HIDDEN='1')
+        server.client('compat_fake_relogin', COMPAT_RELOGIN_PROBE='1')
     require(json.loads((server.directory / permissions).read_text()) == {'playerManager': 1},
             'Expected removal of both aliases and persistence of the canonical permission key')
 
