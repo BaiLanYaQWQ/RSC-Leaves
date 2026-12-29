@@ -86,7 +86,7 @@ public final class LeavesCarpetApi implements CarpetApi {
             case CONFIGURATION -> CarpetRuleChangeEvent.Cause.CONFIGURATION;
             case RELOAD -> CarpetRuleChangeEvent.Cause.RELOAD;
         };
-        String owner = cause == Cause.API ? OWNER.orElse(null) : null;
+        String owner = cause == Cause.API && OWNER.isBound() ? OWNER.get() : null;
         Bukkit.getPluginManager().callEvent(new CarpetRuleChangeEvent(
             snapshot(name, previous), snapshot(name, current), reason, owner));
     }
