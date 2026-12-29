@@ -80,5 +80,7 @@
   "commandLocations": "管理世界共享地标、备注和异维度对应坐标。",
   "commandNavigate": "导航至实体、地标、方块、重生点或死亡地点，并同步客户端导航标记。",
   "maxLinesPerPage": "调整地标、查找和邮件结果每页的行数。",
-  "commandItemShadowing": "使用 itemshadowing 将单手持有的物品与空手共享，数量及组件实时联动。"
+  "commandItemShadowing": "使用 itemshadowing 将单手持有的物品与空手共享，数量及组件实时联动。",
+  "commandMail": "使用 mail 寄送、领取、撤回或按权限拦截物品包裹，支持多物品草稿和部分领取。",
+  "commandFinder": "按范围查找已加载区块中的方块、容器物品和村民交易，可中止搜索。仅显式允许管理员访问离线背包时支持离线查找。"
 }

@@ -30,6 +30,8 @@ public final class CarpetRuntime {
     static void start() {
         CarpetLoggerProtocol.refreshConfiguredDefaults(true);
         CarpetScriptCommand.refresh();
+        org.leavesmc.leaves.util.VillagerInfiniteDiscountHelper.carpet(
+                org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.stackableDiscounts);
         started = true;
     }
 

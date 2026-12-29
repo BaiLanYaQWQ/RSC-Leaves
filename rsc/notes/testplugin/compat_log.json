@@ -76,5 +76,6 @@
   "lightUpdates": "on 正常更新，ignored 忽略单方块照明请求，suppressed 暂存更新，off 停止接收并暂停处理。必要的区块生成照明仍可执行。",
   "synchronizedLightThread": "每个世界刻开始时等待先前提交的光照任务，同时处理所依赖的区块任务。不能与 suppressed 或 off 同时开启。",
   "poiUpdates": "控制方块状态变化是否增删村民工作站、床和传送门等兴趣点记录。",
-  "totallyNoBlockUpdate": "禁用队列式和即时邻居更新器的方块更新与状态更新。"
+  "totallyNoBlockUpdate": "禁用队列式和即时邻居更新器的方块更新与状态更新。",
+  "commandPossession": "控制 /possession 命令的权限。用 attach <假人> 接管自己可管理且权限不高于自己的在线 Carpet 假人，聊天和命令由原账号执行。用 detach 回到原账号，假人离线或权限变化时自动返回。"
 }

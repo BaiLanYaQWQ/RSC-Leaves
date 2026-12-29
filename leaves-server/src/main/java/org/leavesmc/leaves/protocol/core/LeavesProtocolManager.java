@@ -308,7 +308,8 @@ public class LeavesProtocolManager {
         }
     }
 
-    private static void sendKnownId(ServerPlayer player) {
+    /** Resend only channel registrations, e.g. after restoring a possession session. */
+    public static void sendKnownId(ServerPlayer player) {
         Set<String> set = new HashSet<>();
         PAYLOAD_RECEIVERS.forEach((clazz, holder) -> {
             if (holder.owner().isActive()) {

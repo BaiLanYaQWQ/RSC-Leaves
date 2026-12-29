@@ -26,6 +26,7 @@ import net.minecraft.world.level.storage.TagValueInput;
 import org.bukkit.Bukkit;
 import org.leavesmc.leaves.bot.ServerBot;
 import org.leavesmc.leaves.carpet.CarpetOrgExperience;
+import org.leavesmc.leaves.carpet.CarpetOrgFinder;
 import org.leavesmc.leaves.carpet.CarpetOrgGameplay;
 import org.leavesmc.leaves.carpet.CarpetOrgLocations;
 import org.leavesmc.leaves.carpet.CarpetOrgNavigation;
@@ -76,6 +77,8 @@ final class CompatFakeOrgTest {
                     check(CarpetOrgGameplay.channelingIgnoresSky() == enabled && CarpetOrgGameplay.channelingIgnoresWeather() == enabled, "channeling");
                 });
             }
+            new CompatFakeMailTest(rules).run();
+            finder(player);
             locations(player);
             utility(player);
             shulkers(player);
@@ -88,6 +91,61 @@ final class CompatFakeOrgTest {
             rules.set("maxBlockPlaceDistanceReferToEntity", false);
             PhaseTwoPlayer.remove(player);
         }
+    }
+
+    private void finder(ServerPlayer player) throws Exception {
+        var level = player.level();
+        var dispatcher = level.getServer().getCommands().getDispatcher();
+        var source = player.createCommandSourceStack().withSuppressedOutput();
+        var pos = new BlockPos(6, 226, 6);
+        var old = level.getBlockState(pos);
+        var box = new ItemStack(Items.SHULKER_BOX);
+        box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(new ItemStack(Items.APPLE, 7))));
+        var drop = new ItemEntity(level, 6.25, 226.0, 6.5, box);
+        try {
+            rules.set("commandFinder", "true");
+            level.setBlock(pos, Blocks.DIAMOND_BLOCK.defaultBlockState(), 2 | 16);
+            check(dispatcher.execute("finder block diamond_block from 5 226 5 to 7 226 7", source) == 1, "finder block start");
+            check(result(player) == 1, "finder exact range");
+            var packet = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+            try {
+                packet.writeInt(1);
+                packet.writeUtf("block").writeUtf("ore").writeUtf("{\"range\":3,\"blocks\":[\"minecraft:diamond_block\",\"minecraft:emerald_block\"]}");
+                check(org.leavesmc.leaves.protocol.CarpetOrgFinderProtocol.receive(player, packet)
+                        && result(player) == 1, "finder protocol multi-block");
+                packet.clear();
+                packet.writeInt(1);
+                packet.writeUtf("block").writeUtf("ore").writeUtf("{\"range\":513,\"blocks\":[\"minecraft:diamond_block\"]}");
+                check(org.leavesmc.leaves.protocol.CarpetOrgFinderProtocol.receive(player, packet)
+                        && !CarpetOrgFinder.running(player), "finder oversized packet range");
+            } finally {
+                packet.release();
+            }
+            level.setBlock(pos, old, 2 | 16);
+            check(level.addFreshEntity(drop), "finder item spawn");
+            check(dispatcher.execute("finder item apple from 5 226 5 to 7 226 7", source) == 1 && result(player) == 7, "finder nested items");
+            check(dispatcher.execute("finder block diamond_block 512", source) == 1 && CarpetOrgFinder.running(player), "finder large search");
+            check(dispatcher.execute("finder stop", source) == 1 && !CarpetOrgFinder.running(player), "finder stop");
+            check(dispatcher.execute("finder block stone from 0 1 0 to 1025 1 0", source) == 0, "finder excessive search");
+            var offline = dispatcher.getRoot().getChild("finder").getChild("item").getChild("itemStack").getChild("from").getChild("offline_player");
+            check(!offline.canUse(source), "finder private inventories");
+            rules.set("commandFinder", "false");
+            check(!dispatcher.getRoot().getChild("finder").canUse(source), "finder disabled");
+            Bukkit.getLogger().info("[FAKE] PASS finder bounds, nested items, cancellation, permission and private inventories");
+        } finally {
+            if (!drop.isRemoved()) drop.discard();
+            level.setBlock(pos, old, 2 | 16);
+            rules.set("commandFinder", "true");
+            if (CarpetOrgFinder.running(player)) dispatcher.execute("finder stop", source);
+        }
+    }
+
+    private static int result(ServerPlayer player) {
+        for (int i = 0; i < 40; i++) {
+            int count = CarpetOrgFinder.tick(player);
+            if (count >= 0) return count;
+        }
+        throw new AssertionError("finder timeout");
     }
 
     private void locations(ServerPlayer player) throws Exception {

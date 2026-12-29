@@ -235,6 +235,7 @@ final class CompatLogSystemsTest {
             } else if (!level.paperConfig().anticheat.antiXray.enabled) {
                 check(ore(normalPacket) && ore(staffPacket), "default packet decoding");
             }
+            new CompatLogAdvancedTest(rules).run(guest, normal, pos);
         } finally {
             if (grant != null) grant.remove();
             PhaseTwoPlayer.remove(guest);

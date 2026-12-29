@@ -42,7 +42,7 @@ def client_info(locale):
 def translations(code):
  return json.loads(Path('source/leaves-server/src/main/resources/assets/carpet/lang/'+code+'.json').read_text())
 
-if sys.argv[3] in ('protocol','languagewire','commands','gate'):
+if sys.argv[3] in ('protocol','languagewire','commands','gate','scriptwire'):
  def nbt(d):return b''.join((b'\10'+utf(k)+utf(v) if isinstance(v,str) else b'\12'+utf(k)+nbt(v)) for k,v in d.items())+b'\0'
  def payload(channel,d):send(ids['SERVERBOUND_CUSTOM_PAYLOAD'],string('carpet:'+channel)+b'\12'+nbt(d))
  def packet():
@@ -88,7 +88,7 @@ if sys.argv[3] in ('protocol','languagewire','commands','gate'):
   assert check_rules(packet())==snapshot
   print('PASS gate disable, disabled edits ignored, fresh handshake and PCA config resync')
   sys.exit(0)
- if sys.argv[3]=='commands':
+ if sys.argv[3] in ('commands','scriptwire'):
   assert port != 25565 and name in ('CarpetTester','CarpetGuest')
   payload('hello',{'420':'second-handshake'})
   assert check_rules(packet())==snapshot
@@ -100,6 +100,19 @@ if sys.argv[3] in ('protocol','languagewire','commands','gate'):
    assert len(result.get('output',[]))<=12 and all(len(line)<=512 for line in result.get('output',[]))
    print('command',cmd[:64],str(result)[:152])
    return changes,result
+  if sys.argv[3]=='scriptwire':
+   if op:
+    for case,expr in enumerate(['39+3','plugin_leavesselftest__next_tick()', "if(query(player(),'name')=='CarpetTester',42,0)"]):
+     _,res=request('script run '+expr,request_id=f'sc-{case}')
+     assert res['return']==42 and any('42' in t for t in res['output']),res
+    _,res=request('execute as @s run script run 6*7')
+    assert res['return']==42,res
+    print('PASS Scarpet command feedback, plugin next tick, sender identity and execute redirection')
+   else:
+    _,res=request('script run 40+2')
+    assert res['return']==0 and not any('= 42' in t for t in res.get('output',[])),res
+    print('PASS guest protocol command cannot run an expression')
+   sys.exit(0)
   payload('hello',{'clientCommand':{'id':'x'*1025,'command':'carpet fakePlayerAutoFish true'}})
   payload('hello',{'clientCommand':{'id':'ignored','command':'a'*16385}})
   _,res=request('rsc_test_cancel')
@@ -236,7 +249,7 @@ if mode=='menu':
  chat('carpet', '/carpet list creative', '[已接入]', '/carpet list implemented', '语言 (language)')
  chat('carpet list', '/carpet list 2', '495')
  names=sorted(re.findall(r'^\| `(\w+)` .*?\| (?:已接入|Leaves 共享) \|$', Path('notes/Carpet规则索引.md').read_text(),re.M))
- assert len(names)==398
+ assert len(names)==416
  pages=(len(names)+7)//8
  for p in range(1,pages+1):
   r=chat('carpet list implemented '+str(p),'返回分类',f'{p}/{pages}',f'已接入 ({len(names)})',*names[(p-1)*8:p*8])
@@ -313,6 +326,46 @@ def complete(command, expected, hidden=()):
   assert all(w in words for w in expected) and not any(w in words for w in hidden),words
   return
  raise AssertionError('no suggestion packet: '+command)
+if mode=='scriptfull':
+ assert name=='CarpetTester' and port!=25565
+ complete('/script ',['run','invoke','in','load','load_app','list','unload','globals','event','scan','fill','stop','download'])
+ def value(expression,want):
+  result=chat('script run '+expression,' = ')
+  assert b'\x08'+utf('text')+utf(want) in result and b'Error while evaluating' not in result,(expression,result[-350:])
+ value('40+2','42')
+ value('plugin_leavesselftest__next_tick()','42')
+ value("plugin_leavesselftest__echo(5,'hello',[6])",'[5, hello, [6]]')
+ value("query(player(),'name')",'CarpetTester')
+ value("if(run('time query gametime'):0>0,1,0)",'1')
+ value('task_join(task(_() -> 6*7))','42')
+ directory=Path('.verify/world/scripts')
+ assert directory.is_dir() and not directory.is_symlink()
+ lib=directory/'rsc_probe_lib.scl'
+ app=directory/'rsc_probe.sc'
+ created=[]
+ objective=False
+ loaded=False
+ try:
+  for f,code in ((lib,'triple(v) -> v*3;'),(app,"__config() -> {'scope' -> 'global'}; import('rsc_probe_lib','triple'); global_n = 0; __on_tick() -> (global_n += 1); probe(v) -> triple(v) + if(global_n > 0, 1, 0);")):
+   with f.open('x') as output:created.append(f);output.write(code)
+  complete('/script load ',['rsc_probe','camera'],['rsc_probe_lib'])
+  chat('script load_app rsc_probe','rsc_probe app loaded','rsc_probe app loaded')
+  loaded=True
+  time.sleep(.35)
+  chat('script list','rsc_probe','rsc_probe')
+  result=chat('script in rsc_probe invoke probe 14',' = ')
+  assert b'\x08'+utf('text')+utf('43') in result,result[-300:]
+  value("scoreboard_add('rsc_full')",'true')
+  objective=True
+  value("scoreboard('rsc_full','CarpetTester',17)",'0')
+  value("scoreboard('rsc_full','CarpetTester')",'17')
+  chat("script run 1+","Error while evaluating expression","Error while evaluating expression")
+  value('7*6','42')
+ finally:
+  for f in reversed(created):f.unlink()
+  if objective:send(ids['SERVERBOUND_CHAT_COMMAND'],string('scoreboard objectives remove rsc_full'))
+  if loaded:chat('script unload rsc_probe','Removed rsc_probe app','Removed rsc_probe app')
+ print('PASS native Scarpet expressions, plugin callbacks, nested commands, tasks, app imports, tick events, scoreboard writes and syntax recovery')
 if mode=='script':
  assert name=='CarpetTester' and port!=25565
  complete('/script ',['run','invoke','in','load','load_app','list','unload'])

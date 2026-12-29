@@ -40,6 +40,8 @@ public final class CarpetOrgCommands {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext access) {
         CarpetOrgPermissions.register(dispatcher);
+        CarpetOrgFinder.register(dispatcher, access);
+        CarpetOrgMail.register(dispatcher);
         CarpetOrgNavigation.register(dispatcher);
         CarpetOrgLocations.register(dispatcher);
         CarpetOrgUtility.register(dispatcher);
@@ -57,7 +59,9 @@ public final class CarpetOrgCommands {
     }
 
     static void tick(ServerPlayer player) {
+        CarpetOrgFinder.tick(player);
         CarpetOrgNavigation.tick(player);
+        CarpetOrgMail.observe(player);
     }
 
     static boolean available(ServerPlayer target) {

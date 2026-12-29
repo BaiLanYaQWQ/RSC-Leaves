@@ -78,5 +78,18 @@
   "onlyPlayerCanCreateNetherPortal": "实体穿越下界传送门时只有玩家可以生成新出口，不影响已有出口。",
   "itemEntityCreateNetherPortalDisabled": "掉落物不能在目标维度创建下界传送门，仍可通过已有出口。",
   "commandPlayerNoNetherPortalTeleport": "控制 /playerNoNetherPortalTeleport 权限，支持全局及按玩家禁止下界传送门传送。",
-  "sandDupingFix": "阻止已传送的下落方块在原世界继续结算，避免跨末地传送门重复落地。"
+  "sandDupingFix": "阻止已传送的下落方块在原世界继续结算，避免跨末地传送门重复落地。",
+  "cauldronBlockItemInteractFix": "允许对着有水的炼药锅放置方块，1.17 及以后由原版提供。",
+  "failSoftBlockStateParsing": "解析方块状态时跳过未知属性和无效属性值，保留合法属性。",
+  "flattenTriangularDistribution": "将三角形随机分布替换为均匀分布，兼容 Leaves 原有开关。",
+  "fluidDestructionDisabled": "阻止流体冲毁方块，保留含水方块和正常流体更新。",
+  "instantCommandBlock": "让红石矿石上的脉冲命令方块在通电时立即执行。",
+  "moveableReinforcedDeepslate": "允许活塞推动和拉回强化深板岩，保留世界边界与硬度检查。",
+  "oakBalloonPercent": "调整橡树树苗长成大型橡树的百分率，设为 -1 恢复原版。",
+  "structureBlockDoNotPreserveFluid": "放置结构时忽略原位置的流体，不自动保留含水状态。",
+  "tntDupingFix": "即使 Paper 允许活塞复制，也使用防复制的活塞移动逻辑。",
+  "tooledTNT": "计算爆炸方块掉落时使用引发爆炸的生物主手工具及其附魔。",
+  "vaultBlacklistDisabled": "允许重复开锁宝库，关闭后恢复此前的领奖记录。",
+  "largeBarrel": "允许两个桶底相对的木桶组成 54 格大木桶，支持漏斗、比较器、锁和插件打开事件。",
+  "dispensersFireDragonBreath": "允许发射器消耗龙息瓶，在前方产生持续扩散的龙息伤害云。"
 }

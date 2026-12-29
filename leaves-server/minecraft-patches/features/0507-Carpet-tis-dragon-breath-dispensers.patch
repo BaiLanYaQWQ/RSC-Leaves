@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Carpet TIS dragon breath dispensers
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/world/level/block/DispenserBlock.java b/net/minecraft/world/level/block/DispenserBlock.java
+index 85ec3a2bf1c97c824c317b25edb58f23d4a95190..d73cc726fe8afc0ed2774ca734f54720d6922e52 100644
+--- a/net/minecraft/world/level/block/DispenserBlock.java
++++ b/net/minecraft/world/level/block/DispenserBlock.java
+@@ -97,7 +97,9 @@ public class DispenserBlock extends BaseEntityBlock {
+                 DispenseItemBehavior behavior = this.getDispenseMethod(level, itemStack);
+                 if (behavior != DispenseItemBehavior.NOOP) {
+                     if (!org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockPreDispenseEvent(level, pos, itemStack, slot)) return; // Paper - Add BlockPreDispenseEvent
+-                    if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.dispenserNoItemCost) {
++                    if (behavior instanceof org.leavesmc.leaves.carpet.tis.CarpetDragonBreathDispenseBehavior breath) {
++                        breath.dispenseSelected(source, slot, itemStack);
++                    } else if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.dispenserNoItemCost) {
+                         behavior.dispense(source, itemStack.copy());
+                     } else {
+                         blockEntity.setItem(slot, behavior.dispense(source, itemStack));
+@@ -122,6 +124,9 @@ public class DispenserBlock extends BaseEntityBlock {
+             return new CactusDispenseBehavior();
+         }
+ 
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.dispensersFireDragonBreath && itemStack.is(Items.DRAGON_BREATH)) {
++            return new org.leavesmc.leaves.carpet.tis.CarpetDragonBreathDispenseBehavior();
++        }
+         DispenseItemBehavior behavior = DISPENSER_REGISTRY.get(itemStack.getItem());
+         return behavior != null ? behavior : getDefaultDispenseMethod(itemStack);
+     }

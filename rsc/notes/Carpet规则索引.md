@@ -4,7 +4,7 @@
 
 **热改只表示规则值能保存、读取和同步，不表示该规则的游戏行为已移植。** 491 项支持命令热改，1 项只允许修改文件后重载，2 项只在重启时应用，另有 1 个只读占位。
 
-当前已有 **398 项**行为接入（含 7 项 Leaves 共享），96 项仅存储和同步。
+当前已有 **416 项**行为接入（含 7 项 Leaves 共享），78 项仅存储和同步。
 本批行为及测试边界见 [验证清单](carpet-验证清单.md)。两套假人各自保存背包开关。
 
 ## 特殊项（4）
@@ -92,8 +92,8 @@
 | `renewableDeepslate` | `boolean` | `false` | `settings.modify.renewable-deepslate` | 热改 | Leaves 共享 |
 | `renewableSponges` | `boolean` | `false` | `settings.modify.renewable-sponges` | 热改 | Leaves 共享 |
 | `rotatorBlock` | `boolean` | `false` | `carpet.rotatorBlock` | 热改 | 已接入 |
-| `scriptsAppStore` | `String` | `gnembon/scarpet/contents/programs` | `carpet.scriptsAppStore` | 热改 | 仅存储同步 |
-| `scriptsAutoload` | `boolean` | `true` | `carpet.scriptsAutoload` | 热改 | 仅存储同步 |
+| `scriptsAppStore` | `String` | `gnembon/scarpet/contents/programs` | `carpet.scriptsAppStore` | 热改 | 已接入 |
+| `scriptsAutoload` | `boolean` | `true` | `carpet.scriptsAutoload` | 热改 | 已接入 |
 | `scriptsDebugging` | `boolean` | `false` | `carpet.scriptsDebugging` | 热改 | 已接入 |
 | `scriptsOptimization` | `boolean` | `true` | `carpet.scriptsOptimization` | 热改 | 已接入 |
 | `sculkSensorRange` | `int` | `8` | `carpet.sculkSensorRange` | 热改 | 已接入 |
@@ -292,11 +292,11 @@
 | `channelingIgnoreConditions` | `String` | `false` | `org.channelingIgnoreConditions` | 热改 | 已接入 |
 | `climbingBoat` | `boolean` | `false` | `org.climbingBoat` | 热改 | 已接入 |
 | `commandCreeper` | `String` | `false` | `org.commandCreeper` | 热改 | 已接入 |
-| `commandFinder` | `String` | `true` | `org.commandFinder` | 热改 | 仅存储同步 |
+| `commandFinder` | `String` | `true` | `org.commandFinder` | 热改 | 已接入 |
 | `commandItemShadowing` | `String` | `ops` | `org.commandItemShadowing` | 热改 | 已接入 |
 | `commandKillMe` | `String` | `ops` | `org.commandKillMe` | 热改 | 已接入 |
 | `commandLocations` | `String` | `ops` | `org.commandLocations` | 热改 | 已接入 |
-| `commandMail` | `String` | `ops` | `org.commandMail` | 热改 | 仅存储同步 |
+| `commandMail` | `String` | `ops` | `org.commandMail` | 热改 | 已接入 |
 | `commandNavigate` | `String` | `true` | `org.commandNavigate` | 热改 | 已接入 |
 | `commandPlayerAction` | `String` | `ops` | `org.commandPlayerAction` | 热改 | 已接入 |
 | `commandPlayerManager` | `String` | `ops` | `org.commandPlayerManager` | 热改 | 已接入 |
@@ -386,7 +386,7 @@
 | `blockEventPacketRange` | `double` | `64.0D` | `tis.blockEventPacketRange` | 热改 | 已接入 |
 | `blockPlacementIgnoreEntity` | `boolean` | `false` | `tis.blockPlacementIgnoreEntity` | 热改 | 已接入 |
 | `breedingCooldownDisabled` | `boolean` | `false` | `tis.breedingCooldownDisabled` | 热改 | 已接入 |
-| `cauldronBlockItemInteractFix` | `boolean` | `false` | `tis.cauldronBlockItemInteractFix` | 热改 | 仅存储同步 |
+| `cauldronBlockItemInteractFix` | `boolean` | `false` | `tis.cauldronBlockItemInteractFix` | 热改 | 已接入 |
 | `chatMessageLengthLimitUnlocked` | `boolean` | `false` | `tis.chatMessageLengthLimitUnlocked` | 热改 | 已接入 |
 | `chunkTickSpeed` | `int` | `1` | `tis.chunkTickSpeed` | 热改 | 已接入 |
 | `chunkUpdatePacketThreshold` | `int` | `64` | `tis.chunkUpdatePacketThreshold` | 热改 | 已接入 |
@@ -394,7 +394,7 @@
 | `commandLifeTime` | `String` | `true` | `tis.commandLifeTime` | 热改 | 已接入 |
 | `commandManipulate` | `String` | `false` | `tis.commandManipulate` | 热改 | 已接入 |
 | `commandPlayerActionPerTick` | `String` | `false` | `tis.commandPlayerActionPerTick` | 热改 | 已接入 |
-| `commandPossession` | `String` | `ops` | `tis.commandPossession` | 热改 | 仅存储同步 |
+| `commandPossession` | `String` | `ops` | `tis.commandPossession` | 热改 | 已接入 |
 | `commandRaid` | `String` | `true` | `tis.commandRaid` | 热改 | 已接入 |
 | `commandRaycast` | `String` | `ops` | `tis.commandRaycast` | 热改 | 已接入 |
 | `commandRefresh` | `String` | `true` | `tis.commandRefresh` | 热改 | 已接入 |
@@ -409,7 +409,7 @@
 | `debugNbtQueryNoPermission` | `boolean` | `false` | `tis.debugNbtQueryNoPermission` | 热改 | 已接入 |
 | `deobfuscateCrashReportStackTrace` | `boolean` | `false` | `tis.deobfuscateCrashReportStackTrace` | 热改 | 已接入 |
 | `dispenserNoItemCost` | `boolean` | `false` | `tis.dispenserNoItemCost` | 热改 | 已接入 |
-| `dispensersFireDragonBreath` | `boolean` | `false` | `tis.dispensersFireDragonBreath` | 热改 | 仅存储同步 |
+| `dispensersFireDragonBreath` | `boolean` | `false` | `tis.dispensersFireDragonBreath` | 热改 | 已接入 |
 | `dropperNoItemCost` | `boolean` | `false` | `tis.dropperNoItemCost` | 热改 | 已接入 |
 | `dustTrapdoorReintroduced` | `boolean` | `false` | `tis.dustTrapdoorReintroduced` | 热改 | 已接入 |
 | `elytraFireworkKeepLeashConnection` | `boolean` | `false` | `tis.elytraFireworkKeepLeashConnection` | 热改 | 已接入 |
@@ -426,25 +426,25 @@
 | `entityTrackerInterval` | `int` | `-1` | `tis.entityTrackerInterval` | 热改 | 已接入 |
 | `explosionNoEntityInfluence` | `boolean` | `false` | `tis.explosionNoEntityInfluence` | 热改 | 已接入 |
 | `explosionPacketRange` | `double` | `64.0D` | `tis.explosionPacketRange` | 热改 | 已接入 |
-| `failSoftBlockStateParsing` | `boolean` | `false` | `tis.failSoftBlockStateParsing` | 热改 | 仅存储同步 |
+| `failSoftBlockStateParsing` | `boolean` | `false` | `tis.failSoftBlockStateParsing` | 热改 | 已接入 |
 | `fakePlayerNamePrefix` | `String` | `#none` | `tis.fakePlayerNamePrefix` | 热改 | 已接入 |
 | `fakePlayerNameSuffix` | `String` | `#none` | `tis.fakePlayerNameSuffix` | 热改 | 已接入 |
 | `fakePlayerRemoteSpawning` | `String` | `true` | `tis.fakePlayerRemoteSpawning` | 热改 | 已接入 |
 | `fakePlayerTicksLikeRealPlayer` | `boolean` | `false` | `tis.fakePlayerTicksLikeRealPlayer` | 热改 | 已接入 |
 | `farmlandTrampledDisabled` | `boolean` | `false` | `tis.farmlandTrampledDisabled` | 热改 | 已接入 |
 | `fillCommandModeEnhance` | `String` | `true` | `tis.fillCommandModeEnhance` | 热改 | 已接入 |
-| `flattenTriangularDistribution` | `boolean` | `false` | `tis.flattenTriangularDistribution` | 热改 | 仅存储同步 |
-| `fluidDestructionDisabled` | `boolean` | `false` | `tis.fluidDestructionDisabled` | 热改 | 仅存储同步 |
+| `flattenTriangularDistribution` | `boolean` | `false` | `tis.flattenTriangularDistribution` | 热改 | 已接入 |
+| `fluidDestructionDisabled` | `boolean` | `false` | `tis.fluidDestructionDisabled` | 热改 | 已接入 |
 | `gazeDisguiseEquipmentExtended` | `boolean` | `false` | `tis.gazeDisguiseEquipmentExtended` | 热改 | 已接入 |
 | `hopperCountersUnlimitedSpeed` | `boolean` | `false` | `settings.modify.hopper-counter.unlimited-speed` | 热改 | Leaves 共享 |
 | `hopperNoItemCost` | `boolean` | `false` | `tis.hopperNoItemCost` | 热改 | 已接入 |
 | `hopperXpCounters` | `boolean` | `false` | `tis.hopperXpCounters` | 热改 | 已接入 |
 | `HUDLoggerUpdateInterval` | `int` | `20` | `tis.HUDLoggerUpdateInterval` | 热改 | 已接入 |
 | `instantBlockUpdaterReintroduced` | `boolean` | `false` | `tis.instantBlockUpdaterReintroduced` | 热改 | 已接入 |
-| `instantCommandBlock` | `boolean` | `false` | `tis.instantCommandBlock` | 热改 | 仅存储同步 |
+| `instantCommandBlock` | `boolean` | `false` | `tis.instantCommandBlock` | 热改 | 已接入 |
 | `itemEntitySkipMovementDisabled` | `boolean` | `false` | `tis.itemEntitySkipMovementDisabled` | 热改 | 已接入 |
 | `keepMobInLazyChunks` | `boolean` | `false` | `tis.keepMobInLazyChunks` | 热改 | 已接入 |
-| `largeBarrel` | `boolean` | `false` | `tis.largeBarrel` | 热改 | 仅存储同步 |
+| `largeBarrel` | `boolean` | `false` | `tis.largeBarrel` | 热改 | 已接入 |
 | `leaderZombieSpawnWithMaxHealthDisabled` | `boolean` | `false` | `tis.leaderZombieSpawnWithMaxHealthDisabled` | 热改 | 已接入 |
 | `lifeTimeTrackerConsidersMobcap` | `boolean` | `true` | `tis.lifeTimeTrackerConsidersMobcap` | 热改 | 已接入 |
 | `lightQueueLoggerSamplingDuration` | `int` | `60` | `tis.lightQueueLoggerSamplingDuration` | 热改 | 已接入 |
@@ -459,11 +459,11 @@
 | `minecartPlaceableOnGround` | `boolean` | `false` | `tis.minecartPlaceableOnGround` | 热改 | 已接入 |
 | `minecartTakePassengerMinVelocity` | `double` | `0.1D` | `tis.minecartTakePassengerMinVelocity` | 热改 | 已接入 |
 | `mobcapsDisplayIgnoreMisc` | `boolean` | `false` | `tis.mobcapsDisplayIgnoreMisc` | 热改 | 已接入 |
-| `moveableReinforcedDeepslate` | `boolean` | `false` | `tis.moveableReinforcedDeepslate` | 热改 | 仅存储同步 |
+| `moveableReinforcedDeepslate` | `boolean` | `false` | `tis.moveableReinforcedDeepslate` | 热改 | 已接入 |
 | `naturalSpawningUse13Heightmap` | `boolean` | `false` | `tis.naturalSpawningUse13Heightmap` | 热改 | 已接入 |
 | `naturalSpawningUse13HeightmapExtra` | `boolean` | `false` | `tis.naturalSpawningUse13HeightmapExtra` | 热改 | 已接入 |
 | `netherPortalMaxSize` | `int` | `21` | `tis.netherPortalMaxSize` | 热改 | 已接入 |
-| `oakBalloonPercent` | `int` | `-1` | `tis.oakBalloonPercent` | 热改 | 仅存储同步 |
+| `oakBalloonPercent` | `int` | `-1` | `tis.oakBalloonPercent` | 热改 | 已接入 |
 | `observerNoDetection` | `boolean` | `false` | `tis.observerNoDetection` | 热改 | 已接入 |
 | `opPlayerNoCheat` | `boolean` | `false` | `tis.opPlayerNoCheat` | 热改 | 已接入 |
 | `optimizedFastEntityMovement` | `boolean` | `false` | `tis.optimizedFastEntityMovement` | 热改 | 已接入 |
@@ -488,7 +488,7 @@
 | `spawnLeaderZombieProbably` | `double` | `-1.0D` | `tis.spawnLeaderZombieProbably` | 热改 | 已接入 |
 | `speedTestCommandMaxTestSize` | `int` | `10` | `tis.speedTestCommandMaxTestSize` | 热改 | 已接入 |
 | `stopCommandDoubleConfirmation` | `boolean` | `false` | `tis.stopCommandDoubleConfirmation` | 热改 | 已接入 |
-| `structureBlockDoNotPreserveFluid` | `boolean` | `false` | `tis.structureBlockDoNotPreserveFluid` | 热改 | 仅存储同步 |
+| `structureBlockDoNotPreserveFluid` | `boolean` | `false` | `tis.structureBlockDoNotPreserveFluid` | 热改 | 已接入 |
 | `synchronizedLightThread` | `boolean` | `false` | `tis.synchronizedLightThread` | 热改 | 已接入 |
 | `syncServerMsptMetricsData` | `boolean` | `false` | `tis.syncServerMsptMetricsData` | 热改 | 已接入 |
 | `tickCommandCarpetfied` | `boolean` | `false` | `tis.tickCommandCarpetfied` | 热改 | 已接入 |
@@ -501,10 +501,10 @@
 | `tickWarpCommandAsAnAlias` | `boolean` | `false` | `tis.tickWarpCommandAsAnAlias` | 热改 | 已接入 |
 | `tileTickLimit` | `int` | `65536` | `tis.tileTickLimit` | 热改 | 已接入 |
 | `tiscmNetworkProtocol` | `boolean` | `false` | `tis.tiscmNetworkProtocol` | 热改 | 已接入 |
-| `tntDupingFix` | `boolean` | `false` | `tis.tntDupingFix` | 热改 | 仅存储同步 |
+| `tntDupingFix` | `boolean` | `false` | `tis.tntDupingFix` | 热改 | 已接入 |
 | `tntFuseDuration` | `int` | `80` | `tis.tntFuseDuration` | 热改 | 已接入 |
 | `tntIgnoreRedstoneSignal` | `boolean` | `false` | `tis.tntIgnoreRedstoneSignal` | 热改 | 已接入 |
-| `tooledTNT` | `boolean` | `false` | `tis.tooledTNT` | 热改 | 仅存储同步 |
+| `tooledTNT` | `boolean` | `false` | `tis.tooledTNT` | 热改 | 已接入 |
 | `totallyNoBlockUpdate` | `boolean` | `false` | `tis.totallyNoBlockUpdate` | 热改 | 已接入 |
 | `toughWitherRose` | `boolean` | `false` | `tis.toughWitherRose` | 热改 | 已接入 |
 | `turtleEggTrampledDisabled` | `boolean` | `false` | `tis.turtleEggTrampledDisabled` | 热改 | 已接入 |
@@ -512,7 +512,7 @@
 | `undeadDontBurnInSunlight` | `boolean` | `false` | `tis.undeadDontBurnInSunlight` | 热改 | 已接入 |
 | `updateSkippingSimulator` | `boolean` | `false` | `tis.updateSkippingSimulator` | 热改 | 已接入 |
 | `updateSuppressionSimulator` | `String` | `false` | `tis.updateSuppressionSimulator` | 热改 | 已接入 |
-| `vaultBlacklistDisabled` | `boolean` | `false` | `tis.vaultBlacklistDisabled` | 热改 | 仅存储同步 |
+| `vaultBlacklistDisabled` | `boolean` | `false` | `tis.vaultBlacklistDisabled` | 热改 | 已接入 |
 | `violentNetherPortalCreation` | `String` | `false` | `tis.violentNetherPortalCreation` | 热改 | 已接入 |
 | `visualizeProjectileLoggerEnabled` | `boolean` | `false` | `tis.visualizeProjectileLoggerEnabled` | 热改 | 已接入 |
 | `voidDamageAmount` | `double` | `4.0` | `tis.voidDamageAmount` | 热改 | 已接入 |

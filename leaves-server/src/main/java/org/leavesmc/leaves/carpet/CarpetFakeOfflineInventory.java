@@ -85,7 +85,7 @@ public final class CarpetFakeOfflineInventory extends ChestMenu {
         }
     }
 
-    private static boolean allowed(ServerPlayer viewer, NameAndId target) {
+    static boolean allowed(ServerPlayer viewer, NameAndId target) {
         if (!Commands.LEVEL_GAMEMASTERS.check(viewer.permissions()) || viewer.hasDisconnected() || viewer.isRemoved()
                 || viewer.isDeadOrDying() || !CarpetCommandPermissions.canUse(viewer.createCommandSourceStack(),
                     GeneralCompatConfig.playerCommandOpenPlayerInventory)) return false;

@@ -169,19 +169,24 @@ def tis_string(key, value):
     return b"\x08" + utf(key) + utf(value)
 
 
-def transfer(command, expected):
+def transfer(command, expected, completed_pongs):
     issue("speedtest " + command)
     pings = downloads = uploads = 0
     for key, data in packets(18):
         if key == "speed_test_ping":
             assert utf("ping") in data and utf("magic") in data and utf("timestamp") in data
-            tis_payload(key, data.replace(utf("ping"), utf("pong"), 1))
+            pong = data.replace(utf("ping"), utf("pong"), 1)
+            tis_payload(key, pong)
+            if command.startswith("download"):
+                completed_pongs.append(pong)
             pings += 1
         elif key == "speed_test_download_payload":
             assert b"\x07" + utf("buf") + struct.pack(">i", 16384 - 60) in data
             downloads += 1
         elif key == "speed_test_upload_request":
             assert utf("size_mb") + struct.pack(">i", 1) in data
+            # Reproduce a late pong from a previous download without relying on Netty timing.
+            tis_payload("speed_test_ping", completed_pongs[-1])
             buf = bytes(16384 - 60)
             frame = tis_compound(b"\x07" + utf("buf") + struct.pack(">i", len(buf)) + buf)
             for _ in range(64):
@@ -213,9 +218,10 @@ def test_tis():
                      utf("nanosecond"), utf("millisecond"))
         rule("syncServerMsptMetricsData", "false")
         check("speedtest download 2", "exceeds speedTestCommandMaxTestSize")
-        assert transfer("ping 2 0", b"Ping done: 2 received")[0] == 2
-        assert transfer("download 1", b"download done: 1.00/1.00")[1] == 64
-        assert transfer("upload 1", b"upload done: 1.00/1.00")[2] == 64
+        completed_pongs = []
+        assert transfer("ping 2 0", b"Ping done: 2 received", completed_pongs)[0] == 2
+        assert transfer("download 1", b"download done: 1.00/1.00", completed_pongs)[1] == 64
+        assert transfer("upload 1", b"upload done: 1.00/1.00", completed_pongs)[2] == 64
         rule("tiscmNetworkProtocol", "false")
         check("speedtest ping 1", "TISCM network protocol is disabled")
         rule("tiscmNetworkProtocol", "true")

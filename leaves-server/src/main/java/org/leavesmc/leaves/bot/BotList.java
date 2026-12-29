@@ -39,6 +39,7 @@ import org.leavesmc.leaves.LeavesConfig;
 import org.leavesmc.leaves.carpet.CarpetFakeManager;
 import org.leavesmc.leaves.carpet.config.modules.FakePlayerCompatConfig;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
+import org.leavesmc.leaves.carpet.tis.TisPossession;
 import org.leavesmc.leaves.event.bot.BotCreateEvent;
 import org.leavesmc.leaves.event.bot.BotJoinEvent;
 import org.leavesmc.leaves.event.bot.BotLoadEvent;
@@ -334,6 +335,7 @@ public class BotList {
         boolean inventoryOnly = bot.isCarpetBot() && !resume
             && (reason == BotRemoveEvent.RemoveReason.DEATH || reason == BotRemoveEvent.RemoveReason.COMMAND);
         if (bot.isCarpetBot()) {
+            TisPossession.returnToAccount(bot);
             // Native screen teardown returns the cursor and pending crafting ingredients before saving.
             if (bot.containerMenu != bot.inventoryMenu) bot.closeContainer();
             if (!bot.inventoryMenu.getCarried().isEmpty() || !bot.inventoryMenu.getCraftSlots().isEmpty()) {

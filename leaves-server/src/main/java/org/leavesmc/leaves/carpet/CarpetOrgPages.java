@@ -85,6 +85,7 @@ public final class CarpetOrgPages {
     }
 
     public static void customClick(ServerPlayer player, Identifier id, Optional<Tag> payload) {
+        if (CarpetOrgFinderOffline.customClick(player, id, payload)) return;
         if ((!TURN_PAGE.equals(id) && !OPEN_PAGE_DIALOG.equals(id) && !JUMP_PAGE.equals(id))
                 || payload.isEmpty() || !(payload.get() instanceof CompoundTag data)) return;
         int cacheId = data.getInt("id").orElse(-1);

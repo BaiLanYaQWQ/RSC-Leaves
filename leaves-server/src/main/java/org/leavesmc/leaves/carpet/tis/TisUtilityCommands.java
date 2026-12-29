@@ -40,12 +40,14 @@ public final class TisUtilityCommands {
         CarpetUpdateSuppression.reset();
         TisManipulateBlocks.reset();
         TisManipulateChunks.reset();
+        TisPossession.shutdown();
     }
 
     public static void register(final CommandDispatcher<CommandSourceStack> dispatcher, final CommandBuildContext buildContext) {
         CarpetUpdateSuppression.register(dispatcher);
         TisManipulateCommand.register(dispatcher, buildContext);
         TisSpeedTestCommand.register(dispatcher);
+        TisPossessionCommand.register(dispatcher);
         TisRefreshCommand.register(dispatcher);
         TisRaycastCommand.register(dispatcher);
         dispatcher.register(Commands.literal("removeentity")

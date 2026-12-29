@@ -1,0 +1,114 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Carpet TIS large barrels
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/world/level/block/BarrelBlock.java b/net/minecraft/world/level/block/BarrelBlock.java
+index 865ec90f250aa433370b31c6b3e3b5c604b5f7c3..18edb1076ca8fc3472af930a537ca9b39453e5e6 100644
+--- a/net/minecraft/world/level/block/BarrelBlock.java
++++ b/net/minecraft/world/level/block/BarrelBlock.java
+@@ -36,7 +36,9 @@ public class BarrelBlock extends BaseEntityBlock {
+     protected InteractionResult useWithoutItem(
+         final BlockState state, final Level level, final BlockPos pos, final Player player, final BlockHitResult hitResult
+     ) {
+-        if (level instanceof ServerLevel serverLevel && level.getBlockEntity(pos) instanceof BarrelBlockEntity barrelBlockEntity && player.openMenu(barrelBlockEntity).isPresent()) { // Paper - Fix InventoryOpenEvent cancellation
++        if (level instanceof ServerLevel serverLevel && level.getBlockEntity(pos) instanceof BarrelBlockEntity barrelBlockEntity && player.openMenu(
++                org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.largeBarrel ? this.getMenuProvider(state, level, pos) : barrelBlockEntity
++            ).isPresent()) { // Paper - Fix InventoryOpenEvent cancellation
+             player.awardStat(Stats.OPEN_BARREL);
+             PiglinAi.angerNearbyPiglins(serverLevel, player, true);
+         }
+@@ -44,6 +46,15 @@ public class BarrelBlock extends BaseEntityBlock {
+         return InteractionResult.SUCCESS;
+     }
+ 
++    @Override
++    public net.minecraft.world.@Nullable MenuProvider getMenuProvider(final BlockState state, final Level level, final BlockPos pos) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.largeBarrel) {
++            net.minecraft.world.MenuProvider menu = org.leavesmc.leaves.carpet.tis.CarpetLargeBarrel.menu(state, level, pos);
++            if (menu != null) return menu;
++        }
++        return super.getMenuProvider(state, level, pos);
++    }
++
+     // Leaves start - behaviour 1.21.1-
+     @Override
+     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
+@@ -76,6 +87,9 @@ public class BarrelBlock extends BaseEntityBlock {
+ 
+     @Override
+     protected int getAnalogOutputSignal(final BlockState state, final Level level, final BlockPos pos, final Direction direction) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.largeBarrel) {
++            return AbstractContainerMenu.getRedstoneSignalFromContainer(org.leavesmc.leaves.carpet.tis.CarpetLargeBarrel.getContainer(state, level, pos));
++        }
+         return AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(pos));
+     }
+ 
+diff --git a/net/minecraft/world/level/block/entity/BarrelBlockEntity.java b/net/minecraft/world/level/block/entity/BarrelBlockEntity.java
+index c7fdfd46836234d5db14e5056a394bb93aeeed44..94ff9a5ac4e4fe531683015a9a8f5bc1b1fe4382 100644
+--- a/net/minecraft/world/level/block/entity/BarrelBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/BarrelBlockEntity.java
+@@ -87,7 +87,8 @@ public class BarrelBlockEntity extends RandomizableContainerBlockEntity implemen
+         public boolean isOwnContainer(final Player player) {
+             if (player.containerMenu instanceof ChestMenu) {
+                 Container container = ((ChestMenu)player.containerMenu).getContainer();
+-                return container == BarrelBlockEntity.this;
++                return container == BarrelBlockEntity.this
++                    || container instanceof net.minecraft.world.CompoundContainer pair && pair.contains(BarrelBlockEntity.this);
+             } else {
+                 return false;
+             }
+@@ -110,6 +111,9 @@ public class BarrelBlockEntity extends RandomizableContainerBlockEntity implemen
+     @Override
+     public void setChanged() {
+         super.setChanged();
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.largeBarrel && this.level != null) {
++            org.leavesmc.leaves.carpet.tis.CarpetLargeBarrel.updateComparator(this.level, this);
++        }
+         if (org.leavesmc.leaves.LeavesConfig.protocol.pca.enable) {
+             org.leavesmc.leaves.protocol.PcaSyncProtocol.syncBlockEntityToClient(this);
+         }
+diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+index 8d41b354e2cb35e227244f0160f97d6fba17f3df..0991b3e82be3d7058fd671706149c341058d77c2 100644
+--- a/net/minecraft/world/level/block/entity/HopperBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+@@ -868,6 +868,9 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+     private static @Nullable Container getBlockContainer(final Level level, final BlockPos pos, final BlockState state) {
+         if (!level.spigotConfig.hopperCanLoadChunks && !level.hasChunkAt(pos)) return null; // Spigot
+         Block block = state.getBlock();
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.largeBarrel && block instanceof net.minecraft.world.level.block.BarrelBlock) {
++            return org.leavesmc.leaves.carpet.tis.CarpetLargeBarrel.getContainer(state, level, pos);
++        }
+         if (block instanceof WorldlyContainerHolder worldlyContainerHolder) {
+             return worldlyContainerHolder.getContainer(state, level, pos);
+         } else if (state.hasBlockEntity() && level.getBlockEntity(pos) instanceof Container container) {
+@@ -1293,6 +1296,12 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+     }
+ 
+     public @Nullable Container lithium$getExtractBlockInventory(Level world, BlockPos extractBlockPos, BlockState extractBlockState) {
++        // Leaves - the far barrel can be removed or rotated independently of the adjacent inventory.
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.largeBarrel
++            && extractBlockState.getBlock() instanceof net.minecraft.world.level.block.BarrelBlock) {
++            this.invalidateBlockExtractionData();
++            return getBlockContainer(world, extractBlockPos, extractBlockState);
++        }
+         Container blockInventory = this.extractBlockInventory;
+         if (this.extractionMode == HopperCachingState.BlockInventory.NO_BLOCK_INVENTORY) {
+             return null;
+@@ -1328,6 +1337,14 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+     }
+ 
+     public @Nullable Container lithium$getInsertBlockInventory(Level world) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.largeBarrel) {
++            BlockPos target = this.getBlockPos().relative(this.facing);
++            BlockState targetState = world.getBlockStateIfLoaded(target);
++            if (targetState != null && targetState.getBlock() instanceof net.minecraft.world.level.block.BarrelBlock) {
++                this.invalidateBlockInsertionData();
++                return getBlockContainer(world, target, targetState);
++            }
++        }
+         Container blockInventory = this.insertBlockInventory;
+         if (this.insertionMode == HopperCachingState.BlockInventory.NO_BLOCK_INVENTORY) {
+             return null;

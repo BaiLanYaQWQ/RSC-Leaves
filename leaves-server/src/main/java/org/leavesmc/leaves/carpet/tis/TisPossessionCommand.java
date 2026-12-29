@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// Adapted from Carpet TIS Addition, copyright 2026 Fallen_Breath and contributors.
+package org.leavesmc.leaves.carpet.tis;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+import org.leavesmc.leaves.carpet.CarpetCommandPermissions;
+import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+
+import org.leavesmc.leaves.bot.ServerBot;
+import org.leavesmc.leaves.carpet.CarpetPlayerCommand;
+
+public final class TisPossessionCommand {
+    private TisPossessionCommand() {
+    }
+
+    static Component message(String key, String fallback, Object... args) {
+        return Component.translatableWithFallback("carpettisaddition.command.possession." + key, fallback, args);
+    }
+
+    static Component detachCommand() {
+        String command = "/possession detach";
+        return Component.literal(command).withStyle(style -> style.withColor(ChatFormatting.GRAY)
+                .withClickEvent(new ClickEvent.SuggestCommand(command)));
+    }
+
+    static CommandSyntaxException error(String key, String fallback, Object... args) {
+        return new SimpleCommandExceptionType(message("error." + key, fallback, args)).create();
+    }
+
+    public static boolean enabled(CommandSourceStack source) {
+        return CarpetCommandPermissions.canUse(source, GeneralCompatConfig.commandPossession);
+    }
+
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("possession")
+                .requires(TisPossessionCommand::enabled)
+                .then(Commands.literal("attach").then(Commands.argument("player", StringArgumentType.word())
+                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                context.getSource().getServer().getBotList().bots.stream()
+                                        .filter(bot -> available(context.getSource(), bot))
+                                        .map(player -> player.getGameProfile().name()), builder))
+                        .executes(TisPossessionCommand::attach)))
+                .then(Commands.literal("detach").executes(context -> {
+                    var account = context.getSource().getPlayerOrException();
+                    if (TisPossession.detach(account)) return 1;
+                    context.getSource().sendFailure(message("error.not_attached", "You are not attached to a fake player"));
+                    return 0;
+                })));
+    }
+
+    static boolean available(CommandSourceStack source, ServerBot bot) {
+        return bot != null && bot.isCarpetBot() && bot.valid && !bot.isRemoved() && !bot.isDeadOrDying()
+                && !bot.suppressTrackerForLogin && source.getServer().getBotList().getBot(bot.getUUID()) == bot
+                && source.getPlayer() != null && source.getPlayer().getBukkitEntity().canSee(bot.getBukkitEntity())
+                && CarpetPlayerCommand.canManage(source, bot);
+    }
+
+    public static int attach(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        var source = context.getSource();
+        var account = source.getPlayerOrException();
+        if (!source.getServer().getPlayerList().realPlayers.contains(account)) {
+            source.sendFailure(message("error.fake_player_cannot_attach", "Fake players cannot use possession"));
+            return 0;
+        }
+        var fake = source.getServer().getBotList().getBotByName(StringArgumentType.getString(context, "player"));
+        if (!available(source, fake)) {
+            source.sendFailure(message("error.target_must_be_fake", "The target must be an online Carpet fake player"));
+            return 0;
+        }
+        return TisPossession.attach(source, account, fake);
+    }
+}

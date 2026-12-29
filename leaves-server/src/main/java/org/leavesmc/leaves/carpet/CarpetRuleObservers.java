@@ -27,7 +27,10 @@ final class CarpetRuleObservers {
         if (previous.containsKey("commandTrackAI") && GeneralCompatConfig.commandTrackAI.equals("false")) {
             CarpetMobAI.resetTrackers();
         }
-        if (previous.containsKey("hopperXpCounters") || previous.containsKey("hopperCounters")
+        if (previous.containsKey("stackableDiscounts")) {
+            org.leavesmc.leaves.util.VillagerInfiniteDiscountHelper.carpet(GeneralCompatConfig.stackableDiscounts);
+        }
+        if (previous.containsKey("largeBarrel") || previous.containsKey("hopperXpCounters") || previous.containsKey("hopperCounters")
                 || previous.containsKey("hopperCountersUnlimitedSpeed") || previous.containsKey("hopperNoItemCost")
                 || previous.containsKey("hopperSuctionDisabled")) CarpetCounterCommand.refresh();
         CarpetServerProtocol.broadcast(updates);

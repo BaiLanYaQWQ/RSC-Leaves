@@ -71,6 +71,11 @@ public final class TisSpeedTestCommand {
     }
 
     private static boolean check(CommandSourceStack source, ServerPlayer player, S2CPacket packet) {
+        if (TisPossession.busy(player)) {
+            tell(source, Component.translatableWithFallback("carpettisaddition.command.speedtest.command.possession_unavailable",
+                    "Detach before starting a speed test"), false);
+            return false;
+        }
         if (!GeneralCompatConfig.tiscmNetworkProtocol) {
             tell(source, "TISCM network protocol is disabled", false);
             return false;
@@ -132,6 +137,11 @@ public final class TisSpeedTestCommand {
         for (Session session : SESSIONS.values()) {
             if (now - session.lastActivity > TimeUnit.SECONDS.toNanos(30)) session.abort("timed out");
         }
+    }
+
+    static void preparingPossession(ServerPlayer player) {
+        Session session = SESSIONS.get(player.getUUID());
+        if (session != null && session.player == player) session.abort("possession");
     }
 
     public static void disconnected(ServerPlayer player) {
@@ -249,8 +259,10 @@ public final class TisSpeedTestCommand {
 
         void pong(CompoundTag payload) {
             PendingPing ping = pendingPings.remove(payload.getLongOr("magic", 0L));
-            if (ping == null || payload.getLongOr("timestamp", Long.MIN_VALUE) != ping.sentAt) {
-                if (ping != null) ping.result.complete(-1L);
+            // Downloads have concurrent writes. Their last pong can arrive after the next test starts.
+            if (ping == null) return;
+            if (payload.getLongOr("timestamp", Long.MIN_VALUE) != ping.sentAt) {
+                ping.result.complete(-1L);
                 abort("bad pong");
                 return;
             }

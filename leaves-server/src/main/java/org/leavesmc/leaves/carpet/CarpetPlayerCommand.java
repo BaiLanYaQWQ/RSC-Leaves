@@ -329,7 +329,7 @@ public final class CarpetPlayerCommand {
         return 1;
     }
 
-    static boolean canManage(CommandSourceStack source, ServerBot bot) {
+    public static boolean canManage(CommandSourceStack source, ServerBot bot) {
         return bot != null && bot.isCarpetBot() && (admin(source)
             || bot.gameMode().isSurvival() && source.getBukkitSender() instanceof org.bukkit.entity.Player player
                 && player.getUniqueId().equals(bot.createPlayer));

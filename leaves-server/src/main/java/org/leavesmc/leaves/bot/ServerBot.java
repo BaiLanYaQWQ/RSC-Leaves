@@ -67,6 +67,7 @@ import org.jetbrains.annotations.Nullable;
 import org.leavesmc.leaves.LeavesConfig;
 import org.leavesmc.leaves.carpet.config.modules.FakePlayerCompatConfig;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
+import org.leavesmc.leaves.carpet.tis.TisPossession;
 import org.leavesmc.leaves.LeavesLogger;
 import org.leavesmc.leaves.bot.agent.Actions;
 import org.leavesmc.leaves.bot.agent.Configs;
@@ -226,6 +227,11 @@ public class ServerBot extends ServerPlayer {
         }
     }
 
+    public ServerPlayerGameMode carpetControlledGameMode() {
+        if (!this.carpet) throw new IllegalStateException("Only Carpet bots support possession");
+        return new CarpetGameMode(this, this.gameMode());
+    }
+
     void initCarpetMode(GameType mode, boolean flying) {
         if (!this.carpet || mode == GameType.SURVIVAL) return;
         this.gameMode = new CarpetGameMode(this, mode);
@@ -238,6 +244,10 @@ public class ServerBot extends ServerPlayer {
 
     @Override
     public void tick() {
+        if (this.carpet && TisPossession.controlled(this)) {
+            super.tick();
+            return;
+        }
         if (!this.isAlive()) {
             return;
         }
@@ -304,6 +314,10 @@ public class ServerBot extends ServerPlayer {
 
     @Override
     public void doTick() {
+        if (this.carpet && TisPossession.controlled(this)) {
+            super.doTick();
+            return;
+        }
         if (!this.isAlive()) {
             this.die(this.damageSources().generic());
             return;
@@ -371,6 +385,10 @@ public class ServerBot extends ServerPlayer {
     }
 
     public void networkTick() {
+        if (this.carpet && TisPossession.controlled(this)) {
+            this.connection.tick();
+            return;
+        }
         if (this.carpet) {
             boolean network = this.carpetEntityTick == getServer().getTickCount()
                 ? this.carpetNetworkTick : FakePlayerCompatConfig.fakePlayerTicksLikeRealPlayer;
@@ -394,6 +412,7 @@ public class ServerBot extends ServerPlayer {
     @Override
     public void rideTick() {
         super.rideTick();
+        if (this.carpet && TisPossession.controlled(this)) return;
         this.handsBusy = false;
         if (this.getControlledVehicle() instanceof AbstractBoat abstractBoat) {
             Input input = this.getLastClientInput();
@@ -404,6 +423,7 @@ public class ServerBot extends ServerPlayer {
 
     @Override
     public @Nullable ServerBot teleport(@NotNull TeleportTransition teleportTransition) {
+        if (this.carpet && TisPossession.controlled(this)) return (ServerBot) super.teleport(teleportTransition);
         if (this.isSleeping() || this.isRemoved()) {
             return null;
         }
@@ -536,6 +556,7 @@ public class ServerBot extends ServerPlayer {
     @Override
     public void attack(@NotNull Entity target) {
         super.attack(target);
+        if (this.carpet && TisPossession.controlled(this)) return;
         this.swing(InteractionHand.MAIN_HAND, this.getItemInHand(InteractionHand.MAIN_HAND).getAttackAnimation(), false);
     }
 
@@ -908,6 +929,7 @@ public class ServerBot extends ServerPlayer {
     }
 
     private void runAction() {
+        if (this.carpet && TisPossession.paused(this)) return;
         if (this.canUseActions()) {
             if (this.carpet) {
                 if (this.isRemoved()) return;

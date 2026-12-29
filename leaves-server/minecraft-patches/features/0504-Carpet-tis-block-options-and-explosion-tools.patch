@@ -1,0 +1,186 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Carpet TIS block options and explosion tools
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/commands/arguments/blocks/BlockStateParser.java b/net/minecraft/commands/arguments/blocks/BlockStateParser.java
+index c030df2cf16cf1bb721f4308aeb5159dbc9af862..fe7de469e87559ae7379c9c1fa7f4873ba677da6 100644
+--- a/net/minecraft/commands/arguments/blocks/BlockStateParser.java
++++ b/net/minecraft/commands/arguments/blocks/BlockStateParser.java
+@@ -387,12 +387,12 @@ public class BlockStateParser {
+             int keyStart = this.reader.getCursor();
+             String key = this.reader.readString();
+             Property<?> property = this.definition.getProperty(key);
+-            if (property == null) {
++            if (property == null && !org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.failSoftBlockStateParsing) {
+                 this.reader.setCursor(keyStart);
+                 throw ERROR_UNKNOWN_PROPERTY.createWithContext(this.reader, this.id.toString(), key);
+             }
+ 
+-            if (this.properties.containsKey(property)) {
++            if (property != null && this.properties.containsKey(property)) {
+                 this.reader.setCursor(keyStart);
+                 throw ERROR_DUPLICATE_PROPERTY.createWithContext(this.reader, this.id.toString(), key);
+             }
+@@ -405,9 +405,11 @@ public class BlockStateParser {
+ 
+             this.reader.skip();
+             this.reader.skipWhitespace();
+-            this.suggestions = builder -> addSuggestions(builder, property).buildFuture();
++            // Leaves - Carpet TIS: consume unknown values without dereferencing a missing property
++            if (property != null) this.suggestions = builder -> addSuggestions(builder, property).buildFuture();
+             int start = this.reader.getCursor();
+-            this.setValue(property, this.reader.readString(), start);
++            String raw = this.reader.readString();
++            if (property != null) this.setValue(property, raw, start);
+             this.suggestions = this::suggestNextPropertyOrEnd;
+             this.reader.skipWhitespace();
+             if (this.reader.canRead()) {
+@@ -493,6 +495,7 @@ public class BlockStateParser {
+             this.state = this.state.setValue(property, value.get());
+             this.properties.put(property, value.get());
+         } else {
++            if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.failSoftBlockStateParsing) return;
+             this.reader.setCursor(start);
+             throw ERROR_INVALID_VALUE.createWithContext(this.reader, this.id.toString(), property.getName(), raw);
+         }
+diff --git a/net/minecraft/util/RandomSource.java b/net/minecraft/util/RandomSource.java
+index c30e40eaa75569bc22a489c9f84a1a450d05729a..8d52827a4b3ec5ecbd56222cfc314f22d03708c8 100644
+--- a/net/minecraft/util/RandomSource.java
++++ b/net/minecraft/util/RandomSource.java
+@@ -58,7 +58,8 @@ public interface RandomSource {
+ 
+     // Leaves start - flattenTriangularDistribution
+     default double triangle(final double mean, final double spread) {
+-        if (org.leavesmc.leaves.LeavesConfig.modify.flattenTriangularDistribution) {
++        if (org.leavesmc.leaves.LeavesConfig.modify.flattenTriangularDistribution
++            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.flattenTriangularDistribution) { // Leaves - Carpet TIS
+             this.nextDouble();
+             return mean + spread * (-1 + this.nextDouble() * 2);
+         } else {
+@@ -67,7 +68,8 @@ public interface RandomSource {
+     }
+ 
+     default float triangle(final float mean, final float spread) {
+-        if (org.leavesmc.leaves.LeavesConfig.modify.flattenTriangularDistribution) {
++        if (org.leavesmc.leaves.LeavesConfig.modify.flattenTriangularDistribution
++            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.flattenTriangularDistribution) { // Leaves - Carpet TIS
+             this.nextFloat();
+             return mean + spread * (-1 + this.nextFloat() * 2);
+         } else {
+diff --git a/net/minecraft/world/level/block/entity/StructureBlockEntity.java b/net/minecraft/world/level/block/entity/StructureBlockEntity.java
+index 8dc9659bf04dfb5853c422de29d351637e33afd1..07f815eb5231abb50ba9dea2284dc1dad5f44687 100644
+--- a/net/minecraft/world/level/block/entity/StructureBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/StructureBlockEntity.java
+@@ -417,6 +417,9 @@ public class StructureBlockEntity extends BlockEntity implements BoundingBoxRend
+             .setRotation(this.rotation)
+             .setIgnoreEntities(this.ignoreEntities)
+             .setKnownShape(skipUpdates);
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.structureBlockDoNotPreserveFluid) {
++            placeSettings.setLiquidSettings(net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings.IGNORE_WATERLOGGING);
++        }
+         if (this.integrity < 1.0F) {
+             placeSettings.clearProcessors().addProcessor(new BlockRotProcessor(Mth.clamp(this.integrity, 0.0F, 1.0F))).setRandom(createRandom(this.seed));
+         }
+diff --git a/net/minecraft/world/level/block/entity/vault/VaultServerData.java b/net/minecraft/world/level/block/entity/vault/VaultServerData.java
+index 21432f065145e7f4267f564147cf412812fde3f5..5bcbc10ac7dcea4afb8d6e144910138c3c056a9b 100644
+--- a/net/minecraft/world/level/block/entity/vault/VaultServerData.java
++++ b/net/minecraft/world/level/block/entity/vault/VaultServerData.java
+@@ -59,7 +59,9 @@ public class VaultServerData {
+     }
+ 
+     boolean hasRewardedPlayer(final Player player) {
+-        return !org.leavesmc.leaves.LeavesConfig.modify.disableVaultBlacklist && this.rewardedPlayers.contains(player.getUUID()); // Leaves - disable vault blacklist
++        return !org.leavesmc.leaves.LeavesConfig.modify.disableVaultBlacklist
++            && !org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.vaultBlacklistDisabled
++            && this.rewardedPlayers.contains(player.getUUID()); // Leaves - disable vault blacklist
+     }
+ 
+     @VisibleForTesting
+@@ -68,7 +70,8 @@ public class VaultServerData {
+         addToRewardedPlayers(player.getUUID());
+     }
+     public boolean addToRewardedPlayers(final java.util.UUID player) {
+-        if (org.leavesmc.leaves.LeavesConfig.modify.disableVaultBlacklist) return false; // Leaves - disable vault blacklist
++        if (org.leavesmc.leaves.LeavesConfig.modify.disableVaultBlacklist
++            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.vaultBlacklistDisabled) return false; // Leaves - disable vault blacklist
+         final boolean removed = this.rewardedPlayers.add(player);
+     // Paper end - Vault API
+         if (this.rewardedPlayers.size() > 128) {
+diff --git a/net/minecraft/world/level/block/entity/vault/VaultSharedData.java b/net/minecraft/world/level/block/entity/vault/VaultSharedData.java
+index 302bf0be76f44f0aea8ec43cb806f38cc04e6704..2ef5605c6c7deba153b73efa97897a9bc366b330 100644
+--- a/net/minecraft/world/level/block/entity/vault/VaultSharedData.java
++++ b/net/minecraft/world/level/block/entity/vault/VaultSharedData.java
+@@ -70,7 +70,8 @@ public class VaultSharedData {
+         Set<UUID> currentConnectedPlayers = config.playerDetector()
+             .detect(serverLevel, config.entitySelector(), pos, limit, false)
+             .stream()
+-            .filter(uuid -> org.leavesmc.leaves.LeavesConfig.modify.disableVaultBlacklist || !serverData.getRewardedPlayers().contains(uuid))
++            .filter(uuid -> org.leavesmc.leaves.LeavesConfig.modify.disableVaultBlacklist
++                || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.vaultBlacklistDisabled || !serverData.getRewardedPlayers().contains(uuid))
+             .collect(Collectors.toSet()); // Leaves - disable vault blacklist
+         if (!this.connectedPlayers.equals(currentConnectedPlayers)) {
+             this.connectedPlayers = currentConnectedPlayers;
+diff --git a/net/minecraft/world/level/block/grower/TreeGrower.java b/net/minecraft/world/level/block/grower/TreeGrower.java
+index c6ebd031389108a7506232386322ecd706fde84d..b346f473bf2d6298aaf1f89425dccbd99b6c6018 100644
+--- a/net/minecraft/world/level/block/grower/TreeGrower.java
++++ b/net/minecraft/world/level/block/grower/TreeGrower.java
+@@ -103,6 +103,13 @@ public final class TreeGrower {
+     }
+ 
+     private @Nullable ResourceKey<Feature> getConfiguredFeature(final RandomSource random, final boolean hasFlowers) {
++        // Leaves - Carpet TIS: respect both endpoints and preserve flower-adjacent bee variants
++        int oakPercent = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.oakBalloonPercent;
++        if (this == OAK && oakPercent >= 0) {
++            boolean fancy = random.nextInt(100) < oakPercent;
++            if (hasFlowers) return fancy ? TreeFeatures.FANCY_OAK_BEES_005 : TreeFeatures.OAK_BEES_005;
++            return fancy ? TreeFeatures.FANCY_OAK : TreeFeatures.OAK;
++        }
+         return hasFlowers && !this.flowerTrees.isEmpty() ? this.flowerTrees.getRandom(random).orElse(null) : this.trees.getRandom(random).orElse(null);
+     }
+ 
+diff --git a/net/minecraft/world/level/block/state/BlockBehaviour.java b/net/minecraft/world/level/block/state/BlockBehaviour.java
+index d5dbe56c5cdae9f43fd26227a1840e963bb80641..c43aa6b07d28f1520a9c0040a1f8ff7ed92f4cd0 100644
+--- a/net/minecraft/world/level/block/state/BlockBehaviour.java
++++ b/net/minecraft/world/level/block/state/BlockBehaviour.java
+@@ -186,12 +186,15 @@ public abstract class BlockBehaviour implements FeatureElement, org.leavesmc.lea
+     ) {
+         if (!state.isAir() && explosion.getBlockInteraction() != Explosion.BlockInteraction.TRIGGER_BLOCK && state.isDestroyable()) { // Paper - Protect Bedrock and End Portal/Frames from being destroyed
+             Block block = state.getBlock();
+-            boolean doDropExperienceHack = explosion.getIndirectSourceEntity() instanceof Player;
++            net.minecraft.world.entity.LivingEntity owner = explosion.getIndirectSourceEntity();
++            boolean doDropExperienceHack = owner instanceof Player;
+             if (block.dropFromExplosion(explosion)) {
+                 BlockEntity blockEntity = state.hasBlockEntity() ? level.getBlockEntity(pos) : null;
++                ItemStack tool = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.tooledTNT && owner != null
++                    ? owner.getMainHandItem().copy() : ItemStack.EMPTY; // Leaves - snapshot before loot callbacks
+                 LootParams.Builder params = new LootParams.Builder(level)
+                     .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
+-                    .withParameter(LootContextParams.TOOL, ItemStack.EMPTY)
++                    .withParameter(LootContextParams.TOOL, tool)
+                     .withOptionalParameter(LootContextParams.BLOCK_ENTITY, blockEntity)
+                     .withOptionalParameter(LootContextParams.THIS_ENTITY, explosion.getDirectSourceEntity());
+                 // CraftBukkit start - add yield
+@@ -201,7 +204,7 @@ public abstract class BlockBehaviour implements FeatureElement, org.leavesmc.lea
+                 }
+ 
+                 // Paper's BlockStateBase.spawnAfterBreak already queries and awards the block's XP.
+-                state.spawnAfterBreak(level, pos, ItemStack.EMPTY, doDropExperienceHack
++                state.spawnAfterBreak(level, pos, tool, doDropExperienceHack
+                     || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.xpFromExplosions);
+                 state.getDrops(params).forEach(stack -> onHit.accept(stack, pos));
+             }
+diff --git a/net/minecraft/world/level/material/FlowingFluid.java b/net/minecraft/world/level/material/FlowingFluid.java
+index 01a5a461573eda727d56335e95937b203bb8ca26..014f214cf7c5bb406c80a8d790ca15554663ac8f 100644
+--- a/net/minecraft/world/level/material/FlowingFluid.java
++++ b/net/minecraft/world/level/material/FlowingFluid.java
+@@ -325,6 +325,7 @@ public abstract class FlowingFluid extends Fluid {
+             container.placeLiquid(level, pos, state, target);
+         } else {
+             if (!state.isAir()) {
++                if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.fluidDestructionDisabled && !(state.getBlock() instanceof net.minecraft.world.level.block.LiquidBlock)) return;
+                 this.beforeDestroyingBlock(level, pos, state, pos.relative(direction.getOpposite())); // Paper - Add BlockBreakBlockEvent
+             }
+ 

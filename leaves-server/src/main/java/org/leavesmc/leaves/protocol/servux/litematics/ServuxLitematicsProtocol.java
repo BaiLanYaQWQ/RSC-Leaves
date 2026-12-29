@@ -39,7 +39,7 @@ import org.leavesmc.leaves.util.TagUtil;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.Set;
 import java.util.UUID;
 
@@ -87,6 +87,33 @@ public class ServuxLitematicsProtocol implements LeavesProtocol {
         encodeServerData(player, payload);
     }
 
+    @ProtocolHandler.PlayerLeave
+    public static void discardUpload(ServerPlayer player) {
+        synchronized (playerSession) {
+            Long key = playerSession.remove(player.getUUID());
+            if (key != null) PacketSplitter.discard(key);
+        }
+    }
+
+    private static FriendlyByteBuf readUpload(ServerPlayer player, FriendlyByteBuf fragment) {
+        try {
+            synchronized (playerSession) {
+                UUID id = player.getUUID();
+                long key = playerSession.computeIfAbsent(id, ignored -> ThreadLocalRandom.current().nextLong());
+                try {
+                    FriendlyByteBuf complete = PacketSplitter.receive(key, fragment);
+                    if (complete != null) playerSession.remove(id, key);
+                    return complete;
+                } catch (RuntimeException exception) {
+                    playerSession.remove(id, key);
+                    throw exception;
+                }
+            }
+        } finally {
+            fragment.release();
+        }
+    }
+
     @ProtocolHandler.PlayerJoin
     public static void onPlayerJoin(ServerPlayer player) {
         sendMetaData(player);
@@ -109,22 +136,19 @@ public class ServuxLitematicsProtocol implements LeavesProtocol {
 
             case PACKET_C2S_NBT_RESPONSE_DATA -> {
                 ServuxProtocol.LOGGER.debug("nbt response data");
-                UUID uuid = player.getUUID();
-                Long session = playerSession.getOrDefault(uuid, new Random().nextLong());
-                playerSession.put(uuid, session);
-                FriendlyByteBuf fullPacket = PacketSplitter.receive(session, payload.getBuffer());
-                if (fullPacket == null) {
-                    ServuxProtocol.LOGGER.debug("packet is none");
-                    return;
+                FriendlyByteBuf fullPacket = readUpload(player, payload.getBuffer());
+                if (fullPacket == null) return;
+                try {
+                    fullPacket.readVarInt();
+                    Tag tag = FriendlyByteBuf.readNbt(fullPacket, new NbtAccounter(LeavesConfig.protocol.servux.litematics.maxNbtSize, 512));
+                    if (!(tag instanceof CompoundTag compound)) {
+                        ServuxProtocol.LOGGER.error("cannot read nbt tag from packet");
+                        return;
+                    }
+                    handleClientPasteRequest(player, compound);
+                } finally {
+                    fullPacket.release();
                 }
-                playerSession.remove(uuid);
-                fullPacket.readVarInt();
-                Tag tag = FriendlyByteBuf.readNbt(fullPacket, new NbtAccounter(LeavesConfig.protocol.servux.litematics.maxNbtSize, 512));
-                if (!(tag instanceof CompoundTag)) {
-                    ServuxProtocol.LOGGER.error("cannot read nbt tag from packet");
-                    return;
-                }
-                handleClientPasteRequest(player, (CompoundTag) tag);
             }
         }
     }

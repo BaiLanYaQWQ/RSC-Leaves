@@ -1,0 +1,213 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] TIS possession configuration, chat and movement state
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+index fe999a3eb7182ef065398762e3f69e40e0179c57..957236753d7dd66c34688427f36611c063c9ecc3 100644
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -322,9 +322,10 @@
+     private @Nullable RemoteChatSession chatSession;
+     private boolean hasLoggedExpiry = false; // Paper - Prevent causing expired keys from impacting new joins
+     private SignedMessageChain.Decoder signedMessageDecoder;
+-    private final LastSeenMessagesValidator lastSeenMessages = new LastSeenMessagesValidator(20);
++    private volatile LastSeenMessagesValidator lastSeenMessages = new LastSeenMessagesValidator(20);
+     private int nextChatIndex;
+-    private final MessageSignatureCache messageSignatureCache = MessageSignatureCache.createDefault();
++    private final Object tisChatLock = new Object();
++    private MessageSignatureCache messageSignatureCache = MessageSignatureCache.createDefault();
+     private final FutureChain chatMessageChain;
+     private boolean waitingForSwitchToConfig;
+     private boolean waitingForRespawn;
+@@ -369,13 +370,15 @@
+ 
+     @Override
+     public void tick() {
++        var possession = this.connection.tisPossession;
++        if (possession != null) possession.tick(this);
+         if (this.ackBlockChangesUpTo > -1) {
+             this.send(new ClientboundBlockChangedAckPacket(this.ackBlockChangesUpTo));
+             this.ackBlockChangesUpTo = -1;
+         }
+ 
+         if (this.server.isPaused() || !this.tickPlayer()) {
+-            this.keepConnectionAlive();
++            if (!(this instanceof org.leavesmc.leaves.bot.ServerBotPacketListenerImpl)) this.keepConnectionAlive();
+             this.chatSpamThrottler.tick();
+             this.commandSpamThrottler.tick();
+             this.dropSpamThrottler.tick();
+@@ -397,7 +400,15 @@
+         this.player.yo = this.player.getY();
+         this.player.zo = this.player.getZ();
+         this.player.doTick();
+-        this.player.absSnapTo(this.firstGoodX, this.firstGoodY, this.firstGoodZ, this.player.getYRot(), this.player.getXRot());
++        if (org.leavesmc.leaves.carpet.tis.TisPossession.detachedBody(this.player)) {
++            // No movement packets are coming for this body. Preserve gravity, knockback and falling.
++            if (!this.player.isRemoved()) {
++                this.resetPosition();
++                this.player.level().getChunkSource().move(this.player);
++            }
++        } else {
++            this.player.absSnapTo(this.firstGoodX, this.firstGoodY, this.firstGoodZ, this.player.getYRot(), this.player.getXRot());
++        }
+         this.tickCount++;
+         this.knownMovePacketCount = this.receivedMovePacketCount;
+         if (this.clientIsFloating && !this.player.isSleeping() && !this.player.isPassenger() && !this.player.isDeadOrDying()) {
+@@ -1997,6 +2008,12 @@
+         this.lastXRot = this.player.getXRot();
+         // CraftBukkit end
+         this.send(ClientboundPlayerPositionPacket.of(this.awaitingTeleport, destination, relatives));
++        // The detached account has no client to acknowledge its own teleport.
++        if (org.leavesmc.leaves.carpet.tis.TisPossession.detachedBody(this.player)) {
++            this.resetPosition();
++            this.awaitingPositionFromClient = null;
++            this.player.hasChangedDimension();
++        }
+     }
+ 
+     @Override
+@@ -2345,6 +2362,7 @@
+ 
+     @Override
+     public void onDisconnect(final DisconnectionDetails details) {
++        org.leavesmc.leaves.carpet.tis.TisPossession.disconnected(this);
+         LOGGER.info("{} lost connection: {}", this.player.getPlainTextName(), details.reason().getString());
+         // Paper start - Fix kick event leave message not being sent
+         final net.kyori.adventure.text.Component quitMessage = details.quitMessage().map(io.papermc.paper.adventure.PaperAdventure::asAdventure).orElse(null);
+@@ -2623,7 +2641,7 @@
+     }
+ 
+     private Optional<LastSeenMessages> unpackAndApplyLastSeen(final LastSeenMessages.Update update) {
+-        synchronized (this.lastSeenMessages) {
++        synchronized (this.tisChatLock) {
+             Optional var10000;
+             try {
+                 LastSeenMessages result = this.lastSeenMessages.applyUpdate(update);
+@@ -2739,7 +2757,7 @@
+ 
+     @Override
+     public void handleChatAck(final ServerboundChatAckPacket packet) {
+-        synchronized (this.lastSeenMessages) {
++        synchronized (this.tisChatLock) {
+             try {
+                 this.lastSeenMessages.applyOffset(packet.offset());
+             } catch (LastSeenMessagesValidator.ValidationException e) {
+@@ -2862,7 +2880,9 @@
+         }
+         // CraftBukkit end
+         // Paper start - Ensure that client receives chat packets in the same order that we add into the message signature cache
+-        synchronized (this.messageSignatureCache) {
++        synchronized (this.tisChatLock) {
++        var possession = this.connection.tisPossession;
++        if (possession != null && possession.deferChat(this, message, chatType)) return;
+         this.send(
+             new ClientboundPlayerChatPacket(
+                 this.nextChatIndex++,
+@@ -2878,11 +2898,8 @@
+         MessageSignature signature = message.signature();
+         if (signature != null) {
+             this.messageSignatureCache.push(message.signedBody(), message.signature());
+-            int trackedCount;
+-            synchronized (this.lastSeenMessages) {
+-                this.lastSeenMessages.addPending(signature);
+-                trackedCount = this.lastSeenMessages.trackedMessagesCount();
+-            }
++            this.lastSeenMessages.addPending(signature);
++            int trackedCount = this.lastSeenMessages.trackedMessagesCount();
+ 
+             if (trackedCount > 4096) {
+                 this.disconnectAsync(Component.translatable("multiplayer.disconnect.too_many_pending_chats"), org.bukkit.event.player.PlayerKickEvent.Cause.TOO_MANY_PENDING_CHATS); // Paper - kick event cause & add proper async disconnect
+@@ -2912,6 +2929,9 @@
+     // Spigot end
+ 
+     public void switchToConfig() {
++        if (org.leavesmc.leaves.carpet.tis.TisPossession.busy(this.player)) {
++            throw new IllegalStateException("Cannot start another configuration while switching player views");
++        }
+         this.waitingForSwitchToConfig = true;
+         this.removePlayerFromWorld();
+         this.send(ClientboundStartConfigurationPacket.INSTANCE);
+@@ -3734,6 +3754,8 @@
+                 packet.mode().getShortDisplayName().getString()
+             );
+         } else {
++            var possession = this.connection.tisPossession;
++            if (possession != null && possession.changeGameMode(this, packet.mode())) return;
+             GameModeCommand.setGameMode(this.player.createCommandSourceStack(), this.player, packet.mode(), org.bukkit.event.player.PlayerGameModeChangeEvent.Cause.GAMEMODE_SWITCHER); // Paper - add cause
+         }
+     }
+@@ -3772,8 +3794,53 @@
+         }
+     }
+ 
++    // Lophine start - Carpet TIS - keep connection and player ownership fixed during reconfiguration
++    public CommonListenerCookie tisCookie() {
++        return this.createCookie(this.player.clientInformation());
++    }
++
++    public void tisResetMovement() {
++        this.ackBlockChangesUpTo = -1;
++        this.receivedMovementThisTick = this.receivedPositionThisTick = false;
++        this.clientIsFloating = this.clientVehicleIsFloating = false;
++        this.aboveGroundTickCount = this.aboveGroundVehicleTickCount = 0;
++        this.knownMovePacketCount = this.receivedMovePacketCount;
++        this.lastVehicle = null;
++        this.hasMoved = false;
++        if (this.awaitingPositionFromClient != null) {
++            this.player.hasChangedDimension();
++            this.awaitingPositionFromClient = null;
++        }
++        this.resetPosition();
++    }
++
++    public void tisResetChat() {
++        synchronized (this.tisChatLock) {
++            this.lastSeenMessages = new LastSeenMessagesValidator(20);
++            this.messageSignatureCache = MessageSignatureCache.createDefault();
++            this.nextChatIndex = 0;
++            this.signedMessageDecoder = SignedMessageChain.Decoder.unsigned(this.player.getUUID(), this.server::enforceSecureProfile);
++            if (this.chatSession != null) {
++                this.chatSession = null;
++                this.player.setChatSession(null);
++                this.server.getPlayerList().broadcastAll(new ClientboundPlayerInfoUpdatePacket(
++                    EnumSet.of(ClientboundPlayerInfoUpdatePacket.Action.INITIALIZE_CHAT), List.of(this.player)), this.player);
++            }
++        }
++    }
++
++    public void tisStartSwitch(Runnable begin) {
++        // Serialize the protocol boundary with the signed-chat counter and cache.
++        synchronized (this.tisChatLock) {
++            begin.run();
++        }
++    }
++    // Lophine end - Carpet TIS
++
+     @Override
+     public void handleConfigurationAcknowledged(final ServerboundConfigurationAcknowledgedPacket packet) {
++        var possession = this.connection.tisPossession;
++        if (possession != null && possession.acknowledge(this)) return;
+         if (!this.waitingForSwitchToConfig) {
+             throw new IllegalStateException("Client acknowledged config, but none was requested");
+         }
+@@ -3807,6 +3874,7 @@
+             .append(
+                 () -> {
+                     this.server.executeBlocking(() -> { // Paper - Broadcast chat session update sync
++                    if (this.chatSession != chatSession) return; // Ignore stale work after a configuration switch
+                     this.player.setChatSession(chatSession);
+                     this.server
+                         .getPlayerList()
+@@ -3846,7 +3914,8 @@
+ 
+     @Override
+     public boolean hasInfiniteMaterials() {
+-        return this.player.hasInfiniteMaterials();
++        var possession = this.connection.tisPossession;
++        return possession == null ? this.player.hasInfiniteMaterials() : possession.creativeInput(this);
+     }
+ 
+     @Override
