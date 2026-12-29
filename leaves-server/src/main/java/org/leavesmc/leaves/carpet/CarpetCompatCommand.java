@@ -115,7 +115,7 @@ public final class CarpetCompatCommand extends RootNode {
         }
         var lang = CarpetTranslations.forSender(sender);
         try {
-            return dispatch(sender, input, cause, output, lang, persist || GeneralCompatConfig.carpetAlwaysSetDefault, source);
+            return dispatch(sender, input, cause, output, lang, persist, source);
         } catch (CarpetTranslations.RuleError error) {
             throw new IllegalArgumentException(error.message(lang), error);
         }
@@ -195,6 +195,12 @@ public final class CarpetCompatCommand extends RootNode {
                               boolean persist, @Nullable CommandSourceStack source) {
         if (name.equals("ultraSecretSetting") && "mixin_audit".equalsIgnoreCase(value)) {
             return org.leavesmc.leaves.carpet.tis.TisDebugSettings.audit(viewer == null ? output : viewer::sendMessage) ? 1 : 0;
+        }
+        // AMS tests the flag after applying a normal edit, including a change to the flag itself.
+        // Decide up front so ACE checks still see the final persistence mode before any mutation.
+        if (!persist) {
+            persist = name.equals("carpetAlwaysSetDefault") ? Boolean.parseBoolean(value)
+                : GeneralCompatConfig.carpetAlwaysSetDefault;
         }
         String message = CarpetRuleChanges.change(name, value, cause, lang, persist, source);
         if (viewer == null) output.accept(message);
