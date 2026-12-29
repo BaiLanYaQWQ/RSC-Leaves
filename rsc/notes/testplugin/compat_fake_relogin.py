@@ -2,6 +2,7 @@
 Run python3 -B -u notes/testplugin/compat_fake_relogin.py PORT with OP CarpetTester and
 whitelisted CarpetGuest. COMPAT_RELOGIN_PROBE=1 also requires CompatFakeReloginProbe
 and -Dcarpet.relogin.fixture=true to cancel the second creation and first removal.
+The extended run uses a second whitelisted observer, CarpetOther, during repeated returns.
 """
 import hashlib
 import io
@@ -45,9 +46,11 @@ def player_info(data):
 
 
 class Observer:
-    def __init__(self, client, name):
+    def __init__(self, client, name, team=None):
         self.client = client
         self.name = name
+        self.team = team
+        self.team_events = []
         digest = hashlib.md5(("Fakeplayer:" + name).encode(), usedforsecurity=False).digest()
         self.uuid = uuid.UUID(bytes=digest, version=3).bytes
         self.entity = None
@@ -70,6 +73,15 @@ class Observer:
                 if data.read(16) == self.uuid:
                     self.events.append("remove")
             assert not data.read()
+        elif key == ids["CLIENTBOUND_SET_PLAYER_TEAM"] and self.team:
+            if data.read(read(data)).decode() == self.team:
+                method = data.read(1)[0]
+                if method in (3, 4):  # add/remove members
+                    names = [data.read(read(data)).decode() for _ in range(read(data))]
+                    if self.name in names:
+                        self.team_events.append("join" if method == 3 else "leave")
+                elif method == 1:
+                    self.team_events.append("delete")
         elif key == ids["CLIENTBOUND_ADD_ENTITY"]:
             entity = read(data)
             if data.read(16) == self.uuid:
@@ -138,6 +150,65 @@ def exercise(name, guest):
     assert events.count("remove") == 1 and ("despawn", viewer.entity) in events and "left" in events, events
 
 
+def repeated(guest):
+    """Track the decorated name and the same TAB row over successive entity lifetimes."""
+    name = "TabRepeat_bot"
+    schedule = f"playerManager schedule relogin {name}"
+    viewer = Observer(guest, name, "bot")
+
+    def checkpoint(watcher, recipient):
+        marker = "tab-cycle-" + str(time.monotonic_ns())
+        wire.send_command(wire.op, f'tellraw {recipient} "{marker}"')
+        watcher.wait(marker)
+
+    def observe(watcher, count):
+        for _ in range(count):
+            watcher.first = watcher.entity
+            watcher.wait()
+
+    wire.check("carpet fancyFakePlayerName bot", "fancyFakePlayerName")
+    try:
+        wire.check("player TabRepeat spawn", f"{name} spawned")
+        checkpoint(viewer, wire.account)
+        assert viewer.entity is not None and ("update", name, True) in viewer.events, viewer.events
+        assert viewer.team_events == ["join"], viewer.team_events
+        viewer.events.clear()
+        viewer.team_events.clear()
+        wire.check(schedule + " 6", "playerManager 6")
+        observe(viewer, 3)
+        late = wire.login("CarpetOther")
+        try:
+            newcomer = Observer(late, name, "bot")
+            observe(newcomer, 10)
+            wire.check(schedule + " stop", "playerManager 1")
+            watchers = [(viewer, wire.account, 12), (newcomer, "CarpetOther", 10)]
+            for watcher, recipient, minimum in watchers:
+                checkpoint(watcher, recipient)
+                events = watcher.events
+                ids = [event[1] for event in events if event[0] == "spawn"]
+                assert len(set(ids)) == len(ids) >= minimum, events
+                # The late client's login can consume the initial player list before the first position.
+                expected = len(ids) if watcher is viewer else len(ids) - 1
+                assert events.count(("update", name, True)) >= expected, events
+                assert not any(event in ("remove", "joined", "left") or
+                               event[0] == "update" and event[2] is False for event in events), events
+                assert not any(event in ("leave", "delete") for event in watcher.team_events), watcher.team_events
+                print("PASS repeated TAB", recipient, len(ids), "distinct entities, final", watcher.entity)
+                events.clear()
+                watcher.team_events.clear()
+            assert viewer.entity == newcomer.entity
+            wire.check(f"player {name} kill", f"{name} kill")
+            for watcher, recipient, _ in watchers:
+                checkpoint(watcher, recipient)
+                assert watcher.events.count("remove") == 1 and "left" in watcher.events, watcher.events
+                assert watcher.team_events == ["leave"], watcher.team_events
+            print("PASS decorated TAB continuity, late observer and final team cleanup")
+        finally:
+            wire.close(late)
+    finally:
+        wire.check("carpet fancyFakePlayerName false", "fancyFakePlayerName")
+
+
 wire.op = wire.login(wire.admin)
 try:
     guest = wire.login(wire.account)
@@ -147,6 +218,7 @@ try:
         if os.environ.get("COMPAT_RELOGIN_PROBE") == "1":
             exercise("TabNoCreate", guest)
             exercise("TabNoRemove", guest)
+            repeated(guest)
         print("PASS scheduled same-UUID TAB continuity, entity replacement and ordinary removal")
     finally:
         wire.close(guest)
