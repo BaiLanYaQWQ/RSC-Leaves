@@ -28,6 +28,13 @@ PROBES = ('carpet.phase1.test', 'carpet.phase2.test', 'carpet.phase3.test', 'car
           'usetest.attack', 'carpet.testPaperStartup', 'carpet.testWire', 'carpet.log.antixray')
 FAILURE = re.compile(r'\b(?:ERROR|FATAL|FAIL(?:ED)?|AssertionError|ExceptionInInitializerError|Exception in thread)\b'
                      r'|Server thread dump|The server has stopped responding|Caused by: ')
+# These offline worlds never authenticate users. Leave the original records in the
+# log, flag the network problem in the summary and continue checking gameplay.
+MOJANG_TIMEOUT = re.compile(
+    r'(?m)^\[\d{2}:\d{2}:\d{2} (?:WARN\]: Failed to connect|ERROR\]: Failed to request Minecraft Services public key)\n'
+    r'com\.mojang\.authlib\.exceptions\.MinecraftClientException: Failed to read from https://'
+    r'(?:discovery\.minecraftservices\.com/minecraft/client|api\.minecraftservices\.com/publickeys) due to Read timed out\n'
+    r'(?:\tat [^\n]+\n)+Caused by: java\.net\.SocketTimeoutException: Read timed out$')
 TESTER = 'CarpetTester'
 GUEST = 'CarpetGuest'
 
@@ -151,17 +158,19 @@ simulation-distance=3
 
     def check_log(self, *, finished=False):
         info = self.log.read_text(errors='replace')
-        checked = info
+        checked, timeouts = MOJANG_TIMEOUT.subn('', info)
+        if finished and timeouts:
+            print(f'WARN {self.case}/{self.log.name} Minecraft Services read timeouts: {timeouts}', flush=True)
         if self.case == 'shadow':
             # The probe deliberately changes the operator's saved file to force a suspension.
             checked = re.sub(r'(?m)^\[.*? ERROR\]: \[org\.leavesmc\.leaves\.carpet\.CarpetFakeShadow\] '
-                             r'Suspended Carpet shadow for ' + profile(GUEST)['uuid'] + r'\. [^\n]*', '', info)
+                             r'Suspended Carpet shadow for ' + profile(GUEST)['uuid'] + r'\. [^\n]*', '', checked)
         if self.case == 'item-shadows' and self.log.stem == 'shadowConflict':
             # Only this fixture corrupts the descriptor and receipt. Both failures must be
             # emitted for the isolated MailboxFrom player and recovered by the same run.
             banner = (r'(?m)^\[\d{2}:\d{2}:\d{2} ERROR\]: \[org\.leavesmc\.leaves\.carpet\.CarpetOrgInventoryData\] '
                       r'Held unresolved private inventory slots for d8623a9b-ebdb-3f9f-add0-6755690c2bd1 until receipts are repaired$')
-            checked, count = re.subn(banner, '', info)
+            checked, count = re.subn(banner, '', checked)
             if finished:
                 require(count == 2 and len(re.findall(banner + r'\njava\.io\.IOException: Conflicting shadow revision '
                                                      r'[a-f0-9-]{36}/\d+$', info)) == 1 and
@@ -433,6 +442,8 @@ def main():
     try:
         modes = ['full', 'legacy', 'hidden', 'owner', 'bots', 'storage'] if args.mode == 'all' else [args.mode]
         run_logged([sys.executable, '-B', TEST / 'check_languages.py'], root / 'translations.log', cwd=REPO)
+        run_logged([sys.executable, '-B', RSC / 'check_reference.py', '--jar', args.jar], root / 'bundle-api.log', cwd=REPO)
+        print('PASS bundled plugin API references and language files', flush=True)
         if modes != ['owner']:
             compile_probes(root, args.jar)
         for case in modes:
