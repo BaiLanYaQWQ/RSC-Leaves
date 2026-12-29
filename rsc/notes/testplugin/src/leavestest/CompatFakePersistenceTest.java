@@ -1,0 +1,137 @@
+package leavestest;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.gamerules.GameRules;
+import org.bukkit.Bukkit;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.leavesmc.leaves.bot.BotList;
+import org.leavesmc.leaves.bot.ServerBot;
+import org.leavesmc.leaves.event.bot.BotCreateEvent;
+import org.leavesmc.leaves.event.bot.BotRemoveEvent;
+
+final class CompatFakePersistenceTest implements Listener {
+    private static final String NAME = "CFVault";
+    private final PhaseOneTest rules;
+    private final MinecraftServer server = MinecraftServer.getServer();
+    private final BotList bots = server.getBotList();
+    private boolean veto;
+
+    CompatFakePersistenceTest(PhaseOneTest rules) { this.rules = rules; }
+
+    @EventHandler public void veto(BotCreateEvent event) {
+        if (veto && event.getBot().equals(NAME)) event.setCancelled(true);
+    }
+
+    void run() throws Exception {
+        var level = server.overworld();
+        var owner = PhaseTwoPlayer.create(level, "CFKeeper", new BlockPos(9, 224, 7));
+        var stranger = PhaseTwoPlayer.create(level, "CFOther", new BlockPos(9, 224, 7));
+        Bukkit.getPluginManager().registerEvents(this, JavaPlugin.getProvidingPlugin(getClass()));
+        try {
+            check(!level.getGameRules().get(GameRules.KEEP_INVENTORY), "gamerule must be off");
+            rules.set("commandPlayer", "true");
+            rules.set("fakePlayerUseOfflinePlayerUUID", false);
+            rules.set("fakePlayerKeepInventory", true);
+            rules.set("fakePlayerKeepInventoryCondition", "unconditional");
+            ServerBot actor = spawn(owner);
+            actor.selectCarpetSlot(2);
+            actor.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_INGOT, 6));
+            actor.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+            actor.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+            actor.getEnderChestInventory().setItem(4, new ItemStack(Items.DIAMOND, 3));
+            actor.experienceLevel = 3;
+            actor.totalExperience = 31;
+            actor.die(actor.damageSources().generic());
+            check(bots.getBotByName(NAME) == null && !bots.hasSavedCarpetBot(NAME), "death queued a resident");
+            veto = true;
+            check(command(owner, "spawn") == 0, "plugin spawn veto");
+            veto = false;
+            check(command(stranger, "spawn") == 0 && bots.getBotByName(NAME) == null, "non-owner access");
+            rules.set("fakePlayerUseOfflinePlayerUUID", true);
+            actor = spawn(owner);
+            checkSaved(actor);
+            check(command(owner, "kill") == 1, "disconnect");
+            actor = spawn(owner);
+            checkSaved(actor);
+            rules.set("fakePlayerKeepInventoryCondition", "killed_by_player_or_the_void");
+            actor.die(actor.damageSources().fellOutOfWorld());
+            actor = spawn(owner);
+            checkSaved(actor);
+            actor.die(actor.damageSources().playerAttack(stranger));
+            actor = spawn(owner);
+            checkSaved(actor);
+            actor.getInventory().clearContent();
+            actor.experienceLevel = 0;
+            actor.totalExperience = 0;
+            actor.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.CLAY_BALL, 5));
+            var area = actor.getBoundingBox().inflate(2);
+            actor.die(actor.damageSources().generic());
+            actor = spawn(owner);
+            check(actor.getInventory().isEmpty() && actor.getEnderChestInventory().getItem(4).getCount() == 3, "non-player death");
+            var drops = level.getEntitiesOfClass(ItemEntity.class, area, item -> item.getItem().is(Items.CLAY_BALL));
+            check(drops.size() == 1 && drops.getFirst().getItem().getCount() == 5, "single death drop");
+            drops.forEach(ItemEntity::discard);
+            rules.set("fakePlayerResident", true);
+            rules.set("fakePlayerReloadAction", true);
+            rules.set("commandPlayerActionPerTick", "true");
+            check(command(owner, "swapHands perTick 5") == 1, "resident action");
+            actor.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.APPLE, 4));
+            var identity = actor.getUUID();
+            check(bots.removeBot(actor, BotRemoveEvent.RemoveReason.INTERNAL, null, true, true)
+                && bots.hasSavedCarpetBot(NAME), "resident save");
+            rules.set("fakePlayerUseOfflinePlayerUUID", false);
+            bots.loadResume(level.uuid.toString());
+            actor = bots.getBotByName(NAME);
+            check(actor != null && actor.getUUID().equals(identity) && !bots.hasSavedCarpetBot(NAME)
+                && actor.getMainHandItem().getCount() == 4 && actor.getEnderChestInventory().getItem(4).getCount() == 3
+                && actor.getBotActions().stream().anyMatch(action -> action.getCarpetPerTick() == 5),
+                "offline UUID resident recovery");
+            rules.set("fakePlayerResident", false);
+            Bukkit.getLogger().info("[FAKE] PASS inventory ownership, event veto, command logout, keep-on-death, void, PvP and resident recovery");
+        } finally {
+            var actor = bots.getBotByName(NAME);
+            if (actor != null) {
+                actor.getInventory().clearContent();
+                actor.getEnderChestInventory().clearContent();
+                bots.removeBot(actor, BotRemoveEvent.RemoveReason.INTERNAL, null, false, false);
+            }
+            HandlerList.unregisterAll(this);
+            PhaseTwoPlayer.remove(stranger);
+            PhaseTwoPlayer.remove(owner);
+            rules.set("fakePlayerUseOfflinePlayerUUID", false);
+            rules.set("fakePlayerKeepInventory", false);
+            rules.set("commandPlayer", "ops");
+        }
+    }
+
+    private ServerBot spawn(ServerPlayer owner) throws Exception {
+        check(command(owner, "spawn") == 1, "spawn");
+        return bots.getBotByName(NAME);
+    }
+
+    private void checkSaved(ServerBot actor) {
+        check(actor.getInventory().getSelectedSlot() == 2 && actor.getMainHandItem().getCount() == 6
+            && actor.getOffhandItem().is(Items.TOTEM_OF_UNDYING) && actor.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET)
+            && actor.getEnderChestInventory().getItem(4).getCount() == 3 && actor.experienceLevel == 3 && actor.totalExperience == 31,
+            "retained equipment, offhand, ender chest and experience");
+    }
+
+    private int command(ServerPlayer player, String action) throws Exception {
+        return server.getCommands().getDispatcher().execute("player " + NAME + " " + action,
+            player.createCommandSourceStack().withSuppressedOutput());
+    }
+
+    private static void check(boolean ok, String detail) {
+        if (!ok) throw new AssertionError("Carpet fake inventory " + detail);
+    }
+}

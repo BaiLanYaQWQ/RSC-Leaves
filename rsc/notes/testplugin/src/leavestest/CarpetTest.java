@@ -19,6 +19,13 @@ import java.util.Set;
 
 public final class CarpetTest implements Listener {
     @EventHandler
+    public void onCommand(org.bukkit.event.player.PlayerCommandPreprocessEvent event) {
+        if (!Boolean.getBoolean("carpet.testWire")) return;
+        if (event.getMessage().equals("/rsc_test_cancel")) event.setCancelled(true);
+        if (event.getMessage().equals("/rsc_test_redirect")) event.setMessage("/time query gametime");
+    }
+
+    @EventHandler
     public void onChange(CarpetRuleChangeEvent event) {
         Bukkit.getLogger().info("[CARPET-EVENT] " + event.getCause() + " " + event.getRuleName()
             + " " + event.getPreviousValue() + " -> " + event.getValue() + " main=" + Bukkit.isPrimaryThread());
@@ -46,6 +53,9 @@ public final class CarpetTest implements Listener {
             if (name.equals("removed")) continue;
             var nbt = rules.getCompound(name).orElseThrow();
             String expected = CarpetRuleRegistry.format(binding.value());
+            if (name.equals("tickCommandPermission")) {
+                expected = Integer.toString(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.normalizedTickCommandPermission());
+            }
             if (name.equals("language") && expected.equals("auto")) {
                 String server = LeavesConfig.mics.serverLang;
                 expected = Set.of("en_us", "zh_cn", "zh_tw", "fr_fr", "pt_br", "es_ar").contains(server) ? server : "en_us";
@@ -54,10 +64,18 @@ public final class CarpetTest implements Listener {
             check(nbt.getString("Rule").orElseThrow().equals(name) && nbt.getString("Value").orElseThrow()
                 .equals(expected), "sync: " + name);
         }
-        check(restart == 2 && !rules.contains("removed") && rules.size() == 495 && rules.contains("avoidAnvilTooExpensive"), "wire inventory");
+        check(restart == 2 && !rules.contains("removed") && rules.size() == 903
+            && rules.contains("avoidAnvilTooExpensive") && rules.contains("pcaSyncPlayerEntity")
+            && rules.contains("pcaSyncProtocol"), "wire inventory " + rules.size());
+        var identities = new java.util.HashSet<String>();
+        for (String wireKey : rules.keySet()) {
+            var entry = rules.getCompound(wireKey).orElseThrow();
+            String identity = entry.getString("Manager").orElseThrow() + "/" + entry.getString("Rule").orElseThrow();
+            check(identities.add(identity), "duplicate manager/rule " + identity);
+        }
         check(CarpetCompatCommand.run(Bukkit.getConsoleSender(), "list", CarpetRuleChangeEvent.Cause.COMMAND,
             line -> {}) == 495, "list");
-        check(names.stream().filter(CarpetRuleRegistry::implemented).count() == 156, "implemented rule count");
+        check(names.stream().filter(CarpetRuleRegistry::implemented).count() == 267, "implemented rule count");
         check(CarpetCompatCommand.run(Bukkit.getConsoleSender(), "list implemented", CarpetRuleChangeEvent.Cause.COMMAND,
             line -> {}) == names.stream().filter(CarpetRuleRegistry::implemented).count(), "implemented filter");
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
@@ -73,7 +91,7 @@ public final class CarpetTest implements Listener {
             LeavesProtocolManager.encode(buffer, new CarpetServerProtocol.RulePayload(edit));
             check(LeavesProtocolManager.decode(buffer.readIdentifier(), buffer) instanceof CarpetServerProtocol.RulePayload rule
                 && rule.nbt().equals(edit), "rule roundtrip");
-            return "[CARPET] PASS 495 entries, 494 rules + PCA on wire, restart=2, NBT=" + bytes + " bytes\n";
+            return "[CARPET] PASS 495 entries, 494 logical rules, " + identities.size() + " wire identities incl. PCA, restart=2, NBT=" + bytes + " bytes\n";
         } finally {
             buffer.release();
         }

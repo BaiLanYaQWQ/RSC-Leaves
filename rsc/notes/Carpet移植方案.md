@@ -1,5 +1,7 @@
 # Carpet 移植方案（Lophine → Leaves 26.3）
 
+> 当前自用服进度以 [RSC 移植记录](RSC-Carpet.md)和[规则索引](Carpet规则索引.md)为准。下文保留 `carpet-156` 基线的移植方案及此前各阶段的结果。
+
 > 编写日期：2026-12-26
 > Lophine 调研基线：`LophineLabs/Lophine` 分支 `ver/26.3`，commit `be99dfe`（本地克隆于 `./lophine-src`，26 MB）
 > Leaves 基线：`dev/26.3` @ `61984ac`，构建产物 `server/leaves-26.3.jar`
@@ -7,7 +9,7 @@
 
 ---
 
-## 当前进度（2026-12-29）
+## 156 项基线进度（2026-12-29）
 
 `/carpet list implemented` 有 **156 项**（149 项独立、7 项共享，20 页）。另有 338 项仅存储同步、1 项占位。下方各阶段保留当时的数字和原始规划。当前行为以[规则索引](Carpet规则索引.md)、[部署说明](../server/部署说明.md)和[验证清单](carpet-验证清单.md)为准。
 

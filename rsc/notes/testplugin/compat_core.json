@@ -1,0 +1,4 @@
+{
+  "commandDraw": "控制 /draw 画球体、棱锥、圆柱等形状的权限。支持方块筛选，只处理已加载区域，遵守世界方块修改上限和 fillUpdates。",
+  "carpetAlwaysSetDefault": "让 Carpet 客户端的普通改值也保存为下次启动的默认值。原有 Leaves 菜单、命令及 carpet:rule 仍会保存修改。"
+}

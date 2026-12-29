@@ -42,7 +42,7 @@ def client_info(locale):
 def translations(code):
  return json.loads(Path('source/leaves-server/src/main/resources/assets/carpet/lang/'+code+'.json').read_text())
 
-if sys.argv[3] in ('protocol','languagewire'):
+if sys.argv[3] in ('protocol','languagewire','commands','gate'):
  def nbt(d):return b''.join((b'\10'+utf(k)+utf(v) if isinstance(v,str) else b'\12'+utf(k)+nbt(v)) for k,v in d.items())+b'\0'
  def payload(channel,d):send(ids['SERVERBOUND_CUSTOM_PAYLOAD'],string('carpet:'+channel)+b'\12'+nbt(d))
  def packet():
@@ -54,8 +54,98 @@ if sys.argv[3] in ('protocol','languagewire'):
     c=b.read(read(b))
     if c==b'carpet:hello':return b.read()
  hi=packet();assert b'69' in hi,hi[:100];print('HI',hi)
+ from carpet_wire import read_tag,check_rules
  if sys.argv[3]=='languagewire':send(ids['SERVERBOUND_CLIENT_INFORMATION'],client_info('pt_br'))
- payload('hello',{'420':'loopback-test'});r=packet();assert b'Rules' in r and r.count(utf('Rule'))==495, r[:100];print('Rules',len(r),r.count(utf('Rule')))
+ # A request without a completed handshake must never execute.
+ payload('hello',{'clientCommand':{'id':'early','command':'/carpet fakePlayerAutoFish true'}})
+ payload('hello',{'420':'loopback-test'})
+ r=packet()
+ snapshot=check_rules(r)
+ print('PASS 533 Lophine and 370 Leaves manager/rule pairs',len(r),'bytes')
+ if sys.argv[3]=='gate':
+  assert port != 25565 and op
+  import time
+  setting='leaves config protocol.leaves-carpet-support '
+  def toggle(value):
+   send(ids['SERVERBOUND_CHAT_COMMAND'],string(setting+value))
+   target='leaves-carpet-support: '+value
+   end=time.time()+4
+   while time.time()<end and target not in Path('.verify/leaves.yml').read_text():
+    time.sleep(0.05)
+   assert target in Path('.verify/leaves.yml').read_text(),target
+  toggle('false')
+  payload('hello',{'420':'disabled'})
+  payload('rule',{'Rule':'fakePlayerAutoFish','Value':'true'})
+  toggle('true')
+  assert set(read_tag(packet()))=={'69'}
+  payload('rule',{'Rule':'fakePlayerAutoFish','Value':'true'})
+  payload('hello',{'420':'fresh'})
+  assert check_rules(packet())==snapshot
+  send(ids['SERVERBOUND_CHAT_COMMAND'],string('leaves config protocol.pca.pca-sync-player-entity nobody'))
+  updated=check_rules(packet())
+  assert updated['pca','pcaSyncPlayerEntity']=='nobody'
+  send(ids['SERVERBOUND_CHAT_COMMAND'],string('leaves config protocol.pca.pca-sync-player-entity '+snapshot['pca','pcaSyncPlayerEntity']))
+  assert check_rules(packet())==snapshot
+  print('PASS gate disable, disabled edits ignored, fresh handshake and PCA config resync')
+  sys.exit(0)
+ if sys.argv[3]=='commands':
+  assert port != 25565 and name in ('CarpetTester','CarpetGuest')
+  payload('hello',{'420':'second-handshake'})
+  assert check_rules(packet())==snapshot
+  def request(cmd,keys=(),request_id='cmd'):
+   payload('hello',{'clientCommand':{'id':request_id,'command':cmd}})
+   changes=check_rules(packet(),*keys) if keys else {}
+   result=read_tag(packet())['clientCommand']
+   assert result['id']==request_id,(cmd,result)
+   assert len(result.get('output',[]))<=12 and all(len(line)<=512 for line in result.get('output',[]))
+   print('command',cmd[:64],str(result)[:152])
+   return changes,result
+  payload('hello',{'clientCommand':{'id':'x'*1025,'command':'carpet fakePlayerAutoFish true'}})
+  payload('hello',{'clientCommand':{'id':'ignored','command':'a'*16385}})
+  _,res=request('rsc_test_cancel')
+  assert res.get('return')==0 and not res.get('output')
+  _,res=request('rsc_test_redirect')
+  if not op:
+   _,res=request('carpet fakePlayerAutoFish true')
+   assert 'Missing permission' in res.get('error','')
+   _,res=request('time set 9000')
+   assert res['return']==0
+   _,res=request('/help')
+   assert not res.get('error')
+   print('PASS blocked guest edits and normal guest command dispatch')
+   sys.exit(0)
+  assert res['return']>0 and any('time' in t.lower() for t in res.get('output',[])),res
+  _,res=request('/time query gametime',request_id='T'*1024)
+  assert res['return']>=1 and len(res.get('output',[]))>=1
+  # Temporary values, save of an unchanged active value, rollback and the legacy API.
+  assert snapshot['carpet','fakePlayerAutoFish']=='false'
+  for key in ['fakePlayerAutoFish','movableAmethyst']:
+   init=snapshot['carpet',key]
+   flip='true' if init=='false' else 'false'
+   def value(cmd,desired):
+    changed,res=request('carpet '+cmd,(key,))
+    assert set(changed.values())=={desired} and res['return']==1
+   def stored(desired):
+    _,res=request('carpet '+key)
+    assert any(('saved: '+desired) in line.lower() for line in res.get('output',[])),res
+   value(key+' '+flip,flip);stored(init)
+   _,res=request('carpet setDefault '+key+' '+flip)
+   assert res['return']==1;stored(flip)
+   value('setDefault '+key+' '+init,init);stored(init)
+  _,res=request('carpet superSecretSetting true')
+  assert res['return']==1
+  _,res=request('carpet fakePlayerAutoFish true')
+  assert res['return']==1
+  payload('hello',{'clientCommand':{'id':'resume','command':'carpet superSecretSetting false'}})
+  resumed=check_rules(packet())
+  assert resumed['carpet','fakePlayerAutoFish']=='true'
+  assert read_tag(packet())['clientCommand']['id']=='resume'
+  _,res=request('carpet fakePlayerAutoFish false',('fakePlayerAutoFish',))
+  assert res['return']==1
+  _,res=request('carpet list')
+  assert res['return']==495 and len(res.get('output',[]))==12
+  print('PASS handshake, lengths, ordinary commands, event cancellation and rewrite, temp/shared/durable settings, secret resync')
+  sys.exit(0)
  if sys.argv[3]=='languagewire':
   # A second client connects while the first is still using fr_ca. Only the mod-facing value is resolved.
   assert name=='UpdateTester' and port!=25565
@@ -65,7 +155,7 @@ if sys.argv[3] in ('protocol','languagewire'):
    payload('hello',{'clientCommand':{'id':'locale','command':'/carpet language'}})
    result=packet();assert b'language = auto' in result and translations(code)['rule.language.desc'].encode() in result,result[:340]
    print('language wire',count,code)
-  language_rule(r,'pt_br',495)
+  language_rule(r,'pt_br',len(snapshot))
   for locale,code in [('es_mx','es_ar'),('zh_hk','zh_tw'),('ja_jp','en_us')]:
    send(ids['SERVERBOUND_CLIENT_INFORMATION'],client_info(locale));language_rule(packet(),code,1)
   # A fixed value supersedes the current client locale, then auto resolves it again.
@@ -83,7 +173,7 @@ if sys.argv[3] in ('protocol','languagewire'):
    payload('rule',{'Rule':key,'Value':setting})
    delta=packet()
    if op:
-    assert delta.count(utf('Rule'))==1 and utf('Rule')+utf(key) in delta and utf('Value')+utf(setting) in delta,delta
+    assert set(check_rules(delta,key).values())=={setting},delta[:200]
     assert utf('return')+struct.pack('>i',1) in packet()
    else:assert b'Missing permission' in delta and b'clientCommand' in delta,delta
  if op:
@@ -96,10 +186,10 @@ if sys.argv[3] in ('protocol','languagewire'):
  assert len(fake)==24 and all(utf(k) in r for k in fake)
  print('PASS fakePlayer* full sync',len(fake),'including fakePlayerAutoFish and fakePlayerAutoReplenishmentFormShulkerBox')
  for n,(channel,expected) in enumerate([('rule','true'),('hello','false')]):
-  payload(channel,{'Rule':'fakePlayerAutoFish','Value':expected} if not n else {'clientCommand':{'id':'test','command':'/carpet fakePlayerAutoFish '+expected}})
+  payload(channel,{'Rule':'fakePlayerAutoFish','Value':expected} if not n else {'clientCommand':{'id':'test','command':'/carpet setDefault fakePlayerAutoFish '+expected}})
   r=packet();print('recv',r[:200]);
   if op:
-   assert utf('Rules') in r and utf('fakePlayerAutoFish') in r and utf(expected) in r
+   assert set(check_rules(r,'fakePlayerAutoFish').values())=={expected}
    r=packet();print('result',r[:200]);assert utf('return')+struct.pack('>i',1) in r
   else:assert b'Missing permission' in r and b'clientCommand' in r
  print('PASS',name)
@@ -146,7 +236,7 @@ if mode=='menu':
  chat('carpet', '/carpet list creative', '[已接入]', '/carpet list implemented', '语言 (language)')
  chat('carpet list', '/carpet list 2', '495')
  names=sorted(re.findall(r'^\| `(\w+)` .*?\| (?:已接入|Leaves 共享) \|$', Path('notes/Carpet规则索引.md').read_text(),re.M))
- assert len(names)==156
+ assert len(names)==267
  pages=(len(names)+7)//8
  for p in range(1,pages+1):
   r=chat('carpet list implemented '+str(p),'返回分类',f'{p}/{pages}',f'已接入 ({len(names)})',*names[(p-1)*8:p*8])
@@ -237,7 +327,7 @@ if mode=='script':
  app=directory/'wire_math.sc';lib=directory/'wire_lib.scl';example=directory/'wire_sctest.sc'
  created=[]
  try:
-  for file,code in [(lib,'triple(x) -> x*3;'),(app,"import('wire_lib','triple'); global_n=1; up(n)->(global_n+=triple(n);global_n); _private()->1;"),(example,Path('lophine-src/lophine-server/src/main/resources/assets/carpet/scripts/sctest.sc').read_text())]:
+  for file,code in [(lib,'triple(x) -> x*3;'),(app,"import('wire_lib','triple'); global_n=1; up(n)->(global_n+=triple(n);global_n); _private()->1;"),(example,Path(__file__).with_name('fixtures').joinpath('sctest.sc').read_text())]:
    with file.open('x') as f:created.append(file);f.write(code)
   complete('/script load ',['wire_math','wire_sctest'],['wire_lib'])
   chat('script load_app wire_math','Loaded app: wire_math','Loaded app: wire_math')

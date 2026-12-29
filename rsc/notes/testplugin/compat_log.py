@@ -1,0 +1,238 @@
+"""Loopback-only tests for a disposable, offline flat test server.
+
+Run at the workspace root with the same CarpetTester OP and protocol defaults as batch2wire.py.
+    python3 notes/testplugin/compat_log.py PORT CarpetTester logs
+    python3 notes/testplugin/compat_log.py PORT CarpetTester tick
+    python3 notes/testplugin/compat_log.py PORT CarpetTester tis
+"""
+import io
+import runpy
+import struct
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+port, name, mode = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+assert port != 25565 and (name == "CarpetTester" or mode == "defaults")
+assert mode in ("logs", "tick", "tis", "defaults")
+sys.argv[3] = "_compat_helpers"
+mc = runpy.run_path(str(Path(__file__).with_name("batch2wire.py")))
+sys.argv[3] = mode
+ids, send, recv = mc["ids"], mc["send"], mc["recv"]
+read, string, utf = mc["read"], mc["string"], mc["utf"]
+chat, complete = mc["chat"], mc["complete"]
+
+
+def packets(seconds=8):
+    until = time.monotonic() + seconds
+    while time.monotonic() < until:
+        key, data = recv()
+        if key == ids["CLIENTBOUND_DISCONNECT"]:
+            raise ValueError(data.read(350))
+        if key == ids["CLIENTBOUND_KEEP_ALIVE"]:
+            send(ids["SERVERBOUND_KEEP_ALIVE"], data.read())
+        elif key == ids["CLIENTBOUND_SYSTEM_CHAT"]:
+            yield "chat", data.read()
+        elif key == ids["CLIENTBOUND_TAB_LIST"]:
+            yield "tab", data.read()
+        elif key == ids["CLIENTBOUND_CUSTOM_PAYLOAD"]:
+            channel = data.read(read(data))
+            if channel == b"tiscm:network/v1":
+                yield data.read(read(data)).decode(), data.read()
+
+
+def await_packet(kind, *fields):
+    seen = []
+    for key, data in packets():
+        if key == kind and all(x in data for x in fields):
+            return data
+        if len(seen) < 12:
+            seen.append((key, data[:140]))
+    raise AssertionError((kind, fields, seen))
+
+
+def issue(text):
+    time.sleep(0.12)
+    send(ids["SERVERBOUND_CHAT_COMMAND"], string(text))
+
+
+def check(text, *expected):
+    """Collect the complete set of chat responses before a separate command's acknowledgement."""
+    issue(text)
+    sentinel = "compat-log-end-" + str(time.monotonic_ns())
+    issue('tellraw @s "' + sentinel + '"')
+    output = bytearray()
+    for key, data in packets():
+        if key == "chat":
+            if sentinel.encode() in data:
+                break
+            output += data
+    else:
+        raise AssertionError((text, output[:350]))
+    for part in expected:
+        assert part.encode() in output, (text, part, output[:540])
+    print("PASS", text, len(output), flush=True)
+    return output
+
+
+def rule(key, value):
+    chat("carpet " + key + " " + value, key, key, value)
+
+
+def test_logs():
+    token = "compat_log_probe"
+    selector = "@e[tag=" + token + "]"
+    check("execute unless entity " + selector + ' run tellraw @s "empty"', "empty")
+    complete("/log ", ["clear", "tps", "packets", "item", "tnt", "microTiming", "xcounter"])
+    check("log clear", "Unsubscribed from all logs")
+    try:
+        check("log badLogger", "Unknown logger: ", "badLogger")
+        check("log tnt invalid", "Invalid option: ", "invalid")
+        check("log tps", "subscribed to tps")
+        check("log packets", "subscribed to packets")
+        check("log entityIdCounter hud", "Subscribed to entityIdCounter(hud)")
+        check("log lightQueue dynamic", "Subscribed to lightQueue(dynamic)")
+        await_packet("tab", b"TPS: ", b"MSPT: ", b"I/", b"O/", b"EID ", b"LQ(overworld)")
+        check("log", "Available logging options:", "tps", "lightQueue", "microTiming")
+        rule("defaultLoggers", "tps,packets")
+        probe = "CarpetGuest"
+        subprocess.run([sys.executable, __file__, str(port), probe, "defaults"], check=True, timeout=25)
+        check("log item all", "Subscribed to item(all)")
+        check("log xporb create", "Subscribed to xporb(create)")
+        check("lifetime tracking start", "Lifetime tracking started")
+        check('summon item 7.5 231.5 7.5 {Item:{id:"minecraft:brick",count:3},NoGravity:1b,Tags:["'
+              + token + '"]}', "[item]", "created")
+        check('summon experience_orb 7.5 232.5 7.5 {Value:5s,NoGravity:1b,Tags:["'
+              + token + '"]}', "[xporb]", "created")
+        check("lifetime item spawning", "S/R 1/0", "command")
+        check("removeentity " + selector, "Removed ", " entities")
+        check("lifetime item removal", "S/R 1/1", "Removal reasons")
+        check("lifetime tracking stop", "Lifetime tracking stopped")
+        check("log item clear", "Unsubscribed from item")
+        check("log tps", "unsubscribed from tps")
+        check("log clear", "Unsubscribed from all logs")
+    finally:
+        issue("removeentity " + selector)
+        issue("lifetime tracking stop")
+        issue("log clear")
+        rule("defaultLoggers", "none")
+    print("PASS HUD, guest defaults and denial, entity loggers and lifetime counts")
+
+
+def test_tick():
+    pos = "7 231 7"
+    check("execute if block " + pos + ' air run tellraw @s "empty"', "empty")
+    try:
+        rule("tickCommandCarpetfied", "true")
+        complete("/tick ", ["warp", "sprint", "health", "entities", "freeze", "query"])
+        complete("/tick sprint ", ["status", "stop"])
+        check("tick freeze deep", "Game deeply frozen.")
+        check("tick query", "Game deeply frozen.")
+        check("tick freeze", "commands.tick.status.running")
+        check("tick warp 20t", "commands.tick.status.sprinting")
+        check("tick sprint status", "Starter: ", "CarpetTester", "TPS")
+        rule("tickCommandCarpetfied", "false")
+        complete("/tick ", ["sprint", "freeze"], ["warp", "health", "entities"])
+        check("refresh inventory", "Inventory refreshed")
+        check("refresh chunk current", "Refreshed ", " chunks")
+        check("refresh chunk at 500000 500000", "not within your view distance")
+        check("setblock " + pos + " oak_log[axis=x]", "commands.setblock.success")
+        check("fill " + pos + " " + pos + " birch_log softreplace", "commands.fill.success")
+        check("execute if block " + pos + ' birch_log[axis=x] run tellraw @s "axis-ok"', "axis-ok")
+        check("raycast block 7.5 233.0 7.5 7.5 230.0 7.5", "Raycast hit", "birch_log")
+        rule("opPlayerNoCheat", "true")
+        check("setblock " + pos + " air", "command.")
+        check("execute if block " + pos + ' birch_log[axis=x] run tellraw @s "unchanged"', "unchanged")
+    finally:
+        issue("tick unfreeze")
+        rule("tickCommandCarpetfied", "false")
+        rule("opPlayerNoCheat", "false")
+        issue("setblock " + pos + " air strict")
+        check("execute if block " + pos + ' air run tellraw @s "empty"', "empty")
+    print("PASS tick aliases, freezing, permission changes, refresh, softreplace and raycast")
+
+
+def tis_payload(key, nbt):
+    send(ids["SERVERBOUND_CUSTOM_PAYLOAD"], string("tiscm:network/v1") + string(key) + nbt)
+
+
+def tis_compound(*parts):
+    return b"\x0a" + b"".join(parts) + b"\0"
+
+
+def tis_string(key, value):
+    return b"\x08" + utf(key) + utf(value)
+
+
+def transfer(command, expected):
+    issue("speedtest " + command)
+    pings = downloads = uploads = 0
+    for key, data in packets(18):
+        if key == "speed_test_ping":
+            assert utf("ping") in data and utf("magic") in data and utf("timestamp") in data
+            tis_payload(key, data.replace(utf("ping"), utf("pong"), 1))
+            pings += 1
+        elif key == "speed_test_download_payload":
+            assert b"\x07" + utf("buf") + struct.pack(">i", 16384 - 60) in data
+            downloads += 1
+        elif key == "speed_test_upload_request":
+            assert utf("size_mb") + struct.pack(">i", 1) in data
+            buf = bytes(16384 - 60)
+            frame = tis_compound(b"\x07" + utf("buf") + struct.pack(">i", len(buf)) + buf)
+            for _ in range(64):
+                tis_payload("speed_test_upload_payload", frame)
+                uploads += 1
+        elif key == "speed_test_abort":
+            raise AssertionError("unexpected abort " + command)
+        elif key == "chat" and expected in data:
+            print("PASS", command, "pings", pings, "downloads", downloads, "uploads", uploads, flush=True)
+            return pings, downloads, uploads
+    raise AssertionError((command, pings, downloads, uploads))
+
+
+def test_tis():
+    try:
+        rule("commandSpeedTest", "ops")
+        rule("speedTestCommandMaxTestSize", "1")
+        rule("tiscmNetworkProtocol", "true")
+        check("speedtest ping 1", "Client does not support")
+        tis_payload("hi", tis_compound(tis_string("platform_name", "loopback"), tis_string("platform_version", "1")))
+        await_packet("hello", utf("platform_name"), utf("Leaves"), utf("platform_version"))
+        await_packet("supported_c2s_packets", utf("hi"), utf("speed_test_upload_payload"), utf("speed_test_ping"))
+        capabilities = ["mspt_metrics_sample", "speed_test_download_payload", "speed_test_upload_request",
+                        "speed_test_ping", "speed_test_abort"]
+        tis_payload("supported_s2c_packets", tis_compound(b"\x09" + utf("supported_s2c_packets")
+                    + b"\x08" + struct.pack(">i", len(capabilities)) + b"".join(map(utf, capabilities))))
+        rule("syncServerMsptMetricsData", "true")
+        await_packet("mspt_metrics_sample", utf("version") + struct.pack(">i", 2), utf("tick_server_method"),
+                     utf("nanosecond"), utf("millisecond"))
+        rule("syncServerMsptMetricsData", "false")
+        check("speedtest download 2", "exceeds speedTestCommandMaxTestSize")
+        assert transfer("ping 2 0", b"Ping done: 2 received")[0] == 2
+        assert transfer("download 1", b"download done: 1.00/1.00")[1] == 64
+        assert transfer("upload 1", b"upload done: 1.00/1.00")[2] == 64
+        rule("tiscmNetworkProtocol", "false")
+        check("speedtest ping 1", "TISCM network protocol is disabled")
+        rule("tiscmNetworkProtocol", "true")
+        check("speedtest ping 1", "Client does not support")
+    finally:
+        issue("speedtest abort")
+        rule("syncServerMsptMetricsData", "false")
+        rule("tiscmNetworkProtocol", "false")
+        rule("speedTestCommandMaxTestSize", "10")
+        rule("commandSpeedTest", "false")
+    print("PASS TISCM negotiation, metrics, bounded transfer, ping and capability reset")
+
+
+if mode == "defaults":
+    await_packet("tab", b"TPS: ", b"I/", b"O/")
+    chat("log clear CarpetTester", "requires operator privileges")
+    chat("log clear", "Unsubscribed from all logs")
+    print("PASS new guest HUD and denial")
+elif mode == "logs":
+    test_logs()
+elif mode == "tick":
+    test_tick()
+else:
+    test_tis()

@@ -1,5 +1,7 @@
 # Carpet Phase 1–4 验证清单
 
+> 当前自用服进度以 [RSC 移植记录](RSC-Carpet.md)和[规则索引](Carpet规则索引.md)为准。下文保留 `carpet-156` 基线的验证清单及此前各阶段的结果。
+
 2026-12-29，Leaves 26.3（61984ac），对照 Lophine be99dfe。使用 Java 25、独立测试世界和回环客户端。当前 `/carpet list implemented` 列出 156 项（20 页），含 7 项 Leaves 共享行为。另有 338 项仅存储同步和 1 个只读占位。`/carpet list` 保留 495 个定义。历史批次的数字仅指当时的版本。
 
 测试前查询 `/carpet <规则>` 并记下原值。测试后用 `/carpet <规则> <原值>` 恢复。`removeDefault` 会改为声明默认值。高上限和公开命令仅在隔离测试服试用。
