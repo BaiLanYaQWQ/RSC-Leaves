@@ -139,8 +139,15 @@ public final class CarpetFakeActions {
 
     public void stop() { set(Action.simple("stop", List.of())); }
 
-    List<net.minecraft.network.chat.Component> hiddenInfo() {
-        return hidden == null ? List.of() : hidden.info();
+    List<net.minecraft.network.chat.Component> info(CarpetOrgTranslations text) {
+        if (hidden != null) return hidden.info(text);
+        if (gotoTarget != null) {
+            var entity = following == null ? null : bot.level().getEntity(following);
+            var destination = entity == null ? CarpetOrgHiddenEngine.coordinates(gotoTarget) : entity.getDisplayName();
+            return List.of(text.message("carpet-org-addition.command.playerAction.goto.info." + (entity == null ? "block" : "entity"),
+                entity == null ? "%s is moving to %s" : "%s is following %s", bot.getDisplayName(), destination));
+        }
+        return new CarpetOrgPlayerActionInfo(text).info(bot, get());
     }
 
     public boolean goTo(BlockPos destination, net.minecraft.world.entity.Entity entity) {

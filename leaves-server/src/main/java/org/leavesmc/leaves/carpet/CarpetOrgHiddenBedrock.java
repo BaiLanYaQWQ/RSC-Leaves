@@ -112,22 +112,22 @@ final class CarpetOrgHiddenBedrock extends CarpetOrgHiddenEngine {
         return "bedrock";
     }
 
-    List<Component> info() {
+    List<Component> info(CarpetOrgTranslations text) {
         String key = "carpet-org-addition.command.playerAction.bedrock.info";
         var lines = new ArrayList<Component>();
-        lines.add(CarpetOrgHiddenEngine.localized(key, "%s is breaking the bedrock", player.getDisplayName()));
+        lines.add(text.message(key, "%s is breaking the bedrock", player.getDisplayName()));
         JsonObject data = selection.write(ai, recycleTimer != -1);
         if (data.get("region_type").getAsString().equals("cuboid"))
-            lines.add(CarpetOrgHiddenEngine.localized(key + ".cuboid.range", "Range: from %s to %s",
+            lines.add(text.message(key + ".cuboid.range", "Range: from %s to %s",
                     CarpetOrgHiddenEngine.coordinates(selection.from()), CarpetOrgHiddenEngine.coordinates(selection.to())));
         else {
             var center = data.getAsJsonArray("center");
             BlockPos block = new BlockPos(center.get(0).getAsInt(), center.get(1).getAsInt(), center.get(2).getAsInt());
-            lines.add(CarpetOrgHiddenEngine.localized(key + ".cylinder.center", "Center: %s", CarpetOrgHiddenEngine.coordinates(block)));
-            lines.add(CarpetOrgHiddenEngine.localized(key + ".cylinder.radius", "Radius: %s blocks", data.get("radius").getAsInt()));
-            lines.add(CarpetOrgHiddenEngine.localized(key + ".cylinder.height", "Height: %s blocks", data.get("height").getAsInt()));
+            lines.add(text.message(key + ".cylinder.center", "Center: %s", CarpetOrgHiddenEngine.coordinates(block)));
+            lines.add(text.message(key + ".cylinder.radius", "Radius: %s blocks", data.get("radius").getAsInt()));
+            lines.add(text.message(key + ".cylinder.height", "Height: %s blocks", data.get("height").getAsInt()));
         }
-        if (ai) lines.add(CarpetOrgHiddenEngine.localized(key + ".ai.enable", "AI enabled"));
+        if (ai) lines.add(text.message(key + ".ai.enable", "AI enabled"));
         return List.copyOf(lines);
     }
 

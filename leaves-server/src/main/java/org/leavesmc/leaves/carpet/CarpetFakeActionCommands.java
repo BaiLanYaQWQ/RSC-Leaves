@@ -61,13 +61,8 @@ public final class CarpetFakeActionCommands {
         player.then(Commands.literal("info").executes(context -> {
             var actor = target(context);
             if (actor == null) return 0;
-            var info = actor.carpetActions.hiddenInfo();
-            if (!info.isEmpty()) {
-                for (var line : info) context.getSource().sendSuccess(() -> line, false);
-                return 1;
-            }
-            context.getSource().sendSuccess(() -> Component.literal(actor.getScoreboardName() + " "
-                + (actor.carpetActions.get().kind().equals("goto") ? "goto" : CarpetFakeActionCodec.write(actor.carpetActions.get()))), false);
+            var info = actor.carpetActions.info(CarpetOrgTranslations.forSource(context.getSource()));
+            for (var line : info) context.getSource().sendSuccess(() -> line, false);
             return 1;
         }));
         player.then(Commands.literal("fishing").executes(context -> assign(context, CarpetFakeActions.Action.simple("fishing", List.of()))));
@@ -130,7 +125,7 @@ public final class CarpetFakeActionCommands {
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> sorting(CommandBuildContext access) {
-        return sorting(access, 16);
+        return sorting(access, CarpetOrgCommandSettings.sortingItemLimit());
     }
 
     static LiteralArgumentBuilder<CommandSourceStack> sorting(CommandBuildContext access, int configuredMaximum) {
@@ -201,7 +196,7 @@ public final class CarpetFakeActionCommands {
             : CarpetOrgHiddenBedrockSelection.cuboid(BlockPosArgument.getBlockPos(context, "from"), BlockPosArgument.getBlockPos(context, "to"));
         int result = assign(context, CarpetFakeActions.Action.bedrock(area, ai, recycle));
         var sender = context.getSource().getPlayer();
-        if (result > 0 && sender != null) sender.sendOverlayMessage(CarpetOrgHiddenEngine.localized(
+        if (result > 0 && sender != null) sender.sendOverlayMessage(CarpetOrgTranslations.forSource(context.getSource()).message(
             "carpet-org-addition.command.playerAction.bedrock.share", "Please do not share the automated bedrock-breaking functionality with others"));
         return result;
     }

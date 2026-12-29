@@ -562,7 +562,8 @@ if mode=='playerhelp':
  print('PASS default ops with self completion, real-player actions, clickable help, spawn and bot-only list')
 if mode=='owner':
  chat('player WireBot spawn','WireBot spawned','Carpet player WireBot spawned')
- complete('/player ',['Steve','Alex','WireBot'],['TestBot001',name])
+ complete('/player ',['Steve','Alex','WireBot',name],['TestBot001'])
+ complete('/player '+name+' ',['shadow','respawn','wakeUp'])
  for cmd in ['hotbar 7','move forward','move','turn 35 10','attack interval 12','use continuous','stop']:
   expected='Carpet player WireBot '+cmd.split()[0]
   chat('player WireBot '+cmd,expected,expected)
@@ -571,9 +572,10 @@ if mode=='owner':
  chat('player RemoteBot spawn at 5 -60 5','command.','command.')
  print('PASS owner commands and remote spawn restriction')
 if mode=='other':
- complete('/player ',['Steve','Alex'],['WireBot','TestBot001',name])
+ complete('/player ',['Steve','Alex',name],['WireBot','TestBot001'])
  chat('player list','Carpet (0)','Carpet (0)')
- for cmd in ['stop','kill','hotbar 1']:
+ complete('/player '+name+' ',['shadow','respawn','wakeUp'])
+ for cmd in ['stop','kill','hotbar 1','shadow']:
   chat('player WireBot '+cmd,'No manageable','No manageable Carpet player named WireBot')
  print('PASS other player cannot list or control owner bot')
 if mode=='admin':

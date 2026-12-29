@@ -227,7 +227,9 @@ public final class CarpetFakeCommands {
                 String comment = profile.has("annotation") ? profile.get("annotation").getAsString() : "";
                 String line = name + " " + groups + " " + comment;
                 if (filter != null && !line.toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT))) continue;
-                source.sendSuccess(() -> Component.literal(line), false);
+                var action = CarpetOrgPlayerActionPresentation.profileName(profile.getAsJsonObject("script_action"),
+                    CarpetOrgTranslations.forSource(source));
+                source.sendSuccess(() -> Component.literal(line).append(" ").append(action), false);
                 count++;
             }
             return count;

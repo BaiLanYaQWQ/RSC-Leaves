@@ -45,12 +45,12 @@ abstract class CarpetOrgHiddenEngine {
     abstract AABB footprint();
     abstract CompletableFuture<Void> tick();
 
-    List<Component> info() {
-        return List.of(localized("carpet-org-addition.command.playerAction." + name() + ".info", "%s is planting", player.getDisplayName()));
+    List<Component> info(CarpetOrgTranslations text) {
+        return List.of(text.message("carpet-org-addition.command.playerAction." + name() + ".info", "%s is planting", player.getDisplayName()));
     }
 
     static MutableComponent localized(String key, String fallback, Object... args) {
-        return Component.translatableWithFallback(key, fallback, args);
+        return CarpetOrgTranslations.forSource(null).message(key, fallback, args);
     }
 
     static Component coordinates(BlockPos pos) {

@@ -1,0 +1,25 @@
+"""Use a disposable offline loopback 26.3 server with OP CarpetTester and en_us.
+Set config/carpetorgaddition/carpet-org-addition.json to
+{"player_action_max_sorting_items":2,"custom_command_name":{"playerAction":["playerAction","pa"],"mail":"parcel","navigate":["navigate","nav"]}}
+Run from the checkout root using python3 -B -u notes/testplugin/compat_fake_org_wire.py PORT.
+"""
+import compat_fake_shadow as wire
+
+
+check = wire.check
+wire.op = wire.login(wire.admin)
+try:
+    check("player OrgProbe spawn", "OrgProbe spawned")
+    check("pa OrgProbe craft one oak_log", "craft_inventory")
+    check("playerAction OrgProbe info", "carpet-org-addition.command.playerAction.craft.info", "is crafting")
+    check("carpet language zh_cn", "zh_cn")
+    check("pa OrgProbe info", "正在合成")
+    check("carpet language en_us", "en_us")
+    check("pa OrgProbe sorting oak_log or oak_planks at 1 2 3 4 5 6", "sorting")
+    check("pa OrgProbe sorting oak_log or oak_planks or stone at 1 2 3 4 5 6", "command.")
+    check("pa OrgProbe stop", "OrgProbe stop")
+    print("PASS Org action aliases, field limits and localized action info")
+finally:
+    check("carpet language en_us", "en_us")
+    check("player OrgProbe kill")
+    wire.close(wire.op)

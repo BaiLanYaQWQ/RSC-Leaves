@@ -267,7 +267,7 @@ public final class CarpetOrgMail {
     }
 
     private static Component button(String label, String command) {
-        return Component.literal(label).withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand(command)));
+        return Component.literal(label).withStyle(style -> style.withClickEvent(new ClickEvent.RunCommand(CarpetOrgCommandSettings.rewriteCommand(command))));
     }
 
     private static int list(CommandSourceStack source, ServerPlayer actor) throws IOException {

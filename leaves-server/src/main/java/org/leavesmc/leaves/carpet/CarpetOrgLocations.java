@@ -153,7 +153,8 @@ public final class CarpetOrgLocations {
 
     static Component line(CarpetOrgWaypointStore.Waypoint waypoint) {
         var label = Component.literal("[" + waypoint.name() + "]").withStyle(style -> style
-            .withClickEvent(new net.minecraft.network.chat.ClickEvent.RunCommand("/navigate waypoint " + StringArgumentType.escapeIfRequired(waypoint.name())))
+            .withClickEvent(new net.minecraft.network.chat.ClickEvent.RunCommand(CarpetOrgCommandSettings.rewriteCommand(
+                "/navigate waypoint " + StringArgumentType.escapeIfRequired(waypoint.name()))))
             .withHoverEvent(new HoverEvent.ShowText(Component.literal(waypoint.creator() + " " + waypoint.comment()))));
         var row = Component.empty().append(label).append(" ").append(dimensionName(waypoint.dimension())).append(" ")
             .append(coordinates(waypoint.position(), color(waypoint.dimension())));
