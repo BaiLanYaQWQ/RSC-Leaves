@@ -6,10 +6,12 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Prediction;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import org.bukkit.craftbukkit.entity.CraftItem;
+import org.bukkit.craftbukkit.inventory.CraftItemStack;
 
 import java.io.IOException;
 import java.util.List;
@@ -20,11 +22,29 @@ import java.util.UUID;
  * drafts. Include the remaining throws in that same save. Each subsequent player save
  * acknowledges one world effect, including Paper's inventory return on cancellation.
  */
-final class CarpetOrgMenuDrops {
+public final class CarpetOrgMenuDrops implements java.util.function.Consumer<org.bukkit.entity.Item> {
     private static final String KEY = "leaves:carpet_org_menu_drops";
     private static final ScopedValue<ServerPlayer> DELIVERING = ScopedValue.newInstance();
 
-    private CarpetOrgMenuDrops() {}
+    private final ServerPlayer viewer;
+    private final UUID entityId;
+    private ItemEntity spawned;
+
+    private CarpetOrgMenuDrops(ServerPlayer viewer, UUID entityId) {
+        this.viewer = viewer;
+        this.entityId = entityId;
+    }
+
+    @Override public void accept(org.bukkit.entity.Item item) {
+        spawned = ((CraftItem) item).getHandle();
+        spawned.setUUID(entityId);
+    }
+
+    /** Only this specific throw may retain Paper's leftover, even during a nested drop event. */
+    public void holdCancelled(org.bukkit.entity.Player actor, ItemEntity entity, org.bukkit.inventory.ItemStack remainder) {
+        if (viewer.getBukkitEntity() != actor || spawned != entity) return;
+        CarpetOrgInventoryData.hold(viewer, CraftItemStack.asNMSCopy(remainder));
+    }
 
     static boolean pending(ServerPlayer player) {
         return player.getBukkitEntity().getPersistentDataContainer().getRaw().containsKey(KEY);
@@ -106,7 +126,7 @@ final class CarpetOrgMenuDrops {
                 origin(player, here);
                 if (!here.equals(queue)) persist(player, here);
                 var stack = ItemStack.CODEC.parse(ops, entry.get("item")).getOrThrow();
-                player.drop(stack, true, Prediction.SERVER_ONLY, true, item -> ((CraftItem) item).getHandle().setUUID(id));
+                player.drop(stack, true, Prediction.SERVER_ONLY, true, new CarpetOrgMenuDrops(player, id));
             }
             // Paper may cancel and return the stack. Keep that inventory and its receipt
             // together. Never put an emitted entry back into the live queue on save failure.

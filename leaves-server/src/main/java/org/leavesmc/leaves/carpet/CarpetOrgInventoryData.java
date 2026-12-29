@@ -31,6 +31,10 @@ public final class CarpetOrgInventoryData {
         return player.containerMenu instanceof CarpetOrgMailDraft || player.containerMenu instanceof CarpetFakeOfflineInventory;
     }
 
+    static void hold(ServerPlayer player, ItemStack remainder) {
+        if (!remainder.isEmpty()) PENDING.computeIfAbsent(player, ignored -> new ArrayList<>()).add(remainder);
+    }
+
     public static void load(ServerPlayer player, ValueInput input) {
         var items = new ArrayList<>(input.read(CURSOR, ItemStack.OPTIONAL_CODEC.listOf()).orElseGet(List::of));
         var descriptors = input.read(CarpetOrgItemShadows.NATIVE, CompoundTag.CODEC.listOf()).orElseGet(List::of);

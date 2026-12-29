@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 20:55:00 +0800
+Subject: [PATCH] Carpet Org preserve cancelled menu drop remainders
+
+Hand the unreturned quantity to a committed menu throw when the inventory is full.
+
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index 9eaef1be80104dcc37f5987bf87f35eaa5136b6a..014b398a854d93f069abf804bbf661e889fce725 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -882,7 +882,10 @@
+                         player.getInventory().setItemInMainHand(inHandItem);
+                     } else {
+                         // Fallback
+-                        player.getInventory().addItem(drop.getItemStack());
++                        var leftover = player.getInventory().addItem(drop.getItemStack());
++                        if (!leftover.isEmpty() && entityOperation instanceof org.leavesmc.leaves.carpet.CarpetOrgMenuDrops delivery) {
++                            delivery.holdCancelled(player, entity, leftover.get(0));
++                        }
+                     }
+                     return null;
+                 }
