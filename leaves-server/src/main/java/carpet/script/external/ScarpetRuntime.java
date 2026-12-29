@@ -270,6 +270,7 @@ public final class ScarpetRuntime {
             Carpet.ruleChanged(server.createCommandSourceStack(), "scriptsAppStore", org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.scriptsAppStore);
             Carpet.ruleChanged(server.createCommandSourceStack(), "commandScriptACE", org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.commandScriptACE);
             runtime.scriptServer().initializeForWorld();
+            if (!runtime.closing) ScarpetNativeEvents.ready = true;
             return null;
         }).exceptionally(failure -> {
             CarpetScriptServer.LOG.error("Scarpet initialization failed", failure);
@@ -1105,6 +1106,7 @@ public final class ScarpetRuntime {
     }
 
     public static void close(MinecraftServer server) {
+        ScarpetNativeEvents.ready = false;
         beginShutdown(server, () -> {
         });
     }
