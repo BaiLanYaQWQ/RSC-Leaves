@@ -40,8 +40,12 @@ public final class CarpetUpdateSuppression {
     }
 
     public static boolean ignoreUpwards() {
-        return LeavesConfig.modify.oldMC.updater.redstoneIgnoreUpwardsUpdate
-            || GeneralCompatConfig.dustTrapdoorReintroduced || GeneralCompatConfig.simpleUpdateSkipper;
+        // The TIS trapdoor rule only changes dust survival and wire connections.
+        return ignoreDiodeSupportUpdate() || GeneralCompatConfig.dustTrapdoorReintroduced;
+    }
+
+    public static boolean ignoreDiodeSupportUpdate() {
+        return LeavesConfig.modify.oldMC.updater.redstoneIgnoreUpwardsUpdate || GeneralCompatConfig.simpleUpdateSkipper;
     }
 
     public static Component lockedMessage(net.minecraft.server.level.ServerPlayer player) {

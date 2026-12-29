@@ -9,7 +9,9 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DiodeBlock;
 import net.minecraft.world.level.block.ObserverBlock;
+import net.minecraft.world.level.block.RedstoneWireBlock;
 import net.minecraft.world.level.block.RepeaterBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.ticks.LevelChunkTicks;
@@ -22,6 +24,8 @@ final class PhaseFourRedstoneTest {
     private static final String HALF = "repeaterHalfDelay";
     private static final String OBSERVER = "observerNoDetection";
     private static final String UPWARDS = "redstoneDustRepeaterComparatorIgnoreUpwardsStateUpdate";
+    private static final String SKIPPER = "simpleUpdateSkipper";
+    private static final String TRAPDOOR = "dustTrapdoorReintroduced";
     private final PhaseOneTest rules;
     private final ServerLevel level = MinecraftServer.getServer().overworld();
     private final BlockPos pos;
@@ -43,6 +47,8 @@ final class PhaseFourRedstoneTest {
         try {
             updater.redstoneIgnoreUpwardsUpdate = false;
             rules.set(UPWARDS, false);
+            rules.set(SKIPPER, false);
+            rules.set(TRAPDOOR, false);
             rules.set(OBSERVER, false);
             for (boolean enabled : List.of(false, true)) {
                 rules.set(HALF, enabled);
@@ -61,7 +67,13 @@ final class PhaseFourRedstoneTest {
                 updater.redstoneIgnoreUpwardsUpdate = leaves;
                 for (boolean carpet : List.of(false, true)) {
                     rules.set(UPWARDS, carpet);
-                    support(leaves || carpet);
+                    for (boolean skipper : List.of(false, true)) {
+                        rules.set(SKIPPER, skipper);
+                        for (boolean trapdoor : List.of(false, true)) {
+                            rules.set(TRAPDOOR, trapdoor);
+                            support(leaves || carpet || skipper, leaves || skipper || trapdoor);
+                        }
+                    }
                 }
             }
         } finally {
@@ -111,8 +123,9 @@ final class PhaseFourRedstoneTest {
         clear();
     }
 
-    private void support(boolean ignore) {
+    private void support(boolean ignoreDiode, boolean oldWireConnection) {
         for (var block : List.of(Blocks.REDSTONE_WIRE, Blocks.REPEATER, Blocks.COMPARATOR)) {
+            boolean ignore = ignoreDiode || block == Blocks.REDSTONE_WIRE && oldWireConnection;
             var state = block.defaultBlockState();
             check(shape(state, Direction.DOWN, Blocks.STONE) == state, "solid support " + state);
             var result = shape(state, Direction.DOWN, Blocks.AIR);
@@ -121,6 +134,12 @@ final class PhaseFourRedstoneTest {
         }
         var locked = Blocks.REPEATER.defaultBlockState().setValue(RepeaterBlock.LOCKED, true);
         check(!shape(locked, Direction.EAST, Blocks.AIR).getValue(RepeaterBlock.LOCKED), "horizontal lock update skipped");
+        var trapdoor = Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.OPEN, true);
+        put(pos.east(), trapdoor);
+        put(pos.east().above(), Blocks.REDSTONE_WIRE.defaultBlockState());
+        var wire = shape(Blocks.REDSTONE_WIRE.defaultBlockState(), Direction.EAST, Blocks.OAK_TRAPDOOR);
+        check(wire.getValue(RedstoneWireBlock.EAST).isConnected() != oldWireConnection, "open trapdoor wire connection");
+        clear();
     }
 
     private BlockState shape(BlockState state, Direction side, Block neighbor) {
@@ -149,7 +168,7 @@ final class PhaseFourRedstoneTest {
     }
 
     private void clear() {
-        for (var at : List.of(pos, pos.north(), pos.below())) put(at, Blocks.AIR.defaultBlockState());
+        for (var at : List.of(pos, pos.north(), pos.below(), pos.east().above(), pos.east())) put(at, Blocks.AIR.defaultBlockState());
         level.getBlockTicks().clearArea(new BoundingBox(pos));
     }
 
