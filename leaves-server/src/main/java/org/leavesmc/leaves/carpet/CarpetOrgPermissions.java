@@ -65,7 +65,7 @@ public final class CarpetOrgPermissions {
     }
 
     static List<String> nodes() {
-        return DEFAULTS.keySet().stream().filter(node -> (CarpetOrgFinder.hidden() || !node.equals("finder.worldEater")) && !node.equals("playerAction.player.bedrock.ai")).sorted().toList();
+        return DEFAULTS.keySet().stream().filter(node -> CarpetOrgFinder.hidden() || !node.equals("finder.worldEater") && !node.equals("playerAction.player.bedrock.ai")).sorted().toList();
     }
 
     static Map<String, String> read(Path file) {

@@ -59,7 +59,8 @@ final class CarpetOrgHiddenInventory {
                 player.setItemInHand(hand, candidate);
                 return true;
             }
-            if (GeneralCompatConfig.fakePlayerShulkerBoxItemHandling && CarpetOrgGameplay.isShulkerBox(candidate))
+            if (GeneralCompatConfig.fakePlayerShulkerBoxItemHandling && CarpetOrgGameplay.isShulkerBox(candidate)
+                    && !CarpetOrgShulker.isOpenedShulker(player, candidate))
                 boxes.add(candidate);
         }
         for (ItemStack box : boxes) {
@@ -90,7 +91,8 @@ final class CarpetOrgHiddenInventory {
                 player.getInventory().setChanged();
                 return true;
             }
-            if (GeneralCompatConfig.fakePlayerShulkerBoxItemHandling && CarpetOrgGameplay.isShulkerBox(candidate))
+            if (GeneralCompatConfig.fakePlayerShulkerBoxItemHandling && CarpetOrgGameplay.isShulkerBox(candidate)
+                    && !CarpetOrgShulker.isOpenedShulker(player, candidate))
                 boxes.add(candidate);
         }
         for (ItemStack box : boxes) {

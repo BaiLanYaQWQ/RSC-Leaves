@@ -2,6 +2,7 @@ package leavestest;
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.InteractionHand;
@@ -16,6 +17,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.piston.PistonBaseBlock;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
 import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
@@ -49,6 +52,7 @@ final class CompatFakeActionTest {
             rules.set("commandPlayerAction", "ops");
             pathfinding();
             plant();
+            bedrock();
             rules.set("fakePlayerMaxItemOperationCount", 1);
             rules.set("fakePlayerActionKeepItem", true);
             actor.getInventory().setItem(10, new ItemStack(Items.OAK_LOG, 4));
@@ -147,6 +151,61 @@ final class CompatFakeActionTest {
                 harvests++;
                 if (cancelHarvest) event.setCancelled(true);
             }
+        }
+    }
+
+    private void bedrock() throws Exception {
+        String cube = "bedrock cuboid 9 223 7 9 223 7";
+        if (!org.leavesmc.leaves.carpet.CarpetOrgFinder.hidden()) {
+            check(command(cube) == 0, "hidden bedrock disabled");
+            return;
+        }
+        var level = actor.level();
+        var foundation = new BlockPos(9, 223, 7);
+        var up = foundation.above();
+        var blocks = new java.util.LinkedHashMap<BlockPos, net.minecraft.world.level.block.state.BlockState>();
+        var veto = new Veto();
+        veto.cancelInteract = false;
+        Bukkit.getPluginManager().registerEvents(veto, JavaPlugin.getProvidingPlugin(getClass()));
+        try {
+            for (var pos : BlockPos.betweenClosed(foundation.offset(-1, 0, -1), foundation.offset(1, 2, 1))) {
+                blocks.put(pos.immutable(), level.getBlockState(pos));
+                level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
+            }
+            level.setBlock(foundation, Blocks.BEDROCK.defaultBlockState(), 2 | 16);
+            var down = Blocks.PISTON.defaultBlockState().setValue(PistonBaseBlock.FACING, Direction.DOWN);
+            level.setBlock(up, down, 2 | 16);
+            if (!io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.allowPermanentBlockBreakExploits) {
+                check(!down.triggerEvent(level, up, 1, Direction.UP.get3DDataValue())
+                    && level.getBlockState(foundation).is(Blocks.BEDROCK), "unrelated retraction remains protected");
+            }
+            level.setBlock(up, Blocks.AIR.defaultBlockState(), 2 | 16);
+            actor.getInventory().setItem(11, new ItemStack(Items.PISTON, 5));
+            actor.getInventory().setItem(12, new ItemStack(Items.LEVER, 2));
+            check(command("bedrock cylinder 9 223 7 1 2 true true") == 1 && command("info") == 1, "hidden cylinder");
+            String saved = actor.carpetActions.save();
+            actor.carpetActions.stop();
+            actor.carpetActions.load(saved);
+            var spec = actor.carpetActions.get().bedrock();
+            check(spec != null && spec.ai() && spec.recycle() && spec.selection().center().equals(foundation)
+                && spec.selection().radius() == 1 && spec.selection().height() == 2, "bedrock cylinder persistence");
+            actor.carpetActions.tick();
+            check(command(cube) == 1, "hidden cuboid");
+            actor.carpetActions.tick();
+            check(veto.places == 1 && level.getBlockState(up).isAir() && level.getBlockState(foundation).is(Blocks.BEDROCK),
+                "bedrock placement veto");
+            veto.cancelPlace = false;
+            actor.carpetActions.tick();
+            check(level.getBlockState(up).is(Blocks.PISTON) && level.getBlockState(up).getValue(PistonBaseBlock.FACING) == Direction.UP,
+                "bedrock piston placement");
+            check(command("stop") == 1, "stop bedrock");
+            Bukkit.getLogger().info("[FAKE] PASS bedrock regions, job persistence, placement veto and unrelated piston protection");
+        } finally {
+            HandlerList.unregisterAll(veto);
+            actor.carpetActions.stop();
+            actor.getInventory().clearContent();
+            blocks.forEach((pos, state) -> level.setBlock(pos, state, 2 | 16));
+            level.clearBlockEvents(BoundingBox.fromCorners(foundation.offset(-1, 0, -1), foundation.offset(1, 2, 1)));
         }
     }
 

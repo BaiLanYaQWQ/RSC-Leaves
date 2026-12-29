@@ -67,9 +67,21 @@ public final class CarpetFakeActions {
         }
     }
 
+    public record Bedrock(CarpetOrgHiddenBedrockSelection selection, boolean ai, boolean recycle) {}
+
     public record Action(String kind, List<Filter> filters, int index, String name, Holder<Enchantment> enchantment,
                          boolean dropOther, boolean moreContainer, boolean voidTrade, Vec3 selected, Vec3 other,
-                         Librarian librarian) {
+                         Librarian librarian, Bedrock bedrock) {
+        public Action(String kind, List<Filter> filters, int index, String name, Holder<Enchantment> enchantment, boolean dropOther,
+                      boolean moreContainer, boolean voidTrade, Vec3 selected, Vec3 other, Librarian librarian) {
+            this(kind, filters, index, name, enchantment, dropOther, moreContainer, voidTrade, selected, other, librarian, null);
+        }
+
+        static Action bedrock(CarpetOrgHiddenBedrockSelection selection, boolean ai, boolean recycle) {
+            return new Action("bedrock", List.of(), 0, "", null, false, false, false, Vec3.ZERO, Vec3.ZERO, null,
+                new Bedrock(selection, ai, recycle));
+        }
+
         public Action(String kind, List<Filter> filters, int index, String name, Holder<Enchantment> enchantment, boolean dropOther, boolean moreContainer, boolean voidTrade, Vec3 selected, Vec3 other) {
             this(kind, filters, index, name, enchantment, dropOther, moreContainer, voidTrade, selected, other, null);
         }
@@ -112,6 +124,12 @@ public final class CarpetFakeActions {
         if (action.kind.equals("plant")) {
             if (CarpetOrgFinder.hidden()) hidden = new CarpetOrgHiddenPlant(bot);
             else action = Action.simple("stop", List.of());
+        }
+        if (action.bedrock != null) {
+            if (CarpetOrgFinder.hidden()) {
+                var spec = action.bedrock;
+                hidden = new CarpetOrgHiddenBedrock(bot, spec.selection(), spec.ai(), spec.recycle());
+            } else action = Action.simple("stop", List.of());
         }
         current = action;
         timer = 0;

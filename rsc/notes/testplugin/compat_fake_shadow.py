@@ -144,8 +144,9 @@ def run():
         check("carpet realPlayerControlDisabled false")
 
 
-op = login(admin)
-try:
-    run()
-finally:
-    close(op)
+if __name__ == "__main__":
+    op = login(admin)
+    try:
+        run()
+    finally:
+        close(op)

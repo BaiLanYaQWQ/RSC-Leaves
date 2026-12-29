@@ -47,6 +47,15 @@ public final class CarpetFakeActionCommands {
                 return actor != null && actor.carpetActions.goTo(entity.blockPosition(), entity) ? 1 : 0;
             })));
             player.then(go);
+            var bedrock = Commands.literal("bedrock");
+            bedrock.then(Commands.literal("cuboid").then(Commands.argument("from", BlockPosArgument.blockPos())
+                    .then(Commands.argument("to", BlockPosArgument.blockPos()).executes(context -> bedrock(context, false, false, false))
+                            .then(options(false)))));
+            bedrock.then(Commands.literal("cylinder").then(Commands.argument("center", BlockPosArgument.blockPos())
+                    .then(Commands.argument("radius", IntegerArgumentType.integer(1, 1024))
+                            .then(Commands.argument("height", IntegerArgumentType.integer(1, 1024)).executes(context -> bedrock(context, true, false, false))
+                                    .then(options(true))))));
+            player.then(bedrock);
         }
         player.then(Commands.literal("stop").executes(context -> assign(context, CarpetFakeActions.Action.simple("stop", List.of()))));
         player.then(Commands.literal("info").executes(context -> {
@@ -177,6 +186,24 @@ public final class CarpetFakeActionCommands {
 
     static boolean permitted(CommandSourceStack source) {
         return !(source.getPlayer() instanceof ServerBot) && CarpetCommandPermissions.canUse(source, GeneralCompatConfig.commandPlayerAction);
+    }
+
+    private static com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack, Boolean> options(boolean cylinder) {
+        return Commands.argument("ai", BoolArgumentType.bool()).requires(source -> CarpetOrgPermissions.allowed(source, "playerAction.player.bedrock.ai")).executes(context -> bedrock(context, cylinder, BoolArgumentType.getBool(context, "ai"), false))
+                .then(Commands.argument("timedMaterialRecycling", BoolArgumentType.bool()).executes(context ->
+                        bedrock(context, cylinder, BoolArgumentType.getBool(context, "ai"), BoolArgumentType.getBool(context, "timedMaterialRecycling"))));
+    }
+
+    private static int bedrock(CommandContext<CommandSourceStack> context, boolean cylinder, boolean ai, boolean recycle)
+            throws CommandSyntaxException {
+        var area = cylinder ? CarpetOrgHiddenBedrockSelection.cylinder(BlockPosArgument.getBlockPos(context, "center"),
+                IntegerArgumentType.getInteger(context, "radius"), IntegerArgumentType.getInteger(context, "height"))
+            : CarpetOrgHiddenBedrockSelection.cuboid(BlockPosArgument.getBlockPos(context, "from"), BlockPosArgument.getBlockPos(context, "to"));
+        int result = assign(context, CarpetFakeActions.Action.bedrock(area, ai, recycle));
+        var sender = context.getSource().getPlayer();
+        if (result > 0 && sender != null) sender.sendOverlayMessage(CarpetOrgHiddenEngine.localized(
+            "carpet-org-addition.command.playerAction.bedrock.share", "Please do not share the automated bedrock-breaking functionality with others"));
+        return result;
     }
 
     private static int assign(CommandContext<CommandSourceStack> context, CarpetFakeActions.Action action) {

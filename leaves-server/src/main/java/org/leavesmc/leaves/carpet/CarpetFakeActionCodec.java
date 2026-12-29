@@ -65,6 +65,10 @@ public final class CarpetFakeActionCodec {
         if (action.enchantment() != null)
             data.addProperty("enchantment", action.enchantment().unwrapKey().orElseThrow().identifier().toString());
         if (action.librarian() != null) writeLibrarian(data, action.librarian());
+        if (action.bedrock() != null) {
+            var spec = action.bedrock();
+            data = spec.selection().write(spec.ai(), spec.recycle());
+        }
         JsonObject result = new JsonObject();
         result.add(key, data);
         return result;
@@ -72,6 +76,14 @@ public final class CarpetFakeActionCodec {
 
     public static CarpetFakeActions.Action read(JsonObject record, CommandBuildContext access) throws CommandSyntaxException {
         if (record.isEmpty()) return CarpetFakeActions.Action.simple("stop", List.of());
+        if (record.has("name") && record.get("name").isJsonPrimitive()) {
+            String kind = record.get("name").getAsString().toLowerCase(java.util.Locale.ROOT);
+            if (kind.equals("goto") || kind.equals("plant") || kind.equals("bedrock")) {
+                JsonObject named = new JsonObject();
+                named.add(kind, record.has("data") ? record.getAsJsonObject("data") : new JsonObject());
+                record = named;
+            }
+        }
         if (record.size() != 1) throw new IllegalArgumentException("An Org action has exactly one kind");
         var entry = record.entrySet().iterator().next();
         String key = entry.getKey();
@@ -101,6 +113,13 @@ public final class CarpetFakeActionCodec {
             }
             case "empty", "fill", "rename", "stonecutting", "enchanting" ->
                     filters.add(filter(data.get("item").getAsString(), access));
+            case "bedrock" -> {
+                if (!CarpetOrgFinder.hidden()) return CarpetFakeActions.Action.simple("stop", List.of());
+                var selection = CarpetOrgHiddenBedrockSelection.read(data);
+                return selection == null ? CarpetFakeActions.Action.simple("stop", List.of())
+                    : CarpetFakeActions.Action.bedrock(selection, data.has("ai") && data.get("ai").getAsBoolean(),
+                        data.has("timed_material_recycling") && data.get("timed_material_recycling").getAsBoolean());
+            }
             case "plant" -> {
                 if (!CarpetOrgFinder.hidden()) return CarpetFakeActions.Action.simple("stop", List.of());
             }
