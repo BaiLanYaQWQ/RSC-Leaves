@@ -9,6 +9,14 @@ import compat_fake_shadow as wire
 check = wire.check
 wire.op = wire.login(wire.admin)
 try:
+    check("carpet commandCustomCommandPermissionLevel ops", "commandCustomCommandPermissionLevel")
+    try:
+        check('customCommandPermissionLevel set "carpet:pa" 2', "playerAction")
+        check('customCommandPermissionLevel remove "minecraft:playerAction"', "playerAction")
+        check('customCommandPermissionLevel set "carpet:customCommandPermissionLevel" 0', "cannot modify")
+    finally:
+        check("carpet commandCustomCommandPermissionLevel false", "commandCustomCommandPermissionLevel")
+    print("PASS Org aliases and namespaces share one permission override, including self-protection")
     check("player OrgProbe spawn", "OrgProbe spawned")
     check("carpet:pa OrgProbe craft one oak_log", "craft_inventory")
     check("minecraft:pa OrgProbe info", "is crafting")
