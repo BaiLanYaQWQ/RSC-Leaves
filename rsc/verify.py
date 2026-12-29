@@ -60,6 +60,25 @@ def jdk(tool):
     return path
 
 
+def carpet_defaults(text):
+    # Generated general.yml has four sections with one scalar per line. Keep the
+    # original serialized value so quoting and string-vs-boolean changes show up.
+    result = {}
+    section = None
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        if line in ('carpet:', 'ams:', 'org:', 'tis:'):
+            section = line[:-1]
+            continue
+        field = re.fullmatch(r'  (\w+): (.+)', line)
+        require(section and field, f'Unexpected generated Carpet setting {line!r}')
+        name = section + '.' + field[1]
+        require(name not in result, f'Duplicate Carpet setting {name}')
+        result[name] = field[2]
+    return result
+
+
 def compile_probes(root, jar):
     # Use exactly the API, Minecraft classes and libraries from the tested artifact.
     libraries = root / 'classpath'
@@ -278,7 +297,11 @@ anticheat:
             require('    leaves-carpet-full-scarpet: true\n' in leaves, 'Full mode must be available when opted in')
             require('update-checker:\n  enabled: false\n' in paper, 'Paper startup checker enabled')
             require('  fakePlayerAutoFish: false\n' in rules, 'Default Carpet file missing')
-        print('PASS empty world, generated defaults, clean shutdown', flush=True)
+            sample = carpet_defaults((RSC / 'server/carpet-general.yml.sample').read_text(encoding='utf8'))
+            live = carpet_defaults(rules)
+            changed = sorted(name for name in live.keys() | sample.keys() if live.get(name) != sample.get(name))
+            require(len(live) == 487 and not changed, f'Generated {len(live)} Carpet settings, differences {changed}')
+        print('PASS empty world, all 487 independent defaults, clean shutdown', flush=True)
 
     def full(self):
         for mode in ('logs', 'tick', 'tis'):
