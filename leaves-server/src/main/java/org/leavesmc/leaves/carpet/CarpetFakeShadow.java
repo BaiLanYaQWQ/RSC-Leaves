@@ -99,7 +99,7 @@ public final class CarpetFakeShadow {
                 || !target.getBukkitEntity().isPersistent() || org.spigotmc.SpigotConfig.disablePlayerDataSaving
                 || server.getPlayerList().getPlayer(target.getUUID()) != target || server.isSingleplayerOwner(target.nameAndId())
                 || !server.getBotList().canShadow(target.getScoreboardName()) || busy(target.nameAndId())
-                || target.connection.connection.handleConnectionDisconnectOnNextTick) return false;
+                || !target.connection.isAcceptingMessages() || target.connection.connection.handleConnectionDisconnectOnNextTick) return false;
         var session = new CarpetFakeShadow(source, target);
         if (SESSIONS.putIfAbsent(session.owner.id(), session) != null) return false;
         boolean accepted = false;

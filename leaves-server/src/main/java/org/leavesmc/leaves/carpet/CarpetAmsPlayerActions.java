@@ -162,9 +162,10 @@ public final class CarpetAmsPlayerActions {
         final boolean console;
         final String name;
         final int interval, perTick, slot;
+        final boolean continuous;
         int delay, remaining;
 
-        Task(CommandSourceStack source, String name, int count, int delay, int interval, int perTick, int slot) {
+        Task(CommandSourceStack source, String name, int count, int delay, int interval, int perTick, int slot, boolean continuous) {
             this.initiator = new WeakReference<>(source.getPlayer());
             this.console = source.getPlayer() == null;
             this.name = name;
@@ -173,6 +174,7 @@ public final class CarpetAmsPlayerActions {
             this.interval = interval;
             this.perTick = perTick;
             this.slot = slot;
+            this.continuous = continuous;
         }
 
         boolean authorized(ServerPlayer target) {
@@ -183,7 +185,13 @@ public final class CarpetAmsPlayerActions {
         }
     }
 
-    static boolean schedule(CommandSourceStack source, ServerPlayer player, String name, int count, int delay, int interval, int perTick, int slot) {
+    public static boolean isContinuousUseActive(ServerPlayer player) {
+        var actions = ACTIVE.get(player);
+        var use = actions == null ? null : actions.tasks.get("use");
+        return use != null && use.continuous;
+    }
+
+    static boolean schedule(CommandSourceStack source, ServerPlayer player, String name, int count, int delay, int interval, int perTick, int slot, boolean continuous) {
         if (player.isDeadOrDying() || player.isSpectator()) return false;
         var actions = ACTIVE.computeIfAbsent(player, ignored -> new CarpetAmsPlayerActions());
         String key = switch (name) {
@@ -193,7 +201,7 @@ public final class CarpetAmsPlayerActions {
             case "mine" -> "attack";
             default -> name;
         };
-        Task previous = actions.tasks.put(key, new Task(source, name, count, delay, interval, perTick, slot));
+        Task previous = actions.tasks.put(key, new Task(source, name, count, delay, interval, perTick, slot, continuous));
         if (previous != null) actions.end(player, key);
         return true;
     }

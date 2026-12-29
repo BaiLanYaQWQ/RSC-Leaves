@@ -172,7 +172,7 @@ public final class CarpetPlayerCommand {
         var action = literal(name).requires(CarpetPlayerCommand::canUseNative)
             .executes(ctx -> schedule(ctx, name, action(name), 1, 0, 1))
             .then(literal("once").executes(ctx -> schedule(ctx, name, action(name), 1, 0, 1)))
-            .then(literal("continuous").executes(ctx -> schedule(ctx, name, action(name), -1, 0, 1)))
+            .then(literal("continuous").executes(ctx -> schedule(ctx, name, action(name), -1, 0, 1, true)))
             .then(literal("interval").then(argument("ticks", IntegerArgumentType.integer(1)).executes(ctx -> {
                 int ticks = IntegerArgumentType.getInteger(ctx, "ticks");
                 return schedule(ctx, name, action(name), -1, ticks - 1, ticks);
@@ -226,13 +226,18 @@ public final class CarpetPlayerCommand {
 
     private static int schedule(CommandContext<CommandSourceStack> ctx, String name, AbstractBotAction<?> action,
                                 int count, int delay, int interval) {
+        return schedule(ctx, name, action, count, delay, interval, false);
+    }
+
+    private static int schedule(CommandContext<CommandSourceStack> ctx, String name, AbstractBotAction<?> action,
+                                int count, int delay, int interval, boolean continuous) {
         action.setDoNumber(count);
         action.setStartDelayTick(delay);
         // Leaves stores the number of whole ticks to skip, not the period.
         action.setDoIntervalTick(interval - 1);
         return dispatch(ctx, name, bot -> bot.scheduleCarpetAction(action, ctx.getSource().getBukkitSender()),
             player -> CarpetAmsPlayerActions.schedule(ctx.getSource(), player, name, count, delay, interval, action.getCarpetPerTick(),
-                action instanceof ServerDropAction drop ? drop.getSelectedSlot() : ServerDropAction.MAIN_HAND));
+                action instanceof ServerDropAction drop ? drop.getSelectedSlot() : ServerDropAction.MAIN_HAND, continuous));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> look() {
