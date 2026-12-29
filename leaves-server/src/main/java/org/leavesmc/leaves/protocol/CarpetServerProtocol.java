@@ -12,7 +12,9 @@ import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 import org.leavesmc.leaves.LeavesConfig;
 import org.leavesmc.leaves.LeavesLogger;
+import org.leavesmc.leaves.carpet.CarpetAsyncCommandResults;
 import org.leavesmc.leaves.carpet.CarpetClientCommandResult;
+import org.leavesmc.leaves.carpet.CarpetScriptCommand;
 import org.leavesmc.leaves.carpet.CarpetRuleRegistry;
 import org.leavesmc.leaves.carpet.CarpetTranslations;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
@@ -49,6 +51,7 @@ public class CarpetServerProtocol implements LeavesProtocol {
 
     @ProtocolHandler.PlayerJoin
     public static void onPlayerJoin(ServerPlayer player) {
+        if (CarpetScriptCommand.fullEnabled()) carpet.script.external.ScarpetRuntime.onJoin(player);
         if (!LeavesConfig.protocol.leavesCarpetSupport) return;
         CompoundTag data = new CompoundTag();
         data.putString(HI, VERSION);
@@ -57,6 +60,9 @@ public class CarpetServerProtocol implements LeavesProtocol {
 
     @ProtocolHandler.PlayerLeave
     public static void onPlayerLeave(ServerPlayer player) {
+        if (CarpetScriptCommand.fullEnabled() && !player.level().getServer().isStopped()) {
+            carpet.script.external.ScarpetRuntime.onLeave(player, net.minecraft.network.chat.Component.translatable("multiplayer.disconnect.generic"));
+        }
         clients.computeIfPresent(player.getUUID(), (id, session) -> session.player == player ? null : session);
     }
 
@@ -131,14 +137,27 @@ public class CarpetServerProtocol implements LeavesProtocol {
 
     private static void respond(ServerPlayer player, String id, String command, boolean legacyRule) {
         var result = new CarpetClientCommandResult(player, legacyRule);
-        try {
+        try (var pending = CarpetAsyncCommandResults.open()) {
             player.connection.performCarpetCommand(command, result);
+            var completion = pending.completionFuture();
+            if (!completion.isDone() || completion.isCompletedExceptionally()) {
+                var server = player.level().getServer();
+                completion.whenComplete((unused, failure) -> server.execute(() -> {
+                    if (failure != null) result.fail("Command failed");
+                    sendCommandResult(player, id, result);
+                }));
+                return;
+            }
         } catch (IllegalArgumentException invalid) {
             result.fail(invalid.getMessage());
         } catch (RuntimeException unexpected) {
             LeavesLogger.LOGGER.warn("Carpet command failed for {}", player.getScoreboardName(), unexpected);
             result.fail("Command failed");
         }
+        sendCommandResult(player, id, result);
+    }
+
+    private static void sendCommandResult(ServerPlayer player, String id, CarpetClientCommandResult result) {
         if (!online(player) || !hasClient(player)) return;
         CompoundTag response = new CompoundTag();
         response.put("clientCommand", result.snapshot(id));
@@ -146,6 +165,7 @@ public class CarpetServerProtocol implements LeavesProtocol {
     }
 
     public static void refreshSessions() {
+        CarpetScriptCommand.refresh();
         if (!LeavesConfig.protocol.leavesCarpetSupport) {
             clients.clear();
         } else {

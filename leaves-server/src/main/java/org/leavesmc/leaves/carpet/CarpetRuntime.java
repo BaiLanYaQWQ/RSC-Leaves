@@ -29,11 +29,13 @@ public final class CarpetRuntime {
 
     static void start() {
         CarpetLoggerProtocol.refreshConfiguredDefaults(true);
+        CarpetScriptCommand.refresh();
         started = true;
     }
 
     public static void tick(MinecraftServer server) {
         if (!started) return;
+        if (CarpetScriptCommand.fullEnabled()) carpet.script.external.ScarpetRuntime.globalTick(server);
         CarpetServerClock.refresh(server);
         CarpetPerimeterInfoCommand.tick(server);
         CarpetCreeperCommand.tick(server);
@@ -44,6 +46,9 @@ public final class CarpetRuntime {
     public static void shutdown() {
         if (!started) return;
         started = false;
+        var server = MinecraftServer.getServer();
+        CarpetCommandContextContinuations.shutdown(server);
+        carpet.script.external.ScarpetRuntime.close(server);
         org.leavesmc.leaves.carpet.api.LeavesCarpetApi.shutdown();
         CarpetPerimeterInfoCommand.reset();
         CarpetCreeperCommand.reset();

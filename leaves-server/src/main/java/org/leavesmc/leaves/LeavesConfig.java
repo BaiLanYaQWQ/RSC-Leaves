@@ -1050,6 +1050,9 @@ public final class LeavesConfig {
         @GlobalConfig("leaves-carpet-support")
         public boolean leavesCarpetSupport = false;
 
+        @GlobalConfig(value = "leaves-carpet-full-scarpet", lock = true)
+        public boolean fullScarpet = true;
+
         @GlobalConfig(value = "rei-server-protocol", validator = ReiValidator.class)
         public boolean reiServerProtocol = false;
 

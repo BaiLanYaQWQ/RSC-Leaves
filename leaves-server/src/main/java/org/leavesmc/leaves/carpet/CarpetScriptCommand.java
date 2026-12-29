@@ -6,12 +6,14 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import org.leavesmc.leaves.LeavesConfig;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 import org.leavesmc.leaves.carpet.script.Context;
 import org.leavesmc.leaves.carpet.script.LeavesScriptHost;
@@ -23,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.WeakHashMap;
 import java.util.function.Supplier;
 
 import static com.mojang.brigadier.arguments.StringArgumentType.getString;
@@ -31,6 +34,10 @@ import static net.minecraft.commands.Commands.literal;
 
 /** Local, synchronous Scarpet. A new dispatcher starts with no loaded apps. */
 public final class CarpetScriptCommand {
+    // DedicatedServer loads leaves.yml after constructing the first command tree.
+    // Do not hold on to dispatchers replaced by a data pack reload.
+    private static final Map<CommandDispatcher<CommandSourceStack>, CommandBuildContext> TREES = new WeakHashMap<>();
+    private static volatile boolean full;
     private final Map<String, LeavesScriptHost> apps = new TreeMap<>();
     private final LeavesScriptHost global = new LeavesScriptHost(null);
 
@@ -45,8 +52,63 @@ public final class CarpetScriptCommand {
             && (source.source instanceof MinecraftServer || source.getEntity() instanceof ServerPlayer player && source.source == player.commandSource());
     }
 
-    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+    public static boolean fullEnabled() {
+        return full && LeavesConfig.protocol.leavesCarpetSupport;
+    }
+
+    public static boolean canExecuteFull(CommandSourceStack source) {
+        if (!fullEnabled() || !enabled(source)) return false;
+        if (!Commands.LEVEL_GAMEMASTERS.check(source.permissions())
+                || !CarpetCommandPermissions.canUse(source, GeneralCompatConfig.commandScriptACE)) return false;
+        if (source.source instanceof MinecraftServer) return true;
+        if (!(source.getEntity() instanceof ServerPlayer player)) return false;
+        return source.source == player.commandSource()
+            || source.source instanceof CarpetClientCommandResult result && result.player() == player;
+    }
+
+    public static synchronized void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
+        TREES.put(dispatcher, context);
         new CarpetScriptCommand().install(dispatcher);
+        if (fullEnabled()) installFull(dispatcher, context);
+    }
+
+    public static synchronized void refresh() {
+        boolean next = LeavesConfig.protocol.leavesCarpetSupport && LeavesConfig.protocol.fullScarpet;
+        if (next == full) return;
+        full = next;
+        TREES.forEach((dispatcher, context) -> {
+            var replacement = new CommandDispatcher<CommandSourceStack>();
+            new CarpetScriptCommand().install(replacement);
+            if (full) installFull(replacement, context);
+            var tree = replacement.getRoot().getChild("script");
+            for (var label : List.of("script", "minecraft:script")) {
+                var installed = dispatcher.getRoot().getChild(label);
+                if (installed == null || installed.getRedirect() != null) continue;
+                List.copyOf(installed.getChildren()).forEach(child -> installed.removeCommand(child.getName()));
+                tree.getChildren().forEach(installed::addChild);
+            }
+        });
+    }
+
+    private static void installFull(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
+        CommandDispatcher<CommandSourceStack> nativeTree = new CommandDispatcher<>();
+        carpet.script.ScriptCommand.register(nativeTree, context);
+        var root = dispatcher.getRoot().getChild("script");
+        List.copyOf(root.getChildren()).forEach(child -> root.removeCommand(child.getName()));
+        for (var entry : nativeTree.getRoot().getChild("script").getChildren()) {
+            var command = entry.createBuilder().requires(source -> canExecuteFull(source) && entry.canUse(source));
+            entry.getChildren().forEach(command::then);
+            root.addChild(command.build());
+        }
+        root.addChild(literal("list").executes(ctx -> {
+            var modules = carpet.script.external.ScarpetRuntime.of(ctx.getSource().getServer()).loadedApps();
+            return message(ctx.getSource(), "script.apps", modules.isEmpty()
+                    ? translations(ctx.getSource()).tr("script.empty") : String.join(", ", modules));
+        }).build());
+        var load = root.getChild("load");
+        var alias = literal("load_app").requires(CarpetScriptCommand::canExecuteFull);
+        load.getChildren().forEach(alias::then);
+        root.addChild(alias.build());
     }
 
     private void install(CommandDispatcher<CommandSourceStack> dispatcher) {

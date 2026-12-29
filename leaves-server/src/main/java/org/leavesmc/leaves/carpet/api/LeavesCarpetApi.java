@@ -1,6 +1,9 @@
 // Adapted from Lophine 211e647. Keep the published plugin signatures in leaves-api.
 package org.leavesmc.leaves.carpet.api;
 
+import carpet.script.CarpetExpression;
+import carpet.script.exception.InternalExpressionException;
+import carpet.script.external.ScarpetRuntime;
 import fun.bm.lophine.api.carpet.CarpetApi;
 import fun.bm.lophine.api.carpet.CarpetRule;
 import fun.bm.lophine.api.carpet.CarpetRuleChangeEvent;
@@ -131,5 +134,24 @@ public final class LeavesCarpetApi implements CarpetApi {
     @Override
     public void unregisterScarpetFunctions(Plugin owner) {
         extensions.unregister(Objects.requireNonNull(owner, "owner"), false);
+    }
+
+    public static void attach(MinecraftServer server, CarpetExpression expression) {
+        for (var entry : get(server).extensions.snapshot()) {
+            if (expression.getExpr().getFunctionNames().contains(entry.functionName())) {
+                throw new InternalExpressionException("Scarpet extension name conflict: " + entry.functionName());
+            }
+            expression.getExpr().addImpureFunction(entry.functionName(), arguments -> {
+                if (!ScarpetRuntime.of(server).isInterpreterThread()) {
+                    throw new InternalExpressionException("Plugin Scarpet functions require the interpreter thread");
+                }
+                var result = entry.invoke(new ScarpetValues().arguments(arguments));
+                try {
+                    return new ScarpetValues().nativeValue(ScarpetRuntime.await(result));
+                } catch (RuntimeException failure) {
+                    throw new InternalExpressionException("Scarpet extension " + entry.functionName() + " failed: " + failure);
+                }
+            });
+        }
     }
 }

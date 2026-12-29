@@ -1,0 +1,274 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 15:11:02 +0800
+Subject: [PATCH] Carpet Scarpet command continuations
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/commands/Commands.java b/net/minecraft/commands/Commands.java
+index a98b1c3f6a50817fa75b0a10eaa5088a059fe1bf..29cb31eaab26b9d6a6e2ea34a19c34c5b1c9a8a2 100644
+--- a/net/minecraft/commands/Commands.java
++++ b/net/minecraft/commands/Commands.java
+@@ -321,7 +321,7 @@ public class Commands {
+             PerfCommand.register(this.dispatcher);
+             org.leavesmc.leaves.carpet.CarpetPlayerCommand.register(this.dispatcher);
+             org.leavesmc.leaves.carpet.CarpetProfileCommand.register(this.dispatcher);
+-            org.leavesmc.leaves.carpet.CarpetScriptCommand.register(this.dispatcher);
++            org.leavesmc.leaves.carpet.CarpetScriptCommand.register(this.dispatcher, context);
+             org.leavesmc.leaves.carpet.CarpetRuntime.register(this.dispatcher, context);
+             SaveAllCommand.register(this.dispatcher);
+             SaveOffCommand.register(this.dispatcher);
+@@ -500,6 +500,17 @@ public class Commands {
+             int forkLimit = gameRules.get(GameRules.MAX_COMMAND_FORKS);
+ 
+             try (ExecutionContext<CommandSourceStack> executionContext = new ExecutionContext<>(chainLimit, forkLimit, Profiler.get())) {
++                if (org.leavesmc.leaves.carpet.CarpetScriptCommand.fullEnabled()) {
++                    org.leavesmc.leaves.carpet.CarpetCommandContextContinuations.configure(context, executionContext, () -> {
++                        var previous = CURRENT_EXECUTION_CONTEXT.get();
++                        CURRENT_EXECUTION_CONTEXT.set(executionContext);
++                        try {
++                            executionContext.runCommandQueue();
++                        } finally {
++                            CURRENT_EXECUTION_CONTEXT.set(previous);
++                        }
++                    });
++                }
+                 CURRENT_EXECUTION_CONTEXT.set(executionContext);
+                 config.accept(executionContext);
+                 executionContext.runCommandQueue();
+diff --git a/net/minecraft/commands/ExecutionCommandSource.java b/net/minecraft/commands/ExecutionCommandSource.java
+index 6279b4b929bf45b0cb2f73388c31d2f9d42f67cc..a81dc7cc57b5da4a928f648199b939e7213754d1 100644
+--- a/net/minecraft/commands/ExecutionCommandSource.java
++++ b/net/minecraft/commands/ExecutionCommandSource.java
+@@ -29,6 +29,10 @@ public interface ExecutionCommandSource<T extends ExecutionCommandSource<T>> ext
+     }
+ 
+     static <T extends ExecutionCommandSource<T>> ResultConsumer<T> resultConsumer() {
+-        return (context, success, result) -> context.getSource().callback().onResult(success, result);
++        return (context, success, result) -> {
++            if (context.getSource() instanceof CommandSourceStack source
++                && org.leavesmc.leaves.carpet.CarpetAsyncCommandResults.consumeImmediate(source, success, result)) return;
++            context.getSource().callback().onResult(success, result);
++        };
+     }
+ }
+diff --git a/net/minecraft/commands/execution/ExecutionContext.java b/net/minecraft/commands/execution/ExecutionContext.java
+index d78935546eb15a1788ed12bfa37e652333c4a556..b8a28a2568ad8a95791383445d994d25682e47cd 100644
+--- a/net/minecraft/commands/execution/ExecutionContext.java
++++ b/net/minecraft/commands/execution/ExecutionContext.java
+@@ -27,6 +27,51 @@ public class ExecutionContext<T> implements AutoCloseable {
+     private final Deque<CommandQueueEntry<T>> commandQueue = Queues.newArrayDeque();
+     private final List<CommandQueueEntry<T>> newTopCommands = new ObjectArrayList<>();
+     private int currentFrameDepth;
++    private java.util.function.Consumer<Runnable> carpetScheduler;
++    private Runnable carpetContinuation;
++    private volatile boolean carpetPaused;
++    private volatile boolean carpetFinished;
++    private boolean carpetCloseRequested, carpetClosed;
++    private final java.util.concurrent.CompletableFuture<Integer> carpetCompletion = new java.util.concurrent.CompletableFuture<>();
++
++    public void carpetConfigureContinuation(final java.util.function.Consumer<Runnable> scheduler, final Runnable continuation) {
++        this.carpetScheduler = scheduler; this.carpetContinuation = continuation;
++    }
++
++    public java.util.concurrent.CompletableFuture<Integer> carpetCompletion() { return this.carpetCompletion.copy(); }
++
++    public void carpetSuspend(final java.util.concurrent.CompletableFuture<?> pending) {
++        if (this.carpetScheduler == null || this.carpetFinished) return;
++        if (pending.isCompletedExceptionally()) { pending.whenComplete((unused, failure) -> this.carpetFail(failure)); return; }
++        if (pending.isDone()) return;
++        this.carpetPaused = true;
++        pending.whenComplete((unused, failure) -> {
++            try {
++                this.carpetScheduler.accept(() -> {
++                    if (this.carpetFinished) return;
++                    if (failure != null) { this.carpetFail(failure); return; }
++                    this.carpetPaused = false;
++                    try { this.carpetContinuation.run(); }
++                    catch (Throwable problem) { this.carpetFail(problem); }
++                });
++            } catch (Throwable problem) { this.carpetFail(problem); }
++        });
++    }
++
++    public void carpetFail(final Throwable failure) {
++        this.carpetFinished = true; this.carpetPaused = false;
++        synchronized (this.commandQueue) { this.commandQueue.clear(); this.newTopCommands.clear(); }
++        try { this.carpetCloseNow(); }
++        finally { this.carpetCompletion.completeExceptionally(failure); }
++    }
++
++    private void carpetFinish() {
++        if (this.carpetScheduler == null && !this.carpetCloseRequested) return;
++        if (this.carpetFinished) return;
++        this.carpetFinished = true;
++        try { if (this.carpetCloseRequested) this.carpetCloseNow(); this.carpetCompletion.complete(0); }
++        catch (Throwable failure) { this.carpetCompletion.completeExceptionally(failure); throw failure; }
++    }
+ 
+     public ExecutionContext(final int commandLimit, final int forkLimit, final ProfilerFiller profiler) {
+         this.commandLimit = commandLimit;
+@@ -37,13 +82,15 @@ public class ExecutionContext<T> implements AutoCloseable {
+ 
+     private static <T extends ExecutionCommandSource<T>> Frame createTopFrame(final ExecutionContext<T> context, final CommandResultCallback frameResult) {
+         if (context.currentFrameDepth == 0) {
+-            return new Frame(0, frameResult, context.commandQueue::clear);
++            return new Frame(0, frameResult, context::carpetClearQueue);
+         }
+ 
+         int reentrantFrameDepth = context.currentFrameDepth + 1;
+         return new Frame(reentrantFrameDepth, frameResult, context.frameControlForDepth(reentrantFrameDepth));
+     }
+ 
++    private void carpetClearQueue() { synchronized (this.commandQueue) { this.commandQueue.clear(); } }
++
+     public static <T extends ExecutionCommandSource<T>> void queueInitialFunctionCall(
+         final ExecutionContext<T> context, final InstantiatedFunction<T> function, final T sender, final CommandResultCallback functionReturn
+     ) {
+@@ -67,6 +114,7 @@ public class ExecutionContext<T> implements AutoCloseable {
+     }
+ 
+     public void queueNext(final CommandQueueEntry<T> entry) {
++        synchronized (this.commandQueue) {
+         if (this.newTopCommands.size() + this.commandQueue.size() > 10000000) {
+             this.handleQueueOverflow();
+         }
+@@ -74,12 +122,15 @@ public class ExecutionContext<T> implements AutoCloseable {
+         if (!this.queueOverflow) {
+             this.newTopCommands.add(entry);
+         }
++        }
+     }
+ 
+     public void discardAtDepthOrHigher(final int depthToDiscard) {
++        synchronized (this.commandQueue) {
+         while (!this.commandQueue.isEmpty() && this.commandQueue.peek().frame().depth() >= depthToDiscard) {
+             this.commandQueue.removeFirst();
+         }
++        }
+     }
+ 
+     public Frame.FrameControl frameControlForDepth(final int depthToDiscard) {
+@@ -87,6 +138,7 @@ public class ExecutionContext<T> implements AutoCloseable {
+     }
+ 
+     public void runCommandQueue() {
++        if (this.carpetFinished || this.carpetPaused) return;
+         this.pushNewCommands();
+ 
+         while (true) {
+@@ -95,13 +147,17 @@ public class ExecutionContext<T> implements AutoCloseable {
+                 break;
+             }
+ 
+-            CommandQueueEntry<T> command = this.commandQueue.pollFirst();
++            CommandQueueEntry<T> command;
++            synchronized (this.commandQueue) { command = this.commandQueue.pollFirst(); }
+             if (command == null) {
++                this.carpetFinish();
+                 return;
+             }
+ 
+             this.currentFrameDepth = command.frame().depth();
+             command.execute(this);
++            if (this.carpetPaused) { this.pushNewCommands(); return; }
++            if (this.carpetFinished) return;
+             if (this.queueOverflow) {
+                 LOGGER.error("Command execution stopped due to command queue overflow (max {})", 10000000);
+                 break;
+@@ -111,14 +167,17 @@ public class ExecutionContext<T> implements AutoCloseable {
+         }
+ 
+         this.currentFrameDepth = 0;
++        this.carpetFinish();
+     }
+ 
+     private void pushNewCommands() {
++        synchronized (this.commandQueue) {
+         for (int i = this.newTopCommands.size() - 1; i >= 0; i--) {
+             this.commandQueue.addFirst(this.newTopCommands.get(i));
+         }
+ 
+         this.newTopCommands.clear();
++        }
+     }
+ 
+     public void tracer(final @Nullable TraceCallbacks tracer) {
+@@ -130,7 +189,7 @@ public class ExecutionContext<T> implements AutoCloseable {
+     }
+ 
+     public ProfilerFiller profiler() {
+-        return this.profiler;
++        return this.carpetScheduler == null ? this.profiler : net.minecraft.util.profiling.Profiler.get();
+     }
+ 
+     public int forkLimit() {
+@@ -143,6 +202,15 @@ public class ExecutionContext<T> implements AutoCloseable {
+ 
+     @Override
+     public void close() {
++        this.carpetCloseRequested = true;
++        if (this.carpetPaused && !this.carpetFinished) return;
++        if (!this.carpetFinished) this.carpetFinish();
++        this.carpetCloseNow();
++    }
++
++    private void carpetCloseNow() {
++        if (this.carpetClosed) return;
++        this.carpetClosed = true;
+         if (this.tracer != null) {
+             this.tracer.close();
+         }
+diff --git a/net/minecraft/commands/execution/tasks/ExecuteCommand.java b/net/minecraft/commands/execution/tasks/ExecuteCommand.java
+index cfdb2c3e6c91dc8ac1d81a95b6a9de4fa1be175c..b807bbc7567ad7802b7b6ecacc594dad7b0491ca 100644
+--- a/net/minecraft/commands/execution/tasks/ExecuteCommand.java
++++ b/net/minecraft/commands/execution/tasks/ExecuteCommand.java
+@@ -25,15 +25,42 @@ public class ExecuteCommand<T extends ExecutionCommandSource<T>> implements Unbo
+     public void execute(final T sender, final ExecutionContext<T> context, final Frame frame) {
+         context.profiler().push(() -> "execute " + this.commandInput);
+ 
+-        try {
++        if (!org.leavesmc.leaves.carpet.CarpetScriptCommand.fullEnabled()) {
++            try {
++                context.incrementCost();
++                int result = ContextChain.runExecutable(this.executionContext, sender, ExecutionCommandSource.resultConsumer(), this.modifiers.isForked());
++                TraceCallbacks tracer = context.tracer();
++                if (tracer != null) tracer.onReturn(frame.depth(), this.commandInput, result);
++            } catch (CommandSyntaxException failure) {
++                sender.handleError(failure, this.modifiers.isForked(), context.tracer());
++            } finally {
++                context.profiler().pop();
++            }
++            return;
++        }
++
++        try (var carpetCommandResults = org.leavesmc.leaves.carpet.CarpetAsyncCommandResults.open()) {
+             context.incrementCost();
+-            int result = ContextChain.runExecutable(this.executionContext, sender, ExecutionCommandSource.resultConsumer(), this.modifiers.isForked());
++            var carpetOwner = sender instanceof net.minecraft.commands.CommandSourceStack source ? source.getEntity() : null;
++            var carpetNativeCommand = carpet.script.external.ScarpetNativeWork.observeNative(carpetOwner, () -> {
++                try { return ContextChain.runExecutable(this.executionContext, sender, ExecutionCommandSource.resultConsumer(), this.modifiers.isForked()); }
++                catch (CommandSyntaxException failure) {
++                    if (sender instanceof net.minecraft.commands.CommandSourceStack source) org.leavesmc.leaves.carpet.CarpetAsyncCommandResults.consumeImmediate(source, false, 0);
++                    sender.handleError(failure, this.modifiers.isForked(), context.tracer()); return 0;
++                }
++            });
++            org.leavesmc.leaves.carpet.CarpetAsyncCommandResults.trackContext(carpetNativeCommand);
+             TraceCallbacks tracer = context.tracer();
+-            if (tracer != null) {
+-                tracer.onReturn(frame.depth(), this.commandInput, result);
++            var carpetActualResult = carpetCommandResults.traceFuture(sender, this.modifiers.isForked());
++            if (carpetActualResult == null) carpetActualResult = carpetNativeCommand;
++            if (tracer != null && carpetActualResult != null) {
++                var carpetTrace = carpetActualResult.thenApply(actual -> {
++                    synchronized (tracer) { tracer.onReturn(frame.depth(), this.commandInput, actual); }
++                    return 0;
++                });
++                org.leavesmc.leaves.carpet.CarpetAsyncCommandResults.trackContext(carpetTrace);
+             }
+-        } catch (CommandSyntaxException e) {
+-            sender.handleError(e, this.modifiers.isForked(), context.tracer());
++            context.carpetSuspend(carpetCommandResults.completionFuture());
+         } finally {
+             context.profiler().pop();
+         }
