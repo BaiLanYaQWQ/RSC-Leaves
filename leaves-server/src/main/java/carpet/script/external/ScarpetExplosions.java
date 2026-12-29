@@ -2,6 +2,8 @@
 package carpet.script.external;
 
 import carpet.script.CarpetContext;
+import carpet.script.CarpetEventServer.Event;
+import carpet.script.CarpetScriptServer;
 import carpet.script.argument.Vector3Argument;
 import carpet.script.exception.InternalExpressionException;
 import carpet.script.value.EntityValue;
@@ -20,6 +22,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * VM entry: actual Native explosion, damage continuations and audience packets finish before returning.
@@ -29,6 +32,38 @@ public final class ScarpetExplosions {
             .add(new ExplosionParticleInfo(ParticleTypes.POOF, 0.5F, 1.0F)).add(new ExplosionParticleInfo(ParticleTypes.SMOKE, 1.0F, 1.0F)).build();
 
     private ScarpetExplosions() {
+    }
+
+    /** One decision per native explosion. Callers send sound, particles and knockback only after the real result. */
+    public static boolean defer(ServerExplosion explosion, boolean fire, Runnable proceed) {
+        if (!ScarpetNativeEvents.enabled() || !Event.EXPLOSION.isNeeded()) return false;
+        var level = explosion.level();
+        var server = level.getServer();
+        if (!ScarpetRuntime.nativeEventsAllowed(server)) return false;
+        Entity source = explosion.getDirectSourceEntity();
+        var decision = ScarpetRuntime.captureEvent(() -> Event.EXPLOSION.onExplosion(level, source,
+                explosion::getIndirectSourceEntity, explosion.center(), explosion.radius(), fire,
+                List.of(), List.of(), explosion.getBlockInteraction()));
+        var actual = decision.handle((cancelled, failure) -> {
+            if (failure != null) CarpetScriptServer.LOG.error("Scarpet explosion decision failed", failure);
+            return Boolean.TRUE.equals(cancelled);
+        }).thenCompose(ScarpetRuntime.captureNativeFunction(cancelled ->
+                ScarpetRuntime.atGlobalFuture(server, () -> {
+                    if (cancelled || server.getLevel(level.dimension()) != level) {
+                        explosion.wasCanceled = true;
+                        return CompletableFuture.<Void>completedFuture(null);
+                    }
+                    return ScarpetNativeWork.<Void>observeNative(source, () -> {
+                        proceed.run();
+                        return null;
+                    });
+                }))).thenCompose(result -> result);
+        ScarpetNativeWork.record(actual);
+        ScarpetNativeWork.trackNative(server, actual).exceptionally(failure -> {
+            CarpetScriptServer.LOG.error("Scarpet deferred explosion failed", failure);
+            return null;
+        });
+        return true;
     }
 
     public static Value create(CarpetContext context, List<Value> args) {
@@ -66,8 +101,7 @@ public final class ScarpetExplosions {
                     return attacker;
                 }
             };
-            int count = explosion.explode();
-            if (!explosion.wasCanceled) {
+            explosion.carpetExplode(count -> {
                 var particle = explosion.isSmall() ? ParticleTypes.EXPLOSION : ParticleTypes.EXPLOSION_EMITTER;
                 for (var player : world.players()) {
                     if (player.distanceToSqr(center) >= 4096.0) continue;
@@ -76,7 +110,7 @@ public final class ScarpetExplosions {
                             center, power, count, impulse, particle, SoundEvents.GENERIC_EXPLODE,
                             PARTICLES, source == null || !source.isSilent()));
                 }
-            }
+            });
             return (Void) null;
         }));
         ScarpetRuntime.await(ScarpetNativeWork.trackNative(context.server(), observed));

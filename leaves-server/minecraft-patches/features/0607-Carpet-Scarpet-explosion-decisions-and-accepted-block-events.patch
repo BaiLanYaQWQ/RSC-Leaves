@@ -1,0 +1,165 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 16:34:20 +0800
+Subject: [PATCH] Carpet Scarpet explosion decisions and accepted block events
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 52cd3c0481d5a58eb6e5ed812234f2c798667750..95070239dbf048cfe0544c7dfcf10f963cc6bc43 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -2115,29 +2115,25 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+         Vec3 center = new Vec3(x, y, z);
+         ServerExplosion explosion = new ServerExplosion(this, source, damageSource, damageCalculator, center, r, fire, blockInteraction);
+         if (configurator != null) configurator.accept(explosion); // Paper - Allow explosions to damage source
+-        int blockCount = explosion.explode();
+-        // CraftBukkit start
+-        if (explosion.wasCanceled) {
+-            return explosion;
+-        }
+-        // CraftBukkit end
+-        ParticleOptions explosionParticle = explosion.isSmall() ? smallExplosionParticles : largeExplosionParticles;
++        // Leaves - deferred Scarpet explosions own the audience packet until the native effect completes
++        explosion.carpetExplode(blockCount -> {
++            ParticleOptions explosionParticle = explosion.isSmall() ? smallExplosionParticles : largeExplosionParticles;
+ 
+-        double radius = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.explosionPacketRange;
+-        if (!Double.isFinite(radius) || radius < 0.0D) radius = 64.0D;
+-        double radiusSquared = radius * radius;
+-        for (ServerPlayer player : this.players) {
+-            if (player.distanceToSqr(center) < radiusSquared) {
+-                Optional<Vec3> playerKnockback = Optional.ofNullable(explosion.getHitPlayers().get(player));
+-                player.connection
+-                    .send(
+-                        new ClientboundExplodePacket(
+-                            center, r, blockCount, playerKnockback, explosionParticle, explosionSound, blockParticles, source == null || !source.isSilent()
+-                        )
+-                    );
++            double radius = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.explosionPacketRange;
++            if (!Double.isFinite(radius) || radius < 0.0D) radius = 64.0D;
++            double radiusSquared = radius * radius;
++            for (ServerPlayer player : this.players) {
++                if (player.distanceToSqr(center) < radiusSquared) {
++                    Optional<Vec3> playerKnockback = Optional.ofNullable(explosion.getHitPlayers().get(player));
++                    player.connection
++                        .send(
++                            new ClientboundExplodePacket(
++                                center, r, blockCount, playerKnockback, explosionParticle, explosionSound, blockParticles, source == null || !source.isSilent()
++                            )
++                        );
++                }
+             }
+-        }
+-
++        });
+         return explosion; // CraftBukkit
+     }
+ 
+diff --git a/net/minecraft/world/item/BlockItem.java b/net/minecraft/world/item/BlockItem.java
+index 9df306012c1f57cfa4de79ced557ae5b2aec9caa..53d68e6e72dde09681a9d05db3aaf0fa693b6523 100644
+--- a/net/minecraft/world/item/BlockItem.java
++++ b/net/minecraft/world/item/BlockItem.java
+@@ -129,7 +129,7 @@ public class BlockItem extends Item {
+             // Paper end - Reset placed block on exception
+                         // Leaves end - we dot not need this
+             placedState.getBlock().setPlacedBy(level, pos, placedState, player, itemStack);
+-            if (player instanceof ServerPlayer serverPlayer && carpet.script.external.ScarpetNativeEvents.enabled() && carpet.script.CarpetEventServer.Event.PLAYER_PLACES_BLOCK.isNeeded()) carpet.script.CarpetEventServer.Event.PLAYER_PLACES_BLOCK.onBlockPlaced(serverPlayer, pos, updatedPlaceContext.getHand(), itemStack.copy());
++            if (player instanceof ServerPlayer serverPlayer && !((net.minecraft.server.level.ServerLevel) level).captureBlockStates && carpet.script.external.ScarpetNativeEvents.enabled() && carpet.script.CarpetEventServer.Event.PLAYER_PLACES_BLOCK.isNeeded()) carpet.script.CarpetEventServer.Event.PLAYER_PLACES_BLOCK.onBlockPlaced(serverPlayer, pos, updatedPlaceContext.getHand(), itemStack.copy());
+             // CraftBukkit start - special case for handling block placement with water lilies, frog spawn and snow buckets
+             if (player != null && (this instanceof PlaceOnWaterBlockItem || this instanceof SolidBucketItem)) {
+                 org.bukkit.event.block.BlockPlaceEvent placeEvent = org.bukkit.craftbukkit.event.CraftEventFactory.callBlockPlaceEvent((net.minecraft.server.level.ServerLevel) level, player, updatedPlaceContext.getHand(), previousState, pos);
+diff --git a/net/minecraft/world/item/ItemStack.java b/net/minecraft/world/item/ItemStack.java
+index d645fb39ea87543d6a233d7d70eb04033479d2e7..ecfd3da612185d044d629ee8135a7b6f3c8bc43b 100644
+--- a/net/minecraft/world/item/ItemStack.java
++++ b/net/minecraft/world/item/ItemStack.java
+@@ -506,6 +506,11 @@ public final class ItemStack implements DataComponentHolder, ItemInstance, Chang
+                     }
+ 
+                     BlockPos placedPos = success.paperSuccessContext().placedPos();
++                    // Announce committed block placements only after Bukkit accepts the transaction.
++                    if (placedPos != null && usedItem instanceof BlockItem && player instanceof net.minecraft.server.level.ServerPlayer actor
++                        && carpet.script.external.ScarpetNativeEvents.enabled() && carpet.script.CarpetEventServer.Event.PLAYER_PLACES_BLOCK.isNeeded()) {
++                        carpet.script.CarpetEventServer.Event.PLAYER_PLACES_BLOCK.onBlockPlaced(actor, placedPos, hand, stackBeforeUse);
++                    }
+                     // Leaves start - Carpet tools only run after successful placement and plugin checks
+                     if (placedPos != null && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.carpets
+                         && player instanceof net.minecraft.server.level.ServerPlayer carpetPlayer
+diff --git a/net/minecraft/world/level/ServerExplosion.java b/net/minecraft/world/level/ServerExplosion.java
+index 47c879b99c4299e06b45c04c609ba46144f15393..8e9a2e430450d70c02619f4ca0859403e4a5687d 100644
+--- a/net/minecraft/world/level/ServerExplosion.java
++++ b/net/minecraft/world/level/ServerExplosion.java
+@@ -575,6 +575,7 @@ public class ServerExplosion implements Explosion {
+                             this.hitPlayers.put(player, knockback);
+                         }
+ 
++                        if (this.carpetAffected != null) this.carpetAffected.add(entity);
+                         entity.onExplosionHit(this.source);
+                     }
+                 }
+@@ -617,6 +618,7 @@ public class ServerExplosion implements Explosion {
+             targetBlocks.add(((org.bukkit.craftbukkit.block.CraftBlock) bblock).getPosition());
+         }
+ 
++        this.carpetOutcome(this.wasCanceled ? List.of() : targetBlocks);
+         if (this.wasCanceled) {
+             return;
+         }
+@@ -656,7 +658,40 @@ public class ServerExplosion implements Explosion {
+         }
+     }
+ 
++    // Leaves start - Scarpet explosion decisions and pre-destruction snapshots
++    private @Nullable List<Entity> carpetAffected;
++
+     public int explode() {
++        return this.carpetExplode(null);
++    }
++
++    public int carpetExplode(java.util.function.@Nullable IntConsumer send) {
++        if (carpet.script.external.ScarpetNativeEvents.enabled()
++            && carpet.script.CarpetEventServer.Event.EXPLOSION.isNeeded()
++            && carpet.script.external.ScarpetExplosions.defer(this, this.fire, () -> this.carpetPerformExplosion(send))) return 0;
++        return this.carpetPerformExplosion(send);
++    }
++
++    private void carpetOutcome(List<BlockPos> blocks) {
++        if (this.carpetAffected == null) return;
++        List<Entity> entities = this.carpetAffected;
++        this.carpetAffected = null;
++        if (!carpet.script.external.ScarpetNativeEvents.enabled()) return;
++        var outcome = carpet.script.external.ScarpetRuntime.captureEvent(() ->
++            carpet.script.CarpetEventServer.Event.EXPLOSION_OUTCOME.onExplosion(this.level, this.source,
++                this::getIndirectSourceEntity, this.center, this.radius, this.fire, blocks, entities, this.blockInteraction));
++        carpet.script.external.ScarpetNativeWork.record(outcome);
++        outcome.exceptionally(failure -> {
++            carpet.script.CarpetScriptServer.LOG.error("Scarpet explosion outcome failed", failure);
++            return false;
++        });
++    }
++
++    private int carpetPerformExplosion(java.util.function.@Nullable IntConsumer send) {
++        if (carpet.script.external.ScarpetNativeEvents.enabled() && carpet.script.CarpetEventServer.Event.EXPLOSION_OUTCOME.isNeeded()) {
++            this.carpetAffected = new java.util.ArrayList<>();
++        }
++        // Leaves end - Scarpet
+         // Paper start - collision optimisations
+         this.blockCache = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+         this.chunkPosCache = new long[CHUNK_CACHE_WIDTH * CHUNK_CACHE_WIDTH];
+@@ -673,6 +708,8 @@ public class ServerExplosion implements Explosion {
+             profiler.push("explosion_blocks");
+             this.interactWithBlocks(toBlow);
+             profiler.pop();
++        } else {
++            this.carpetOutcome(List.of());
+         }
+ 
+         if (this.fire) {
+@@ -687,6 +724,7 @@ public class ServerExplosion implements Explosion {
+         this.mutablePos = null;
+         // Paper end - collision optimisations
+         if (this.carpetExplosionLogger != null) this.carpetExplosionLogger.finish(this.interactsWithBlocks() && !toBlow.isEmpty() && !this.wasCanceled);
++        if (!this.wasCanceled && send != null) send.accept(toBlow.size());
+         return toBlow.size();
+     }
+ 
