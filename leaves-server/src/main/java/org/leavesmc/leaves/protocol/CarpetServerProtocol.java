@@ -20,6 +20,7 @@ import org.leavesmc.leaves.carpet.CarpetTranslations;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 import org.leavesmc.leaves.protocol.core.LeavesCustomPayload;
 import org.leavesmc.leaves.protocol.core.LeavesProtocol;
+import org.leavesmc.leaves.protocol.core.LeavesProtocolManager;
 import org.leavesmc.leaves.protocol.core.ProtocolHandler;
 import org.leavesmc.leaves.protocol.core.ProtocolUtils;
 
@@ -41,6 +42,9 @@ public class CarpetServerProtocol implements LeavesProtocol {
     private static final int MAX_COMMAND = 16_384;
     private static final int MAX_ID = 1_024;
 
+    // Main-thread lifecycle state. A vanilla client never acknowledges our HI.
+    private static boolean advertised;
+
     private record ClientSession(ServerPlayer player, String version) {}
     private static final Map<UUID, ClientSession> clients = new ConcurrentHashMap<>();
 
@@ -51,15 +55,17 @@ public class CarpetServerProtocol implements LeavesProtocol {
 
     @ProtocolHandler.PlayerJoin
     public static void onPlayerJoin(ServerPlayer player) {
-        if (LeavesConfig.protocol.leavesCarpetSupport) {
-            org.leavesmc.leaves.carpet.ams.AmsWelcomeMessage.sendAsync(player).exceptionally(failure -> {
-                if (!player.hasDisconnected()) LeavesLogger.LOGGER.warn("AMS welcome message was not delivered", failure);
-                return null;
-            });
-            org.leavesmc.leaves.carpet.ams.AmsManagementCommands.onJoin(player);
-            if (CarpetScriptCommand.fullEnabled()) carpet.script.external.ScarpetRuntime.onJoin(player);
-        }
         if (!LeavesConfig.protocol.leavesCarpetSupport) return;
+        org.leavesmc.leaves.carpet.ams.AmsWelcomeMessage.sendAsync(player).exceptionally(failure -> {
+            if (!player.hasDisconnected()) LeavesLogger.LOGGER.warn("AMS welcome message was not delivered", failure);
+            return null;
+        });
+        org.leavesmc.leaves.carpet.ams.AmsManagementCommands.onJoin(player);
+        if (CarpetScriptCommand.fullEnabled()) carpet.script.external.ScarpetRuntime.onJoin(player);
+        sendHi(player);
+    }
+
+    private static void sendHi(ServerPlayer player) {
         CompoundTag data = new CompoundTag();
         data.putString(HI, VERSION);
         ProtocolUtils.sendPayloadPacket(player, new CarpetPayload(data));
@@ -171,16 +177,26 @@ public class CarpetServerProtocol implements LeavesProtocol {
         ProtocolUtils.sendPayloadPacket(player, new CarpetPayload(response));
     }
 
+    /** Called after both config files have loaded, before the first player joins. */
+    public static void initializeSessions() {
+        advertised = LeavesConfig.protocol.leavesCarpetSupport;
+        AmsNetworkProtocol.initializeSessions();
+        CarpetScriptCommand.refresh();
+    }
+
     public static void refreshSessions() {
         CarpetScriptCommand.refresh();
         AmsNetworkProtocol.refreshSessions();
-        if (!LeavesConfig.protocol.leavesCarpetSupport) {
-            clients.clear();
-        } else {
-            clients.values().removeIf(session -> !online(session.player));
-            for (ServerPlayer player : MinecraftServer.getServer().getPlayerList().getPlayers()) {
-                if (!hasClient(player)) onPlayerJoin(player);
-            }
+        boolean enabled = LeavesConfig.protocol.leavesCarpetSupport;
+        if (!enabled) clients.clear();
+        else clients.values().removeIf(session -> !online(session.player));
+        if (advertised == enabled) return;
+        advertised = enabled;
+        var channels = Set.of(CarpetPayload.HELLO_ID.toString(), RulePayload.RULE_ID.toString());
+        for (ServerPlayer player : MinecraftServer.getServer().getPlayerList().getPlayers()) {
+            if (player.hasDisconnected()) continue;
+            LeavesProtocolManager.sendChannelUpdate(player, enabled, channels);
+            if (enabled) sendHi(player);
         }
     }
 

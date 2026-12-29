@@ -16,6 +16,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.Block;
 import org.leavesmc.leaves.protocol.core.LeavesProtocol;
+import org.leavesmc.leaves.protocol.core.LeavesProtocolManager;
 import org.leavesmc.leaves.protocol.core.ProtocolHandler;
 import org.leavesmc.leaves.protocol.core.ProtocolUtils;
 
@@ -130,11 +131,25 @@ public final class AmsNetworkProtocol implements LeavesProtocol {
         return NETWORK_RULES.contains(name) && !enabled && serverRunning && !java.util.Objects.equals(requested, ruleDefault);
     }
 
+    private static boolean advertised;
+
+    static void initializeSessions() {
+        advertised = enabled();
+    }
+
     public static void refreshSessions() {
+        boolean active = enabled();
+        if (advertised == active) return;
+        advertised = active;
         denyAll();
-        if (!enabled()) return;
         MinecraftServer server = MinecraftServer.getServer();
-        if (server != null && server.getPlayerList() != null) server.getPlayerList().getPlayers().forEach(AmsNetworkProtocol::requestHandshake);
+        if (server == null || server.getPlayerList() == null) return;
+        var channels = Set.of(CHANNEL.toString(), CHANNEL_V2.toString());
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (player.hasDisconnected()) continue;
+            LeavesProtocolManager.sendChannelUpdate(player, active, channels);
+            if (active) requestHandshake(player);
+        }
     }
 
     @ProtocolHandler.PlayerJoin

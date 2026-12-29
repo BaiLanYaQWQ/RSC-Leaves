@@ -321,8 +321,14 @@ public class LeavesProtocolManager {
                 set.add(key);
             }
         });
-        ProtocolUtils.sendBytebufPacket(player, Identifier.fromNamespaceAndPath("minecraft", "register"), buf -> {
-            for (String channel : set) {
+        sendChannelUpdate(player, true, set);
+    }
+
+    /** Advertise just the channels affected by a live protocol change. */
+    public static void sendChannelUpdate(ServerPlayer player, boolean register, Set<String> channels) {
+        Identifier id = Identifier.fromNamespaceAndPath("minecraft", register ? "register" : "unregister");
+        ProtocolUtils.sendBytebufPacket(player, id, buf -> {
+            for (String channel : channels) {
                 buf.writeBytes(channel.getBytes(StandardCharsets.US_ASCII));
                 buf.writeByte(0);
             }
