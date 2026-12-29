@@ -51,7 +51,14 @@ public class CarpetServerProtocol implements LeavesProtocol {
 
     @ProtocolHandler.PlayerJoin
     public static void onPlayerJoin(ServerPlayer player) {
-        if (CarpetScriptCommand.fullEnabled()) carpet.script.external.ScarpetRuntime.onJoin(player);
+        if (LeavesConfig.protocol.leavesCarpetSupport) {
+            org.leavesmc.leaves.carpet.ams.AmsWelcomeMessage.sendAsync(player).exceptionally(failure -> {
+                if (!player.hasDisconnected()) LeavesLogger.LOGGER.warn("AMS welcome message was not delivered", failure);
+                return null;
+            });
+            org.leavesmc.leaves.carpet.ams.AmsManagementCommands.onJoin(player);
+            if (CarpetScriptCommand.fullEnabled()) carpet.script.external.ScarpetRuntime.onJoin(player);
+        }
         if (!LeavesConfig.protocol.leavesCarpetSupport) return;
         CompoundTag data = new CompoundTag();
         data.putString(HI, VERSION);
@@ -166,6 +173,7 @@ public class CarpetServerProtocol implements LeavesProtocol {
 
     public static void refreshSessions() {
         CarpetScriptCommand.refresh();
+        AmsNetworkProtocol.refreshSessions();
         if (!LeavesConfig.protocol.leavesCarpetSupport) {
             clients.clear();
         } else {

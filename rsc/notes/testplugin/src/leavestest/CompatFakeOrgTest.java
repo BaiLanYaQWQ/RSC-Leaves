@@ -82,6 +82,7 @@ final class CompatFakeOrgTest {
             locations(player);
             utility(player);
             shulkers(player);
+            bundles(player);
             items(player);
             Bukkit.getLogger().info("[FAKE] PASS Org permissions, reach, hardness, enchantment compatibility and scoped channeling");
         } finally {
@@ -90,6 +91,63 @@ final class CompatFakeOrgTest {
             rules.set("maxBlockPlaceDistance", -1.0D);
             rules.set("maxBlockPlaceDistanceReferToEntity", false);
             PhaseTwoPlayer.remove(player);
+        }
+    }
+
+    private void bundles(ServerPlayer player) throws Exception {
+        var saved = player.getMainHandItem();
+        var bundle = new ItemStack(Items.BUNDLE);
+        int currentSlot = player.getInventory().getSelectedSlot();
+        boolean oldLeaves = net.minecraft.world.entity.ai.gossip.GossipType.MAJOR_POSITIVE.max == 100;
+        boolean oldCarpet = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.stackableDiscounts;
+        try {
+            player.setItemInHand(InteractionHand.MAIN_HAND, bundle);
+            rules.set("largeBundle", "9x3");
+            bundle.use(player.level(), player, InteractionHand.MAIN_HAND);
+            var menu = player.containerMenu;
+            check(menu.getType() == MenuType.GENERIC_9x3, "small bundle menu");
+            check(!menu.getSlot(0).mayPlace(new ItemStack(Items.BUNDLE)) && !menu.getSlot(0).mayPlace(new ItemStack(Items.SHULKER_BOX))
+                && menu.getSlot(0).mayPlace(new ItemStack(Items.APPLE)), "nested bundle restrictions");
+            menu.clicked(54 + currentSlot, 0, ContainerInput.PICKUP, player);
+            check(menu.getCarried().isEmpty() && player.getMainHandItem() == bundle, "bundle movement lock");
+            menu.setCarried(new ItemStack(Items.GOLD_INGOT, 3));
+            menu.clicked(4, 0, ContainerInput.PICKUP, player);
+            player.closeContainer();
+            rules.set("largeBundle", "9x6");
+            bundle.use(player.level(), player, InteractionHand.MAIN_HAND);
+            menu = player.containerMenu;
+            check(menu.getType() == MenuType.GENERIC_9x6 && menu.getSlot(4).getItem().getCount() == 3, "large bundle retained");
+            menu.setCarried(new ItemStack(Items.APPLE, 7));
+            menu.clicked(53, 0, ContainerInput.PICKUP, player);
+            player.closeContainer();
+            rules.set("largeBundle", "9x3");
+            bundle.use(player.level(), player, InteractionHand.MAIN_HAND);
+            menu = player.containerMenu;
+            check(menu.getType() == MenuType.GENERIC_9x6 && menu.getSlot(53).getItem().getCount() == 7, "bundle high slots");
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            check(!menu.stillValid(player), "detached bundle");
+            menu.clicked(53, 0, ContainerInput.PICKUP, player);
+            check(menu.getCarried().isEmpty() && menu.getSlot(53).getItem().getCount() == 7, "detached bundle clicks");
+            player.closeContainer();
+            var major = net.minecraft.world.entity.ai.gossip.GossipType.MAJOR_POSITIVE;
+            var minor = net.minecraft.world.entity.ai.gossip.GossipType.MINOR_POSITIVE;
+            org.leavesmc.leaves.carpet.CarpetCompatCommand.run(Bukkit.getConsoleSender(), "stackableDiscounts true",
+                org.leavesmc.leaves.event.carpet.CarpetRuleChangeEvent.Cause.COMMAND, line -> {});
+            check(major.max == 100 && minor.max == 200 && major.decayPerTransfer == 100, "AMS discounts");
+            org.leavesmc.leaves.util.VillagerInfiniteDiscountHelper.doVillagerInfiniteDiscount(true);
+            org.leavesmc.leaves.carpet.CarpetCompatCommand.run(Bukkit.getConsoleSender(), "stackableDiscounts false",
+                org.leavesmc.leaves.event.carpet.CarpetRuleChangeEvent.Cause.COMMAND, line -> {});
+            check(major.max == 100 && minor.max == 200, "Leaves discounts retained");
+            org.leavesmc.leaves.util.VillagerInfiniteDiscountHelper.doVillagerInfiniteDiscount(false);
+            check(major.max == 20 && minor.max == 25 && major.decayPerTransfer == 20, "vanilla discounts restored");
+            Bukkit.getLogger().info("[FAKE] PASS bundle rows, migration, source lock, invalidation and combined discounts");
+        } finally {
+            if (player.containerMenu != player.inventoryMenu) player.closeContainer();
+            player.setItemInHand(InteractionHand.MAIN_HAND, saved);
+            rules.set("largeBundle", "false");
+            org.leavesmc.leaves.util.VillagerInfiniteDiscountHelper.doVillagerInfiniteDiscount(oldLeaves && !oldCarpet);
+            org.leavesmc.leaves.carpet.CarpetCompatCommand.run(Bukkit.getConsoleSender(), "stackableDiscounts " + oldCarpet,
+                org.leavesmc.leaves.event.carpet.CarpetRuleChangeEvent.Cause.COMMAND, line -> {});
         }
     }
 

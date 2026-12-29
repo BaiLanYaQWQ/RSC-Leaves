@@ -108,7 +108,8 @@ public final class TisPossession {
         } else {
             reason = message("transfer.must_detach", "%1$s must detach before transferring", name);
         }
-        if (!(source.getEntity() instanceof ServerPlayer)) reason = TisTranslations.translateText(reason, TisTranslations.serverLanguage());
+        reason = source.getEntity() instanceof ServerPlayer recipient ? TisTranslations.translate(reason, recipient)
+                : TisTranslations.translateText(reason, TisTranslations.serverLanguage());
         throw new SimpleCommandExceptionType(reason).create();
     }
 
@@ -147,35 +148,36 @@ public final class TisPossession {
         var server = source.getServer();
         var active = session(account);
         if (active != null) {
-            if (active.returning) throw error("wait_for_switch", "You are still detaching. Try again shortly");
-            if (active.phase != Phase.ACTIVE) throw error("operation_in_progress", "An attachment request is already pending");
-            throw error("detach_before_attaching", "You are already attached. Use %1$s first", detachCommand());
+            if (active.returning) throw error(account, "wait_for_switch", "You are still detaching. Try again shortly");
+            if (active.phase != Phase.ACTIVE) throw error(account, "operation_in_progress", "An attachment request is already pending");
+            throw error(account, "detach_before_attaching", "You are already attached. Use %1$s first", detachCommand());
         }
         if (!server.isSameThread() || !server.isRunning() || account.connection == null || !account.connection.isAcceptingMessages()
                 || account.connection.connection.getPacketListener() != account.connection || !account.connection.hasClientLoaded()
                 || !server.getPlayerList().realPlayers.contains(account) || server.getPlayerList().getPlayer(account.getUUID()) != account
                 || account.isChangingDimension() || !live(account) || !live(fake)) {
-            throw error("players_must_be_alive", "Both players must be alive and online");
+            throw error(account, "players_must_be_alive", "Both players must be alive and online");
         }
         var vehicle = account.getRootVehicle();
         if (vehicle != account && vehicle.getControllingPassenger() == account) {
-            throw error("dismount_before_attaching", "Dismount before attaching");
+            throw error(account, "dismount_before_attaching", "Dismount before attaching");
         }
         // Recheck the real sender. An /execute as or plugin-supplied command source can be elevated.
         var owner = account.createCommandSourceStack();
         if (!TisPossessionCommand.enabled(owner) || !TisPossessionCommand.available(owner, fake)
                 || !(fake.connection instanceof ServerBotPacketListenerImpl listener)
                 || listener.connection.getPacketListener() != listener) {
-            throw error("target_must_be_fake", "The target must be an online Carpet fake player");
+            throw error(account, "target_must_be_fake", "The target must be an online Carpet fake player");
         }
         var session = new TisPossession(server, account, fake, account.connection, listener);
-        if (!session.permissionsMatch()) throw error("higher_target_permissions", "The target has higher permissions");
+        if (!session.permissionsMatch()) throw error(account, "higher_target_permissions", "The target has higher permissions");
         session.reserve();
         try {
             session.endActions(fake);
             if (!session.canDrive()) {
                 session.close();
-                throw error("attachment_cancelled", "Attachment to %1$s was cancelled", session.bodyProfile.name());
+                throw new SimpleCommandExceptionType(TisTranslations.translate(
+                        message("attachment_cancelled", "Attachment to %1$s was cancelled", session.bodyProfile.name()), account)).create();
             }
             session.beginSwitch();
             return 1;
@@ -199,10 +201,10 @@ public final class TisPossession {
     private void reserve() throws CommandSyntaxException {
         var current = target.connection.tisPossession;
         if (current != null && current.phase == Phase.ACTIVE) {
-            throw error("target_already_attached", "Another player is already attached to %1$s", bodyProfile.name());
+            throw error(account, "target_already_attached", "Another player is already attached to %1$s", bodyProfile.name());
         }
         if (game.connection.tisPossession != null || current != null) {
-            throw error("operation_in_progress", "An attachment request is already pending");
+            throw error(account, "operation_in_progress", "An attachment request is already pending");
         }
         SESSIONS.add(this);
         game.connection.tisPossession = this;
@@ -314,6 +316,10 @@ public final class TisPossession {
         finishSwitch();
     }
 
+    private void notifyAccount(Component message) {
+        account.sendSystemMessage(TisTranslations.translate(message, account));
+    }
+
     private void finishSwitch() {
         boolean attach = phase == Phase.SYNC_BODY;
         if (phase == Phase.CLOSED) return;
@@ -322,7 +328,8 @@ public final class TisPossession {
                 if (phase == Phase.CLOSED) return;
                 // The account queue and signed chat share the same ordering fence as the terminal packet.
                 pending.drain();
-                phase = attach ? Phase.ACTIVE : Phase.SYNC_ACCOUNT;
+                // Once drained, a concurrently arriving account message must go straight to the connection.
+                phase = attach ? Phase.ACTIVE : Phase.CLOSED;
             }
         });
         if (!attach) close();
@@ -333,7 +340,7 @@ public final class TisPossession {
         }
         pending.resetPlayers();
         if (pending.lost > 0) {
-            account.sendSystemMessage(message("undelivered_messages", "Missed %1$s messages while switching to %2$s (%3$s ms)",
+            notifyAccount(message("undelivered_messages", "Missed %1$s messages while switching to %2$s (%3$s ms)",
                     pending.lost, attach ? bodyProfile.name() : accountProfile.name(), Util.getMillis() - started));
             pending.lost = 0;
         }
@@ -341,7 +348,7 @@ public final class TisPossession {
         server.getCommands().sendCommands(account);
         accountOwner.sendSupportedChannels();
         org.leavesmc.leaves.protocol.core.LeavesProtocolManager.sendKnownId(account);
-        account.sendSystemMessage(attach
+        notifyAccount(attach
                 ? message("attached", "Attached to %1$s. Use %2$s to return.", bodyProfile.name(), detachCommand())
                 : message("detached", "Detached from %1$s", bodyProfile.name()));
     }
@@ -381,7 +388,7 @@ public final class TisPossession {
         LOGGER.warn("Failed to switch player view for {}", account.getUUID(), failure);
         if (game.connection.isConnected()) {
             if (now == Phase.RESERVED) {
-                account.sendSystemMessage(message("attachment_cancelled", "Attachment to %1$s was cancelled", bodyProfile.name()));
+                notifyAccount(message("attachment_cancelled", "Attachment to %1$s was cancelled", bodyProfile.name()));
             } else {
                 // Once the terminal packet has been sent, play-only recovery would corrupt the stream.
                 game.connection.channel.close();
@@ -392,13 +399,13 @@ public final class TisPossession {
 
     private void close() {
         synchronized (this) {
-            if (phase == Phase.CLOSED) return;
+            if (phase == Phase.CLOSED && game.connection.tisPossession != this) return;
             phase = Phase.CLOSED;
             configuration = null;
             pending.clear();
+            if (game.connection.tisPossession == this) game.connection.tisPossession = null;
         }
         SESSIONS.remove(this);
-        if (game.connection.tisPossession == this) game.connection.tisPossession = null;
         if (target.connection.tisPossession != this) return;
         try {
             if (previousGameMode != null) {
@@ -425,7 +432,7 @@ public final class TisPossession {
 
     /** Called on the physical connection after the Paper packet limiter and before packet dispatch. */
     public boolean intercept(PacketListener listener, Packet<?> packet) {
-        if (listener != game || phase == Phase.RESERVED) return false;
+        if (listener != game || phase == Phase.RESERVED || phase == Phase.CLOSED) return false;
         if (PossessionPackets.accountInput(packet)) {
             if (packet instanceof ServerboundConfigurationAcknowledgedPacket) return false;
             return (packet instanceof ServerboundCustomPayloadPacket || packet instanceof ServerboundChangeGameModePacket)
@@ -472,7 +479,8 @@ public final class TisPossession {
     /** A player may have queued a world action on their old listener just before the switch. */
     public static boolean admitQueued(ServerGamePacketListenerImpl listener, Packet<?> packet) {
         var session = listener.connection.tisPossession;
-        if (session == null || listener != session.game || session.phase == Phase.RESERVED || session.phase == Phase.SYNC_ACCOUNT)
+        if (session == null || listener != session.game || session.phase == Phase.RESERVED
+                || session.phase == Phase.SYNC_ACCOUNT || session.phase == Phase.CLOSED)
             return true;
         if (packet instanceof ServerboundCustomPayloadPacket && session.phase != Phase.ACTIVE) return false;
         return PossessionPackets.accountInput(packet);

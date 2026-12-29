@@ -222,17 +222,19 @@ public final class TisSpeedTestCommand {
 
         void finish(boolean cancelled, String reason) {
             if (!done.compareAndSet(false, true)) return;
-            SESSIONS.remove(id, this);
-            aborted.complete(null);
-            for (PendingPing ping : pendingPings.values()) ping.result.complete(-1L);
-            pendingPings.clear();
+            // A timeout and a network completion can race. Only the winner may notify the client.
+            try {
+                if (cancelled) TISCMProtocol.send(player, S2CPacket.SPEED_TEST_ABORT, ignored -> {}, null);
+            } finally {
+                SESSIONS.remove(id, this);
+                aborted.complete(null);
+                for (PendingPing ping : pendingPings.values()) ping.result.complete(-1L);
+                pendingPings.clear();
+            }
             report(cancelled, reason);
         }
 
         void abort(String reason) {
-            if (done.get()) return;
-            TISCMProtocol.send(player, S2CPacket.SPEED_TEST_ABORT, nbt -> {
-            }, null);
             finish(true, reason);
         }
 

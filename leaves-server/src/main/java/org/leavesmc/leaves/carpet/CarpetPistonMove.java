@@ -49,7 +49,7 @@ public final class CarpetPistonMove {
     }
 
     public boolean intact(Level level) {
-        if (!sources.isEmpty() && (!GeneralCompatConfig.movableBlockEntities || level.captureBlockStates || level.captureTreeGeneration
+        if (!sources.isEmpty() && (level.captureBlockStates || level.captureTreeGeneration
             || count > GeneralCompatConfig.pushLimit)) return false;
         for (var entry : expected.entrySet()) {
             if (level.getBlockState(entry.getKey()) != entry.getValue()) return false;
@@ -63,7 +63,10 @@ public final class CarpetPistonMove {
     private boolean validSource(Level level, BlockPos pos) {
         BlockEntity entity = sources.get(pos);
         // A viewer still has a writable reference to the original inventory.
-        return entity != null && !entity.isRemoved() && entity.isValidBlockState(expected.get(pos))
+        BlockState state = expected.get(pos);
+        boolean custom = org.leavesmc.leaves.carpet.ams.AmsManagementSettings.customMovable(state)
+            && !(entity instanceof net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity);
+        return (movable(state) || custom) && entity != null && !entity.isRemoved() && entity.isValidBlockState(state)
             && level.getChunkAt(pos).getBlockEntity(pos) == entity
             && (!(entity instanceof Container inventory) || inventory.getViewers().isEmpty());
     }

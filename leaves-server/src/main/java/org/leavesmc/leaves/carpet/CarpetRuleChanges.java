@@ -36,6 +36,16 @@ public final class CarpetRuleChanges {
         } catch (NumberFormatException invalid) {
             throw new CarpetTranslations.RuleError("error.invalidValue", name);
         }
+        if (org.leavesmc.leaves.protocol.AmsNetworkProtocol.blocksNetworkRuleChange(name, value,
+                binding.defaultValue(), org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.amsNetworkProtocol,
+                net.minecraft.server.MinecraftServer.getServer().isRunning())) {
+            Object old = binding.value();
+            if (!old.equals(binding.defaultValue())) {
+                binding.apply(binding.defaultValue());
+                CarpetRuleObservers.changed(Map.of(name, old), cause);
+            }
+            throw new CarpetTranslations.RuleError("error.amsNetwork", name);
+        }
         if (name.equals("microTimingDyeMarker") && value.equals("clear")) {
             return "microTimingDyeMarker = clear (" + org.leavesmc.leaves.carpet.tis.TisMicroTimingMarkers.clear() + ")";
         }

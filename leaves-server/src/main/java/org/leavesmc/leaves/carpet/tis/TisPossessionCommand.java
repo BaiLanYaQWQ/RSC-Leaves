@@ -15,7 +15,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
-
+import net.minecraft.server.level.ServerPlayer;
 import org.leavesmc.leaves.bot.ServerBot;
 import org.leavesmc.leaves.carpet.CarpetPlayerCommand;
 
@@ -33,8 +33,8 @@ public final class TisPossessionCommand {
                 .withClickEvent(new ClickEvent.SuggestCommand(command)));
     }
 
-    static CommandSyntaxException error(String key, String fallback, Object... args) {
-        return new SimpleCommandExceptionType(message("error." + key, fallback, args)).create();
+    static CommandSyntaxException error(ServerPlayer player, String key, String fallback, Object... args) {
+        return new SimpleCommandExceptionType(TisTranslations.translate(message("error." + key, fallback, args), player)).create();
     }
 
     public static boolean enabled(CommandSourceStack source) {
@@ -53,7 +53,8 @@ public final class TisPossessionCommand {
                 .then(Commands.literal("detach").executes(context -> {
                     var account = context.getSource().getPlayerOrException();
                     if (TisPossession.detach(account)) return 1;
-                    context.getSource().sendFailure(message("error.not_attached", "You are not attached to a fake player"));
+                    context.getSource().sendFailure(TisTranslations.translate(
+                            message("error.not_attached", "You are not attached to a fake player"), account));
                     return 0;
                 })));
     }
@@ -69,12 +70,14 @@ public final class TisPossessionCommand {
         var source = context.getSource();
         var account = source.getPlayerOrException();
         if (!source.getServer().getPlayerList().realPlayers.contains(account)) {
-            source.sendFailure(message("error.fake_player_cannot_attach", "Fake players cannot use possession"));
+            source.sendFailure(TisTranslations.translate(
+                    message("error.fake_player_cannot_attach", "Fake players cannot use possession"), account));
             return 0;
         }
         var fake = source.getServer().getBotList().getBotByName(StringArgumentType.getString(context, "player"));
         if (!available(source, fake)) {
-            source.sendFailure(message("error.target_must_be_fake", "The target must be an online Carpet fake player"));
+            source.sendFailure(TisTranslations.translate(
+                    message("error.target_must_be_fake", "The target must be an online Carpet fake player"), account));
             return 0;
         }
         return TisPossession.attach(source, account, fake);

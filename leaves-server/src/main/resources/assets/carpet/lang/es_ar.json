@@ -726,5 +726,6 @@
   "rule.playerManagerForceComment.name": "Comentario obligatorio",
   "rule.playerManagerForceComment.desc": "Exige un comentario al guardar un perfil nuevo de jugador simulado.",
   "rule.fakePlayerSpawnMemoryLeakFix.name": "Reconexión periódica",
-  "rule.fakePlayerSpawnMemoryLeakFix.desc": "Permite reconectar jugadores simulados periódicamente y conservar su inventario y acciones."
+  "rule.fakePlayerSpawnMemoryLeakFix.desc": "Permite reconectar jugadores simulados periódicamente y conservar su inventario y acciones.",
+  "error.amsNetwork": "Activá amsNetworkProtocol antes de cambiar %s."
 }

@@ -20,7 +20,7 @@ metadata = {entry['name']: entry for entry in json.loads((ASSETS / 'rules.json')
 index = (ROOT / 'notes/Carpet规则索引.md').read_text()
 rules = re.findall(r'^\| `(\w+)` ', index, re.M)
 active = re.findall(r'^\| `(\w+)` .*?\| (?:已接入|Leaves 共享) \|$', index, re.M)
-assert len(rules) == 495 and len(active) == 438
+assert len(rules) == 495 and len(active) == 480
 packs = {path.stem: json.loads(path.read_text(), object_pairs_hook=unique) for path in (ASSETS / 'lang').glob('*.json')}
 assert set(packs) == set(metadata['language']['options'])
 english = packs['en_us']

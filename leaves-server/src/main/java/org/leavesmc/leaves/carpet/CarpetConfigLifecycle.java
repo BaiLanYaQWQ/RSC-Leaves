@@ -144,6 +144,11 @@ public final class CarpetConfigLifecycle {
         values.forEach((name, value) -> {
             var binding = get(name);
             if (!startup && binding.restart()) return;
+            // The AMS load observer resets dependent live rules without discarding saved choices.
+            if (org.leavesmc.leaves.protocol.AmsNetworkProtocol.blocksNetworkRuleChange(name, value,
+                    binding.defaultValue(), Boolean.TRUE.equals(values.get("amsNetworkProtocol")), true)) {
+                value = binding.defaultValue();
+            }
             if (!binding.value().equals(value)) {
                 previous.put(name, binding.value());
                 binding.apply(value);

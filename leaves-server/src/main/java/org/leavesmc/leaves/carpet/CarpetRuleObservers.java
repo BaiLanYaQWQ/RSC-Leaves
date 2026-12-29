@@ -33,6 +33,15 @@ final class CarpetRuleObservers {
         if (previous.containsKey("largeBarrel") || previous.containsKey("hopperXpCounters") || previous.containsKey("hopperCounters")
                 || previous.containsKey("hopperCountersUnlimitedSpeed") || previous.containsKey("hopperNoItemCost")
                 || previous.containsKey("hopperSuctionDisabled")) CarpetCounterCommand.refresh();
+        if (previous.containsKey("amsNetworkProtocol") && cause != CarpetRuleChangeEvent.Cause.RELOAD) {
+            org.leavesmc.leaves.protocol.AmsNetworkProtocol.refreshSessions();
+        }
+        if (previous.containsKey("commandLocationTag") && !"false".equals(GeneralCompatConfig.commandLocationTag)) {
+            org.leavesmc.leaves.carpet.ams.AmsLocationTags.rescan(MinecraftServer.getServer());
+        }
+        if (previous.containsKey("blockHardnessSyncProtocol") || previous.containsKey("commandCustomBlockHardness")) {
+            org.leavesmc.leaves.protocol.AmsNetworkProtocol.syncHardness();
+        }
         CarpetServerProtocol.broadcast(updates);
         if (previous.containsKey("viewDistance") || previous.containsKey("simulationDistance")) {
             for (var level : MinecraftServer.getServer().getAllLevels()) {

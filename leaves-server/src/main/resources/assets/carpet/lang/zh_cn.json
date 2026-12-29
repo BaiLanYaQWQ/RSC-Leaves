@@ -1429,5 +1429,6 @@
   "settings.command.tags": "分类",
   "settings.command.unknown_rule": "未知的规则选项",
   "settings.command.version": "版本",
-  "message.disableRespawnBlocksExplode": "此处已禁止床和重生锚爆炸"
+  "message.disableRespawnBlocksExplode": "此处已禁止床和重生锚爆炸",
+  "error.amsNetwork": "请先启用 amsNetworkProtocol，再修改 %s。"
 }

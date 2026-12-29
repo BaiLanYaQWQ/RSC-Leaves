@@ -4,7 +4,7 @@
 
 **热改只表示规则值能保存、读取和同步，不表示该规则的游戏行为已移植。** 491 项支持命令热改，1 项只允许修改文件后重载，2 项只在重启时应用，另有 1 个只读占位。
 
-当前已有 **438 项**行为接入（含 7 项 Leaves 共享），56 项仅存储和同步。
+当前已有 **480 项**行为接入（含 7 项 Leaves 共享），14 项仅存储和同步。
 本批行为及测试边界见 [验证清单](carpet-验证清单.md)。两套假人各自保存背包开关。
 
 ## 特殊项（4）
@@ -41,7 +41,7 @@
 | `creativeFlyDrag` | `double` | `0.09` | `carpet.creativeFlyDrag` | 热改 | 已接入 |
 | `creativeFlySpeed` | `double` | `1.0` | `carpet.creativeFlySpeed` | 热改 | 已接入 |
 | `creativeNoClip` | `boolean` | `false` | `settings.modify.creative-no-clip` | 热改 | Leaves 共享 |
-| `creativePlayersLoadChunks` | `boolean` | `true` | `carpet.creativePlayersLoadChunks` | 热改 | 仅存储同步 |
+| `creativePlayersLoadChunks` | `boolean` | `true` | `carpet.creativePlayersLoadChunks` | 热改 | 已接入 |
 | `ctrlQCraftingFix` | `boolean` | `false` | `carpet.ctrlQCraftingFix` | 热改 | 仅存储同步 |
 | `customMOTD` | `String` | `_` | `carpet.customMOTD` | 热改 | 已接入 |
 | `defaultLoggers` | `List<String>` | `[]` | `carpet.defaultLoggers` | 热改 | 已接入 |
@@ -120,50 +120,50 @@
 
 | 规则 | 类型 | 声明默认值 | 配置路径 | 变更方式 | 接入情况 |
 |---|---|---|---|---|---|
-| `amsNetworkProtocol` | `boolean` | `false` | `ams.amsNetworkProtocol` | 热改 | 仅存储同步 |
-| `amsTranslationMode` | `String` | `client` | `ams.amsTranslationMode` | 热改 | 仅存储同步 |
+| `amsNetworkProtocol` | `boolean` | `false` | `ams.amsNetworkProtocol` | 热改 | 已接入 |
+| `amsTranslationMode` | `String` | `client` | `ams.amsTranslationMode` | 热改 | 已接入 |
 | `amsUpdateSuppressionCrashFix` | `String` | `false` | `ams.amsUpdateSuppressionCrashFix` | 热改 | 已接入 |
 | `bambooCollisionBoxDisabled` | `boolean` | `false` | `ams.bambooCollisionBoxDisabled` | 热改 | 已接入 |
 | `bambooModelNoOffset` | `boolean` | `false` | `ams.bambooModelNoOffset` | 热改 | 已接入 |
-| `bellBlockChunkLoader` | `boolean` | `false` | `ams.bellBlockChunkLoader` | 热改 | 仅存储同步 |
+| `bellBlockChunkLoader` | `boolean` | `false` | `ams.bellBlockChunkLoader` | 热改 | 已接入 |
 | `betterCraftableBoneBlock` | `boolean` | `false` | `ams.betterCraftableBoneBlock` | 热改 | 已接入 |
 | `betterCraftableDispenser` | `boolean` | `false` | `ams.betterCraftableDispenser` | 热改 | 已接入 |
 | `betterCraftablePolishedBlackStoneButton` | `boolean` | `false` | `ams.betterCraftablePolishedBlackStoneButton` | 热改 | 已接入 |
-| `blockChunkLoaderKeepWorldTickUpdate` | `boolean` | `false` | `ams.blockChunkLoaderKeepWorldTickUpdate` | 热改 | 仅存储同步 |
-| `blockChunkLoaderRangeController` | `int` | `3` | `ams.blockChunkLoaderRangeController` | 热改 | 仅存储同步 |
-| `blockChunkLoaderTimeController` | `int` | `300` | `ams.blockChunkLoaderTimeController` | 热改 | 仅存储同步 |
-| `blockHardnessSyncProtocol` | `boolean` | `false` | `ams.blockHardnessSyncProtocol` | 热改 | 仅存储同步 |
+| `blockChunkLoaderKeepWorldTickUpdate` | `boolean` | `false` | `ams.blockChunkLoaderKeepWorldTickUpdate` | 热改 | 已接入 |
+| `blockChunkLoaderRangeController` | `int` | `3` | `ams.blockChunkLoaderRangeController` | 热改 | 已接入 |
+| `blockChunkLoaderTimeController` | `int` | `300` | `ams.blockChunkLoaderTimeController` | 热改 | 已接入 |
+| `blockHardnessSyncProtocol` | `boolean` | `false` | `ams.blockHardnessSyncProtocol` | 热改 | 已接入 |
 | `blowUpEverything` | `boolean` | `false` | `ams.blowUpEverything` | 热改 | 已接入 |
 | `blueSkullController` | `String` | `vanilla` | `ams.blueSkullController` | 热改 | 已接入 |
 | `breedableParrots` | `String` | `none` | `ams.breedableParrots` | 热改 | 已接入 |
 | `cakeBlockDropOnBreak` | `boolean` | `false` | `ams.cakeBlockDropOnBreak` | 热改 | 已接入 |
 | `carpetAlwaysSetDefault` | `boolean` | `false` | `ams.carpetAlwaysSetDefault` | 热改 | 已接入 |
-| `commandAmspDebug` | `String` | `false` | `ams.commandAmspDebug` | 热改 | 仅存储同步 |
-| `commandAnvilInteractionDisabled` | `String` | `false` | `ams.commandAnvilInteractionDisabled` | 热改 | 仅存储同步 |
-| `commandAtSomeOnePlayer` | `String` | `false` | `ams.commandAtSomeOnePlayer` | 热改 | 仅存储同步 |
-| `commandBellChunkloader` | `String` | `false` | `ams.commandBellChunkloader` | 热改 | 仅存储同步 |
-| `commandCarpetExtensionModWikiHyperlink` | `String` | `false` | `ams.commandCarpetExtensionModWikiHyperlink` | 热改 | 仅存储同步 |
-| `commandCustomAntiFireItems` | `String` | `false` | `ams.commandCustomAntiFireItems` | 热改 | 仅存储同步 |
-| `commandCustomBlockBlastResistance` | `String` | `false` | `ams.commandCustomBlockBlastResistance` | 热改 | 仅存储同步 |
-| `commandCustomBlockHardness` | `String` | `false` | `ams.commandCustomBlockHardness` | 热改 | 仅存储同步 |
-| `commandCustomCommandPermissionLevel` | `String` | `false` | `ams.commandCustomCommandPermissionLevel` | 热改 | 仅存储同步 |
-| `commandCustomMovableBlock` | `String` | `false` | `ams.commandCustomMovableBlock` | 热改 | 仅存储同步 |
-| `commandGetClientPlayerFps` | `String` | `false` | `ams.commandGetClientPlayerFps` | 热改 | 仅存储同步 |
-| `commandGetHeldItemID` | `String` | `false` | `ams.commandGetHeldItemID` | 热改 | 仅存储同步 |
-| `commandGetPlayerSkull` | `String` | `false` | `ams.commandGetPlayerSkull` | 热改 | 仅存储同步 |
-| `commandGetSaveSize` | `String` | `false` | `ams.commandGetSaveSize` | 热改 | 仅存储同步 |
-| `commandGetSystemInfo` | `String` | `false` | `ams.commandGetSystemInfo` | 热改 | 仅存储同步 |
-| `commandGoto` | `String` | `false` | `ams.commandGoto` | 热改 | 仅存储同步 |
-| `commandHere` | `String` | `false` | `ams.commandHere` | 热改 | 仅存储同步 |
-| `commandLocationTag` | `String` | `false` | `ams.commandLocationTag` | 热改 | 仅存储同步 |
-| `commandNoteblockChunkloader` | `String` | `false` | `ams.commandNoteblockChunkloader` | 热改 | 仅存储同步 |
-| `commandPacketInternetGroper` | `String` | `false` | `ams.commandPacketInternetGroper` | 热改 | 仅存储同步 |
-| `commandPistonChunkloader` | `String` | `false` | `ams.commandPistonChunkloader` | 热改 | 仅存储同步 |
-| `commandPlayerChunkLoadController` | `String` | `false` | `ams.commandPlayerChunkLoadController` | 热改 | 仅存储同步 |
-| `commandPlayerLeader` | `String` | `false` | `ams.commandPlayerLeader` | 热改 | 仅存储同步 |
+| `commandAmspDebug` | `String` | `false` | `ams.commandAmspDebug` | 热改 | 已接入 |
+| `commandAnvilInteractionDisabled` | `String` | `false` | `ams.commandAnvilInteractionDisabled` | 热改 | 已接入 |
+| `commandAtSomeOnePlayer` | `String` | `false` | `ams.commandAtSomeOnePlayer` | 热改 | 已接入 |
+| `commandBellChunkloader` | `String` | `false` | `ams.commandBellChunkloader` | 热改 | 已接入 |
+| `commandCarpetExtensionModWikiHyperlink` | `String` | `false` | `ams.commandCarpetExtensionModWikiHyperlink` | 热改 | 已接入 |
+| `commandCustomAntiFireItems` | `String` | `false` | `ams.commandCustomAntiFireItems` | 热改 | 已接入 |
+| `commandCustomBlockBlastResistance` | `String` | `false` | `ams.commandCustomBlockBlastResistance` | 热改 | 已接入 |
+| `commandCustomBlockHardness` | `String` | `false` | `ams.commandCustomBlockHardness` | 热改 | 已接入 |
+| `commandCustomCommandPermissionLevel` | `String` | `false` | `ams.commandCustomCommandPermissionLevel` | 热改 | 已接入 |
+| `commandCustomMovableBlock` | `String` | `false` | `ams.commandCustomMovableBlock` | 热改 | 已接入 |
+| `commandGetClientPlayerFps` | `String` | `false` | `ams.commandGetClientPlayerFps` | 热改 | 已接入 |
+| `commandGetHeldItemID` | `String` | `false` | `ams.commandGetHeldItemID` | 热改 | 已接入 |
+| `commandGetPlayerSkull` | `String` | `false` | `ams.commandGetPlayerSkull` | 热改 | 已接入 |
+| `commandGetSaveSize` | `String` | `false` | `ams.commandGetSaveSize` | 热改 | 已接入 |
+| `commandGetSystemInfo` | `String` | `false` | `ams.commandGetSystemInfo` | 热改 | 已接入 |
+| `commandGoto` | `String` | `false` | `ams.commandGoto` | 热改 | 已接入 |
+| `commandHere` | `String` | `false` | `ams.commandHere` | 热改 | 已接入 |
+| `commandLocationTag` | `String` | `false` | `ams.commandLocationTag` | 热改 | 已接入 |
+| `commandNoteblockChunkloader` | `String` | `false` | `ams.commandNoteblockChunkloader` | 热改 | 已接入 |
+| `commandPacketInternetGroper` | `String` | `false` | `ams.commandPacketInternetGroper` | 热改 | 已接入 |
+| `commandPistonChunkloader` | `String` | `false` | `ams.commandPistonChunkloader` | 热改 | 已接入 |
+| `commandPlayerChunkLoadController` | `String` | `false` | `ams.commandPlayerChunkLoadController` | 热改 | 已接入 |
+| `commandPlayerLeader` | `String` | `false` | `ams.commandPlayerLeader` | 热改 | 已接入 |
 | `commandPlayerNoNetherPortalTeleport` | `String` | `false` | `ams.commandPlayerNoNetherPortalTeleport` | 热改 | 已接入 |
-| `commandSetPlayerPose` | `String` | `false` | `ams.commandSetPlayerPose` | 热改 | 仅存储同步 |
-| `commandWhere` | `String` | `false` | `ams.commandWhere` | 热改 | 仅存储同步 |
+| `commandSetPlayerPose` | `String` | `false` | `ams.commandSetPlayerPose` | 热改 | 已接入 |
+| `commandWhere` | `String` | `false` | `ams.commandWhere` | 热改 | 已接入 |
 | `craftableCarvedPumpkin` | `boolean` | `false` | `ams.craftableCarvedPumpkin` | 热改 | 已接入 |
 | `craftableElytra` | `boolean` | `false` | `ams.craftableElytra` | 热改 | 已接入 |
 | `craftableEnchantedGoldenApples` | `boolean` | `false` | `ams.craftableEnchantedGoldenApples` | 热改 | 已接入 |
@@ -204,7 +204,7 @@
 | `headHunter` | `boolean` | `false` | `ams.headHunter` | 热改 | 已接入 |
 | `hopperSuctionDisabled` | `boolean` | `false` | `ams.hopperSuctionDisabled` | 热改 | 已接入 |
 | `immuneShulkerBullet` | `boolean` | `false` | `ams.immuneShulkerBullet` | 热改 | 已接入 |
-| `incompatibleNetworkProtocolWarningDisabled` | `boolean` | `false` | `ams.incompatibleNetworkProtocolWarningDisabled` | 热改 | 仅存储同步 |
+| `incompatibleNetworkProtocolWarningDisabled` | `boolean` | `false` | `ams.incompatibleNetworkProtocolWarningDisabled` | 热改 | 已接入 |
 | `infiniteDurability` | `boolean` | `false` | `ams.infiniteDurability` | 热改 | 仅存储同步 |
 | `infiniteTrades` | `boolean` | `false` | `ams.infiniteTrades` | 热改 | 已接入 |
 | `invulnerable` | `boolean` | `false` | `ams.invulnerable` | 热改 | 仅存储同步 |
@@ -212,9 +212,9 @@
 | `itemAntiExplosion` | `String` | `false` | `ams.itemAntiExplosion` | 热改 | 已接入 |
 | `itemEntityCreateNetherPortalDisabled` | `boolean` | `false` | `ams.itemEntityCreateNetherPortalDisabled` | 热改 | 已接入 |
 | `jebSheepDropRandomColorWool` | `boolean` | `false` | `ams.jebSheepDropRandomColorWool` | 热改 | 已接入 |
-| `keepWorldTickUpdate` | `boolean` | `false` | `ams.keepWorldTickUpdate` | 热改 | 仅存储同步 |
+| `keepWorldTickUpdate` | `boolean` | `false` | `ams.keepWorldTickUpdate` | 热改 | 已接入 |
 | `kirinArm` | `boolean` | `false` | `ams.kirinArm` | 热改 | 仅存储同步 |
-| `largeBundle` | `String` | `false` | `ams.largeBundle` | 热改 | 仅存储同步 |
+| `largeBundle` | `String` | `false` | `ams.largeBundle` | 热改 | 已接入 |
 | `largeEnderChest` | `boolean` | `false` | `ams.largeEnderChest` | 热改 | 已接入 |
 | `maxChainUpdateDepth` | `int` | `-1` | `ams.maxChainUpdateDepth` | 热改 | 已接入 |
 | `maxPlayerBlockInteractionRange` | `double` | `-1.0` | `ams.maxPlayerBlockInteractionRange` | 热改 | 仅存储同步 |
@@ -227,18 +227,18 @@
 | `noCakeEating` | `boolean` | `false` | `ams.noCakeEating` | 热改 | 已接入 |
 | `noEnchantedGoldenAppleEating` | `boolean` | `false` | `ams.noEnchantedGoldenAppleEating` | 热改 | 已接入 |
 | `noFamilyPlanning` | `boolean` | `false` | `ams.noFamilyPlanning` | 热改 | 已接入 |
-| `noteBlockChunkLoader` | `String` | `false` | `ams.noteBlockChunkLoader` | 热改 | 仅存储同步 |
+| `noteBlockChunkLoader` | `String` | `false` | `ams.noteBlockChunkLoader` | 热改 | 已接入 |
 | `onlyOpCanSpawnRealPlayerInWhitelist` | `boolean` | `false` | `ams.onlyOpCanSpawnRealPlayerInWhitelist` | 热改 | 已接入 |
 | `onlyPlayerCanCreateNetherPortal` | `boolean` | `false` | `ams.onlyPlayerCanCreateNetherPortal` | 热改 | 已接入 |
 | `optimizedDragonRespawn` | `boolean` | `false` | `ams.optimizedDragonRespawn` | 热改 | 已接入 |
 | `perfectInvisibility` | `boolean` | `false` | `ams.perfectInvisibility` | 热改 | 已接入 |
 | `phantomSpawnAlert` | `boolean` | `false` | `ams.phantomSpawnAlert` | 热改 | 已接入 |
-| `pistonBlockChunkLoader` | `String` | `false` | `ams.pistonBlockChunkLoader` | 热改 | 仅存储同步 |
+| `pistonBlockChunkLoader` | `String` | `false` | `ams.pistonBlockChunkLoader` | 热改 | 已接入 |
 | `pointedDripstoneCollisionBoxDisabled` | `boolean` | `false` | `ams.pointedDripstoneCollisionBoxDisabled` | 热改 | 已接入 |
 | `powerfulExpMending` | `boolean` | `false` | `ams.powerfulExpMending` | 热改 | 已接入 |
-| `preventAdministratorCheat` | `boolean` | `false` | `ams.preventAdministratorCheat` | 热改 | 仅存储同步 |
+| `preventAdministratorCheat` | `boolean` | `false` | `ams.preventAdministratorCheat` | 热改 | 已接入 |
 | `preventEndSpikeRespawn` | `String` | `false` | `ams.preventEndSpikeRespawn` | 热改 | 已接入 |
-| `preventServerPause` | `boolean` | `false` | `ams.preventServerPause` | 热改 | 仅存储同步 |
+| `preventServerPause` | `boolean` | `false` | `ams.preventServerPause` | 热改 | 已接入 |
 | `quickVillagerLevelUp` | `boolean` | `false` | `ams.quickVillagerLevelUp` | 热改 | 已接入 |
 | `realPlayerControlDisabled` | `boolean` | `false` | `ams.realPlayerControlDisabled` | 热改 | 仅存储同步 |
 | `redstoneComponentSound` | `boolean` | `false` | `ams.redstoneComponentSound` | 热改 | 已接入 |
@@ -261,7 +261,7 @@
 | `sneakInvisibility` | `boolean` | `false` | `ams.sneakInvisibility` | 热改 | 已接入 |
 | `sneakToEatCake` | `boolean` | `false` | `ams.sneakToEatCake` | 热改 | 已接入 |
 | `sneakToEditSign` | `boolean` | `false` | `ams.sneakToEditSign` | 热改 | 仅存储同步 |
-| `stackableDiscounts` | `boolean` | `false` | `ams.stackableDiscounts` | 热改 | 仅存储同步 |
+| `stackableDiscounts` | `boolean` | `false` | `ams.stackableDiscounts` | 热改 | 已接入 |
 | `stringDupeReintroduced` | `boolean` | `false` | `ams.stringDupeReintroduced` | 热改 | 已接入 |
 | `strongLeash` | `boolean` | `false` | `ams.strongLeash` | 热改 | 已接入 |
 | `superBow` | `boolean` | `false` | `ams.superBow` | 热改 | 已接入 |
@@ -271,7 +271,7 @@
 | `tntPowerController` | `double` | `-1.0` | `ams.tntPowerController` | 热改 | 已接入 |
 | `undyingCoral` | `boolean` | `false` | `ams.undyingCoral` | 热改 | 已接入 |
 | `useItemCooldownDisabled` | `boolean` | `false` | `ams.useItemCooldownDisabled` | 热改 | 已接入 |
-| `welcomeMessage` | `boolean` | `false` | `ams.welcomeMessage` | 热改 | 仅存储同步 |
+| `welcomeMessage` | `boolean` | `false` | `ams.welcomeMessage` | 热改 | 已接入 |
 | `witchGlowstoneDustDropController` | `int` | `-1` | `ams.witchGlowstoneDustDropController` | 热改 | 已接入 |
 | `witchRedstoneDustDropController` | `int` | `-1` | `ams.witchRedstoneDustDropController` | 热改 | 已接入 |
 

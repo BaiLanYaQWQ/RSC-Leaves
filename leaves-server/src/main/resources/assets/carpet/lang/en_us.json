@@ -1186,5 +1186,6 @@
   "rule.commandCreeper.name": "Command Creeper",
   "rule.commandPlayerManager.name": "Command Player Manager",
   "rule.playerManagerForceComment.name": "Player Manager Force Comment",
-  "rule.fakePlayerSpawnMemoryLeakFix.name": "Fake Player Spawn Memory Leak Fix"
+  "rule.fakePlayerSpawnMemoryLeakFix.name": "Fake Player Spawn Memory Leak Fix",
+  "error.amsNetwork": "Enable amsNetworkProtocol before changing %s."
 }

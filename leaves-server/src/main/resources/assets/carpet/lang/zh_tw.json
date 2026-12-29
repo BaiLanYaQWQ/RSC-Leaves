@@ -1471,5 +1471,6 @@
   "settings.command.version": "版本",
   "message.disableRespawnBlocksExplode": "此處已禁止床和重生錨爆炸",
   "rule.tickSprintZeroMeansStop.name": "零刻停止加速",
-  "rule.tickSprintZeroMeansStop.desc": "將 /tick sprint 0 視為停止目前加速的指令。"
+  "rule.tickSprintZeroMeansStop.desc": "將 /tick sprint 0 視為停止目前加速的指令。",
+  "error.amsNetwork": "請先啟用 amsNetworkProtocol，再修改 %s。"
 }
