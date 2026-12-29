@@ -5,6 +5,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
@@ -28,6 +29,7 @@ final class CompatFakeOrgDropTest {
     private final Path file;
     private final List<CompoundTag> snapshots = new ArrayList<>();
     private final List<UUID> events = new ArrayList<>();
+    private int nested;
 
     CompatFakeOrgDropTest(ServerPlayer viewer, ServerPlayer target) {
         this.viewer = viewer;
@@ -48,9 +50,19 @@ final class CompatFakeOrgDropTest {
     }
 
     void snapshot(PlayerDropItemEvent event) throws IOException {
+        var type = event.getItemDrop().getItemStack().getType();
+        if (type == Material.REDSTONE) {
+            nested++;
+            event.setCancelled(true);
+            return;
+        }
         snapshots.add(read());
         events.add(event.getItemDrop().getUniqueId());
-        if (event.getItemDrop().getItemStack().getType() == Material.EMERALD) event.setCancelled(true);
+        if (type == Material.EMERALD || type == Material.LAPIS_LAZULI) event.setCancelled(true);
+        if (type == Material.LAPIS_LAZULI && viewer.getInventory().getFreeSlot() < 0) {
+            // A nested API drop on the same actor must never append to the menu cursor.
+            viewer.drop(new ItemStack(Items.REDSTONE, 7), true, Prediction.SERVER_ONLY, true, null);
+        }
     }
 
     void run(String pass) throws Exception {
@@ -62,29 +74,41 @@ final class CompatFakeOrgDropTest {
         var before = read();
         boolean replay = pass.equals("dropVerify");
         if (replay) {
-            check(queue(before).getListOrEmpty("items").size() == 3, "pending batch persisted");
-            check(viewer.getInventory().isEmpty(), "no early inventory return");
+            check(queue(before).getListOrEmpty("items").size() == 4, "pending batch persisted");
+            check(viewer.getInventory().countItem(Items.EMERALD) == 62 && viewer.getInventory().getFreeSlot() < 0,
+                "full viewer starts with space for two emeralds");
             check(!viewer.level().moonrise$getEntityLookup().hasEntity(id(before, 0)), "previous drop chunk unloaded");
+        } else {
+            check(before.getListOrEmpty("CarpetOrgEscrowCursor").size() == 2, "two unpaid remainders survived restart");
+            viewer.getInventory().setItem(4, ItemStack.EMPTY);
+            viewer.getInventory().setItem(5, ItemStack.EMPTY);
         }
         viewer.tickCount = 2;
         var observe = CarpetOrgMail.class.getDeclaredMethod("observe", ServerPlayer.class);
         observe.setAccessible(true);
         observe.invoke(null, viewer);
         observe.invoke(null, viewer);
-        check(events.size() == (replay ? 2 : 0), "only missing drops are replayed once");
+        check(events.size() == (replay ? 3 : 0), "only missing drops are replayed once");
         if (replay) {
-            check(events.equals(List.of(id(before, 1), id(before, 2))), "stable UUIDs and delivery order");
-            check(queue(snapshots.get(0)).getListOrEmpty("items").size() == 2
-                && queue(snapshots.get(1)).getListOrEmpty("items").size() == 1, "verified individual receipts");
+            check(events.equals(List.of(id(before, 1), id(before, 2), id(before, 3))), "stable UUIDs and delivery order");
+            for (int i = 0; i < 3; i++) {
+                check(queue(snapshots.get(i)).getListOrEmpty("items").size() == 3 - i
+                    && snapshots.get(i).getListOrEmpty("CarpetOrgEscrowCursor").size() == i, "individual receipt " + i);
+            }
             var source = viewer.level().moonrise$getChunkTaskScheduler().chunkHolderManager.getChunkHolder(40, 40);
             check(source != null && source.getEntityChunk() != null && source.getEntityChunk().getAllEntities().stream()
                 .anyMatch(entity -> entity.getUUID().equals(id(before, 0)) && entity instanceof ItemEntity original
                     && original.getItem().is(Items.DIAMOND) && original.getItem().getCount() == 4),
                 "existing item found in previously unloaded chunk");
-            check(item(id(before, 2), Items.GOLD_INGOT, 6), "missing entity delivered");
+            check(item(id(before, 3), Items.GOLD_INGOT, 6), "missing entity delivered");
+            check(nested == 1, "listener made a nested cancelled throw");
         }
-        check(viewer.getInventory().countItem(Items.EMERALD) == 3 && viewer.getInventory().countItem(Items.DIAMOND) == 0
-            && viewer.getInventory().countItem(Items.GOLD_INGOT) == 0, "cancelled drop returned exactly once");
+        check(viewer.getInventory().countItem(Items.EMERALD) == (replay ? 64 : 65)
+            && viewer.getInventory().countItem(Items.LAPIS_LAZULI) == (replay ? 0 : 5)
+            && viewer.getInventory().countItem(Items.REDSTONE) == 0, "partial and full returns delivered exactly once");
+        check(read().getListOrEmpty("CarpetOrgEscrowCursor").size() == (replay ? 2 : 0), "return custody finalized");
+        check(viewer.getInventory().countItem(Items.DIAMOND) == 0 && viewer.getInventory().countItem(Items.GOLD_INGOT) == 0,
+            "uncancelled items never credited to inventory");
         check(queue(read()).isEmpty(), "acknowledged drops retired");
     }
 
@@ -98,7 +122,8 @@ final class CompatFakeOrgDropTest {
         GeneralCompatConfig.playerCommandOpenPlayerInventoryOption = "all_player";
         target.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 4));
         target.getInventory().setItem(1, new ItemStack(Items.EMERALD, 3));
-        target.getInventory().setItem(2, new ItemStack(Items.GOLD_INGOT, 6));
+        target.getInventory().setItem(2, new ItemStack(Items.LAPIS_LAZULI, 5));
+        target.getInventory().setItem(3, new ItemStack(Items.GOLD_INGOT, 6));
         target.getBukkitEntity().saveData();
         PhaseTwoPlayer.remove(target);
         var server = viewer.level().getServer();
@@ -111,7 +136,7 @@ final class CompatFakeOrgDropTest {
             check(server.getCommands().getDispatcher().execute(command, viewer.createCommandSourceStack().withSuppressedOutput()) == 1,
                 "open disposable offline source");
             var menu = viewer.containerMenu;
-            for (int slot = 0; slot < 3; slot++) {
+            for (int slot = 0; slot < 4; slot++) {
                 menu.clicked(slot, 1, ContainerInput.THROW, viewer);
                 check(menu.getSlot(slot).getItem().isEmpty() && events.size() == slot + 1, "committed drop " + slot);
                 check(id(snapshots.get(slot), 0).equals(events.get(slot)), "saved before native event " + slot);
@@ -119,18 +144,20 @@ final class CompatFakeOrgDropTest {
             }
             viewer.closeContainer();
             check(item(events.getFirst(), Items.DIAMOND, 4), "retained first entity");
-            check(viewer.getInventory().countItem(Items.EMERALD) == 3, "native event cancellation");
+            check(viewer.getInventory().countItem(Items.EMERALD) == 3 && viewer.getInventory().countItem(Items.LAPIS_LAZULI) == 5,
+                "native cancellation with free space");
             viewer.level().getEntityInAnyDimension(events.getLast()).discard();
-            // Model an interrupted multi-drop. The first entity exists, the second and third
-            // are still owed. Login occurs in a different chunk from the original world effect.
+            // The first entity already exists. Three other deliveries are still owed.
             var interrupted = snapshots.getLast();
             var items = queue(interrupted).getListOrEmpty("items");
-            items.addFirst(queue(snapshots.get(1)).getListOrEmpty("items").getFirst());
-            items.addFirst(queue(snapshots.getFirst()).getListOrEmpty("items").getFirst());
-            interrupted.remove("Inventory");
+            for (int i = 2; i >= 0; i--) items.addFirst(queue(snapshots.get(i)).getListOrEmpty("items").getFirst());
+            for (int i = 0; i < 36; i++) viewer.getInventory().setItem(i, new ItemStack(Items.COBBLESTONE, 64));
+            viewer.getInventory().setItem(1, new ItemStack(Items.EMERALD, 62));
             viewer.snapTo(5.5, 224, 6.5, 180, 32);
             viewer.getBukkitEntity().saveData();
-            interrupted.put("Pos", read().get("Pos"));
+            var login = read();
+            interrupted.put("Inventory", login.get("Inventory"));
+            interrupted.put("Pos", login.get("Pos"));
             NbtIo.writeCompressed(interrupted, file);
         } finally {
             players.deop(viewer.nameAndId());
