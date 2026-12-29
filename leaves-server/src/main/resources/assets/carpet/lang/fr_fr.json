@@ -1166,5 +1166,6 @@
   "rule.yeetOutOfOrderChatKick.desc": "Ignore silencieusement les messages du tchat reçus dans le désordre sans déconnecter le joueur. Le serveur vérifie toujours la signature, la session et l’ordre des messages.",
   "rule.yeetUpdateSuppressionCrash.name": "Protection de Leaves contre les erreurs de mise à jour",
   "rule.yeetUpdateSuppressionCrash.desc": "Traite les erreurs de mise à jour des voisins avec l’évènement et la protection de Leaves contre la suppression des mises à jour. Les réglages actuels de Leaves sont conservés.",
-  "error.ownerOnly": "Seuls les joueurs de niveau 4 agissant en leur nom et la console locale peuvent modifier cette règle."
+  "error.ownerOnly": "Seuls les joueurs de niveau 4 agissant en leur nom et la console locale peuvent modifier cette règle.",
+  "error.scriptAceLevel": "Ton niveau de permission doit atteindre le niveau actuel et le nouveau niveau d’exécution de Scarpet. Pour modifier la valeur par défaut, il doit aussi atteindre l’ancien niveau par défaut."
 }

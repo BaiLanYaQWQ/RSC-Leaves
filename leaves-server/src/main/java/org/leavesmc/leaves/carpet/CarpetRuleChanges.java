@@ -21,26 +21,51 @@ public final class CarpetRuleChanges {
             if (!org.leavesmc.leaves.carpet.tis.TisDebugSettings.audit(null)) throw new IllegalStateException("Carpet audit failed");
             return;
         }
-        change(name, value, Cause.API, CarpetTranslations.forSender(Bukkit.getConsoleSender()), persist);
+        if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("Carpet requires the server thread");
+        // The plugin API is server-authorized for Scarpet as in Lophine. Never infer this from a
+        // cause supplied to the public sender-only command helper or apply it to /carpet access.
+        var source = name.equals("commandScriptACE") ? net.minecraft.server.MinecraftServer.getServer().createCommandSourceStack() : null;
+        change(name, value, Cause.API, CarpetTranslations.forSender(Bukkit.getConsoleSender()), persist, source);
     }
 
     // /execute as replaces the executor, not the original CommandSource. Require both identities,
     // the live player's permissions and the actual stack's permissions (which may be reduced).
-    private static boolean isOwner(@Nullable CommandSourceStack source) {
-        if (!(source instanceof net.minecraft.commands.CommandSourceStack stack)
-            || !Commands.LEVEL_OWNERS.check(stack.permissions())) return false;
+    private static net.minecraft.commands.@Nullable CommandSourceStack verifiedSource(@Nullable CommandSourceStack source) {
+        if (!(source instanceof net.minecraft.commands.CommandSourceStack stack)) return null;
         var server = stack.getServer();
-        if (stack.source == server) return stack.getEntity() == null && stack.getSender() == Bukkit.getConsoleSender();
+        if (stack.source == server) {
+            return stack.getEntity() == null && stack.getSender() == Bukkit.getConsoleSender() ? stack : null;
+        }
         if (!(stack.getEntity() instanceof ServerPlayer player) || stack.source != player.commandSource()
             || stack.getSender() != player.getBukkitEntity() || player.isRemoved() || player.connection == null
-            || player.connection.player != player || !player.connection.isAcceptingMessages() || player.hasDisconnected()) return false;
+            || player.connection.player != player || !player.connection.isAcceptingMessages() || player.hasDisconnected()) return null;
         var list = server.getPlayerList();
-        return list.getPlayersByUUID().get(player.getUUID()) == player && list.realPlayers.contains(player)
-            && Commands.LEVEL_OWNERS.check(server.getProfilePermissions(player.nameAndId()));
+        if (list.getPlayersByUUID().get(player.getUUID()) != player || !list.realPlayers.contains(player)) return null;
+        var profile = server.getProfilePermissions(player.nameAndId());
+        return stack.withPermission(permission -> stack.permissions().hasPermission(permission) && profile.hasPermission(permission));
     }
 
     static boolean readOnly(String name, @Nullable CommandSourceStack source) {
-        return name.equals("removed") || name.equals("carpetCommandPermissionLevel") && !isOwner(source);
+        if (!name.equals("carpetCommandPermissionLevel")) return name.equals("removed");
+        var verified = verifiedSource(source);
+        return verified == null || !Commands.LEVEL_OWNERS.check(verified.permissions());
+    }
+
+    private static void validateScriptLevel(@Nullable CommandSourceStack source, Object current, Object requested, boolean persist) {
+        var verified = verifiedSource(source);
+        if (verified == null || !Commands.LEVEL_GAMEMASTERS.check(verified.permissions())) {
+            throw new CarpetTranslations.RuleError("error.scriptAceLevel");
+        }
+        // ACE also gates execution in Leaves. A caller cannot lower a level they cannot use
+        // or overwrite a stronger startup setting while a temporary, weaker value is active.
+        String rule = "commandScriptACE";
+        try {
+            carpet.script.external.Carpet.validateRuleChange(verified, rule, current);
+            carpet.script.external.Carpet.validateRuleChange(verified, rule, requested);
+            if (persist) carpet.script.external.Carpet.validateRuleChange(verified, rule, CarpetConfigLifecycle.savedValue(rule));
+        } catch (IllegalArgumentException denied) {
+            throw new CarpetTranslations.RuleError("error.scriptAceLevel");
+        }
     }
 
     static String change(String name, String text, Cause cause, CarpetTranslations language, boolean persist) {
@@ -78,6 +103,7 @@ public final class CarpetRuleChanges {
             throw new IllegalArgumentException(name + " requires setDefault and a restart");
         }
         Object old = binding.value();
+        if (name.equals("commandScriptACE")) validateScriptLevel(source, old, value, persist);
         boolean save = persist && !value.equals(CarpetConfigLifecycle.savedValue(name));
         boolean apply = !binding.restart() && !old.equals(value);
         if (apply) CarpetConfigLifecycle.validateLive(name, value);

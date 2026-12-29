@@ -1368,5 +1368,6 @@
   "rule.scriptsAutoload.desc": "Load local apps at world startup in full Scarpet mode, respecting each app’s stay_loaded setting.",
   "rule.scriptsAppStore.desc": "Set the Scarpet app repository. Choose none to disable online apps while keeping local apps available.",
   "rule.antiCheatDisabled.desc": "Relax player and vehicle movement and floating checks, allow gliding with usable elytra and raise minimum block and entity interaction ranges to 32 blocks.",
-  "error.ownerOnly": "Only a level 4 player acting as themselves or the local server console can change this rule."
+  "error.ownerOnly": "Only a level 4 player acting as themselves or the local server console can change this rule.",
+  "error.scriptAceLevel": "Your permission level must meet both the current and new Scarpet execution levels. To change the default, you must also meet the previous default level."
 }

@@ -16,6 +16,7 @@ from carpet_wire import read_tag
 port = int(sys.argv[1])
 world = Path('.verify')
 rule = 'carpetCommandPermissionLevel'
+ace = 'commandScriptACE'
 config = world / 'carpet/general.yml'
 props = (world / 'server.properties').read_text().splitlines()
 ops = {entry['name']: entry['level'] for entry in json.loads((world / 'ops.json').read_text())}
@@ -27,12 +28,12 @@ if (not 1024 <= port < 65536 or port == 25565 or 'server-ip=127.0.0.1' not in pr
     raise SystemExit('use the dedicated local owner test fixture')
 
 
-def saved():
-    line = re.search(r'(?m)^  ' + rule + r': (.+)$', config.read_text())
+def saved(key=rule):
+    line = re.search(r'(?m)^  ' + key + r': (.+)$', config.read_text())
     return line.group(1).strip().strip("'\"")
 
 
-if saved() != 'ops' or 'carpetAlwaysSetDefault: false' not in config.read_text():
+if saved() != 'ops' or saved(ace) != 'ops' or 'carpetAlwaysSetDefault: false' not in config.read_text():
     raise SystemExit('start from the default permission rule and temporary protocol edits')
 
 
@@ -72,21 +73,21 @@ class Client:
                 return parsed[key]
         raise AssertionError((self.name, key))
 
-    def command(self, text, allowed=True, legacy=False):
+    def command(self, text, allowed=True, legacy=False, key=rule):
         self.request += 1
-        request = rule if legacy else str(self.request)
+        request = key if legacy else str(self.request)
         if legacy:
-            self.send('rule', {'Rule': rule, 'Value': text})
+            self.send('rule', {'Rule': key, 'Value': text})
         else:
             self.send('hello', {'clientCommand': {'id': request, 'command': 'carpet ' + text}})
         result = self.packet('clientCommand')
         assert result['id'] == request and result['return'] == int(allowed), (self.name, text, result)
         return result
 
-    def query(self, current, stored):
-        result = self.command(rule)
-        assert result['output'][0].startswith(rule + ' = ' + current + ' '), result
-        assert saved() == stored, (result, saved())
+    def query(self, current, stored, key=rule):
+        result = self.command(key)
+        assert result['output'][0].startswith(key + ' = ' + current + ' '), result
+        assert saved(key) == stored, (result, saved(key))
 
     def close(self):
         self.mc['raw'].close()
@@ -100,6 +101,31 @@ try:
     owner, deputy, guest = clients
     owner.query('ops', 'ops')
     deputy.query('ops', 'ops')
+    owner.query('ops', 'ops', ace)
+    guest.command(ace + ' 4', False)
+    deputy.command(ace + ' 4', False)
+    deputy.command('setDefault ' + ace + ' 3', False)
+    deputy.command('4', False, legacy=True, key=ace)
+    warning = 'Scarpet execution levels'
+    deputy.mc['chat']('carpet ' + ace + ' 4', warning)
+    deputy.mc['chat']('execute as RuleOwner run carpet ' + ace + ' 2', warning)
+    owner.mc['chat']('execute as RuleDeputy run carpet ' + ace + ' 2', warning)
+    owner.query('ops', 'ops', ace)
+    owner.command('setDefault ' + ace + ' 4')
+    deputy.command('removeDefault ' + ace, False)
+    deputy.command(ace + ' 2', False)
+    owner.query('4', '4', ace)
+    owner.command(ace + ' 2')
+    owner.query('2', '4', ace)
+    deputy.command(ace + ' ops')
+    deputy.command('setDefault ' + ace + ' 2', False)
+    deputy.command('removeDefault ' + ace, False)
+    deputy.command('2', False, legacy=True, key=ace)
+    owner.query('ops', '4', ace)
+    owner.command('2', legacy=True, key=ace)
+    deputy.command('removeDefault ' + ace)
+    owner.query('ops', 'ops', ace)
+    print('PASS Scarpet ACE actor, requested, current and stored levels across chat, clientCommand and carpet:rule')
     guest.command(rule + ' 4', False)
     guest.command('4', False, legacy=True)
     owner.command(rule + ' 3', False)
@@ -131,6 +157,8 @@ try:
 finally:
     try:
         if clients:
+            clients[0].command('removeDefault ' + ace)
+            clients[0].query('ops', 'ops', ace)
             clients[0].command('removeDefault ' + rule)
             clients[0].query('ops', 'ops')
     finally:

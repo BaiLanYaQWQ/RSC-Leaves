@@ -1431,5 +1431,6 @@
   "settings.command.version": "版本",
   "message.disableRespawnBlocksExplode": "此处已禁止床和重生锚爆炸",
   "error.amsNetwork": "请先启用 amsNetworkProtocol，再修改 %s。",
-  "error.ownerOnly": "此规则仅限 4 级玩家本人或本机控制台修改。"
+  "error.ownerOnly": "此规则仅限 4 级玩家本人或本机控制台修改。",
+  "error.scriptAceLevel": "修改 Scarpet 执行权限时，你的权限必须同时达到当前等级和新等级。修改默认值时还须达到原默认等级。"
 }

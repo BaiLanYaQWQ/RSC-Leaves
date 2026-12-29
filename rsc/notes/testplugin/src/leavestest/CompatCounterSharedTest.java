@@ -78,6 +78,7 @@ final class CompatCounterSharedTest implements Listener {
         Bukkit.getPluginManager().registerEvents(this, TestPlugin.getPlugin(TestPlugin.class));
         try {
             ownerPermission(player);
+            scriptPermission(player);
             coral();
             amethyst(player);
             guardian();
@@ -94,7 +95,7 @@ final class CompatCounterSharedTest implements Listener {
             level.setBlock(pos, Blocks.AIR.defaultBlockState(), FLAGS);
             level.setBlock(pos.below(), Blocks.AIR.defaultBlockState(), FLAGS);
         }
-        Bukkit.getLogger().info("[COUNTER] PASS owner command and API guards, shared renewable coral, amethyst piston and silk drops, guardian lifetime, creative flight portal gate, Paper vanish and placement veto");
+        Bukkit.getLogger().info("[COUNTER] PASS owner, Scarpet ACE and API guards, shared renewable coral, amethyst piston and silk drops, guardian lifetime, creative flight portal gate, Paper vanish and placement veto");
     }
 
     private void amethyst(ServerPlayer player) {
@@ -151,6 +152,30 @@ final class CompatCounterSharedTest implements Listener {
         }
         check(current.equals(GeneralCompatConfig.carpetCommandPermissionLevel) && saved.equals(CarpetConfigLifecycle.savedValue(rule)),
             "permission probe changed live or stored level");
+    }
+
+    private void scriptPermission(ServerPlayer player) throws Exception {
+        String rule = "commandScriptACE";
+        var saved = CarpetConfigLifecycle.savedValue(rule);
+        String current = GeneralCompatConfig.commandScriptACE;
+        var dispatcher = test.server.getCommands().getDispatcher();
+        var console = test.server.createCommandSourceStack();
+        String command = "carpet " + rule + " " + current;
+        if (current.equals(saved)) {
+            check(dispatcher.execute(command, console) == 1, "owner console cannot set ACE");
+            check(dispatcher.execute(command, console.withEntity(player)) == 0, "delegated source changed ACE");
+            check(dispatcher.execute(command, console.withPermission(LevelBasedPermissionSet.MODERATOR)) == 0,
+                "reduced source changed ACE");
+        }
+        try {
+            CarpetCompatCommand.run(Bukkit.getConsoleSender(), rule + " " + current, CarpetRuleChangeEvent.Cause.API, ignored -> {}, false);
+            throw new AssertionError("a supplied API cause impersonated the server");
+        } catch (IllegalArgumentException denied) {
+            // Only the real plugin API entrypoint has server authority.
+        }
+        CarpetRuleChanges.changeFromApi(rule, current, false);
+        check(current.equals(GeneralCompatConfig.commandScriptACE) && saved.equals(CarpetConfigLifecycle.savedValue(rule)),
+            "ACE probe changed live or stored level");
     }
 
     private void coral() {

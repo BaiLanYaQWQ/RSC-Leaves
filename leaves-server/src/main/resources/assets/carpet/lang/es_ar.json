@@ -1166,5 +1166,6 @@
   "rule.yeetOutOfOrderChatKick.desc": "Descarta en silencio los mensajes de chat fuera de orden y mantiene la conexión. El servidor sigue verificando las firmas, las sesiones y el orden de los mensajes.",
   "rule.yeetUpdateSuppressionCrash.name": "Evitar cierres por supresión de actualizaciones",
   "rule.yeetUpdateSuppressionCrash.desc": "Usa los eventos y las protecciones contra la supresión de actualizaciones de Leaves para manejar las excepciones al actualizar bloques vecinos. Se respeta la configuración de Leaves.",
-  "error.ownerOnly": "Solo los jugadores de nivel 4 que actúen en nombre propio y la consola local pueden cambiar esta regla."
+  "error.ownerOnly": "Solo los jugadores de nivel 4 que actúen en nombre propio y la consola local pueden cambiar esta regla.",
+  "error.scriptAceLevel": "Necesitás permisos suficientes para el nivel actual y el nuevo nivel de ejecución de Scarpet. Para cambiar el valor predeterminado, también tenés que alcanzar el nivel predeterminado anterior."
 }

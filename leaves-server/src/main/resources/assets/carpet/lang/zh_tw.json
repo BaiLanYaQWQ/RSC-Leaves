@@ -1494,5 +1494,6 @@
   "rule.recordServerCommand.name": "記錄伺服器指令",
   "rule.recordServerCommand.desc": "可選擇只記錄玩家執行的指令，或記錄所有來源執行的指令。",
   "rule.manipulateBlockLimit.name": "方塊操作上限",
-  "error.ownerOnly": "此規則僅限權限等級 4 的玩家本人或本機控制台修改。"
+  "error.ownerOnly": "此規則僅限權限等級 4 的玩家本人或本機控制台修改。",
+  "error.scriptAceLevel": "修改 Scarpet 執行權限時，你的權限必須同時達到目前等級和新等級。變更預設值時還須達到原預設等級。"
 }
