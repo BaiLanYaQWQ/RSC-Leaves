@@ -441,7 +441,7 @@
   "rule.displayPlayerSummoner.name": "显示玩家召唤者",
   "rule.dropperNoItemCost.desc": "投掷器向世界投出物品时不扣数量。向容器传输仍会消耗物品。",
   "rule.dropperNoItemCost.name": "投掷器不消耗物品",
-  "rule.dustTrapdoorReintroduced.desc": "恢复对应旧版的红石粉与活板门连接判断及红石元件忽略向上状态更新的行为。",
+  "rule.dustTrapdoorReintroduced.desc": "恢复红石粉与活板门的旧版连接方式。只有红石粉忽略来自下方的支撑更新，中继器和比较器保持原有行为。",
   "rule.dustTrapdoorReintroduced.extra.0": "该规则实际上做了如下2件事情：",
   "rule.dustTrapdoorReintroduced.extra.1": "1. 让打开的活板门无法重定向红石粉的朝向（还原mc1.20前的表现）",
   "rule.dustTrapdoorReintroduced.extra.2": "2. 让红石粉忽略来自下方的状态更新（还原mc1.20.3前的表现）",
