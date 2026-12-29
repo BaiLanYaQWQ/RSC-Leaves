@@ -2,6 +2,10 @@
 
 仓库根目录对应开发机工作区的 `source/`，保留 Leaves 的 Git 历史和 Gradle 目录结构。`rsc/` 保存配套说明、测试源码、示例配置、启动脚本和验收摘要。每次记录新版本时，同步源码和配套文件。
 
+## 移植分支
+
+`port/carpet-audit-26.3` 当前已完成[分项验证](notes/RSC-Carpet.md)，下一步用同一批产物复跑 `--mode all`。
+
 ## 验收版本
 
 `carpet-492` 对应服务端 `6dba9a9` 的[隔离验收记录](logs/carpet-492-checks.log)和[分发包 SHA-256](logs/carpet-492-sha256.txt)。在同时包含 `server/` 和 `logs/` 的工作区根目录执行 `sha256sum -c logs/carpet-492-sha256.txt` 可校验本次分发的两个文件。仓库不包含二进制包。构建时会写入时间和 Git 信息，自己重新构建时请用下方测试复验。
@@ -36,6 +40,7 @@ python3 -B rsc/verify.py --mode all --eula-file ../rsc-test/eula.txt --keep
 | `hidden` | Org 隐藏功能、903 组规则标识与客户端权限 |
 | `owner` | 服主和代理身份、设置越权保护与观察器 |
 | `bots` | 命令别名、选择器、定时重登时新旧旁观者的 TAB 与队伍数据包、插件取消、附身与真人影子交还 |
+| `string` | 四个朝向的双线刷线机，实测剪线、含水活板门放水、钩子复位及连续产线，对照 Leaves 自带开关 |
 | `storage` | `/bot`、邮件、离线背包、物品影子、投掷恢复和玩家备份回退，共 17 次启动 |
 | `clip` | 核对两个包的清单和还原后的核心校验值，再实测命令、假人、Scarpet 和普通玩家握手 |
 | `all` | 顺序运行以上所有模式 |

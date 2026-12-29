@@ -1,8 +1,18 @@
 # RSC-Leaves 的 Carpet 兼容性
 
-这份记录对应 Minecraft 26.3，供 RSC 服升级和回退时核对。原始工作保存在 `carpet-156`，后续在 `port/carpet-26.3` 集成。可用 `/carpet list implemented` 或[规则索引](Carpet规则索引.md)区分已经影响游戏的规则和仅支持保存、同步的规则。
+这份记录对应 Minecraft 26.3，供 RSC 服升级和回退时核对。原始工作保存在 `carpet-156`，后续在 `port/carpet-26.3` 集成。可用 `/carpet list implemented` 或[规则索引](Carpet规则索引.md)核对游戏功能、原版内置行为及测试项。
 
-## 当前验收版
+## 2026-12-30 移植检查点
+
+分支 `port/carpet-audit-26.3` 从 `008f7f6` 继续。服务端到 `274e193`，验收脚本到 `705e9b7`。保留上一版分发包与标签，尚未部署到正式服。
+
+- 修复双线刷线机。原实现只回写被剪的那根线，放水后另一根被冲走。补丁 `0623` 参照 [Lophine AMS `0132`](https://github.com/LophineLabs/Lophine/blob/e767de7059586d2a7d0c082efbbab6d4ee29a74b/lophine-server/minecraft-patches/features/0132-Carpet-AMS-features.patch#L2089-L2097) 对整段缓存恢复绊线。保留 Paper 更新设置，遇到插件替换的实体方块不会强行覆盖。两个配置开关保持独立。
+- `/carpet setDefault stringDupeReintroduced true` 已通过本服玩家实测。双含水活板门、两根线，面向活板门剪左侧，待挂钩重新连接后拉杆。`--mode string` 在自然游戏刻下依次测试全关、只开 Leaves、只开 AMS。后两组在放水 55 刻后，北、南、西、东的掉落都为 22、4、22、4。该布局朝北和朝西能连续刷线。
+- 本轮分批验证了六种语言的「永久更改」按钮、旧版 Org 假人档案迁移、统计和传送、定时重登与影子玩家、Scarpet 跨维度事件、箱子和末影箱存档、双配置文件立即停服再启动。另有旧键迁移、连续使用物品、`/possess` 别名和菜单关闭保护。
+- `applyAllPatches`、`build :leaves-server:createLeavesclipJar --continue` 均通过。构建时用本机缓存补充 Javadoc 离线索引。JUnit 报告共 10,763 项，跳过 24 项，失败及错误均为 0。分项结果来自本轮不同提交。
+- 继续时先对同一次构建的两个 Jar 执行[整包隔离验收](../README.md)，核对 `--mode all` 和上游对照结果，再更新分发包、校验值和验收标签。两台人工测试服都已正常停服。
+
+## 上一版整包验收
 
 `carpet-492` 的服务端提交为 `6dba9a9`。对照上游 `7225891`，复核 495 条声明和插件 API。JDK 25 下重新应用补丁、完整构建、JUnit、[七组隔离测试](../logs/carpet-492-checks.log)和本服启动脚本均已验证。另有[包校验值](../logs/carpet-492-sha256.txt)和[按路径核对的清单](carpet-验证清单.md)。规则索引描述接入范围，实际测试覆盖见记录。
 
@@ -25,7 +35,7 @@
 
 ## 对照基线
 
-本轮使用 [Lophine 26.3 的 7225891](https://github.com/LophineLabs/Lophine/tree/7225891d0a68f87adcf2a5729cca796abb5cfe12)。上游重排过补丁，以下按这次核对的源码命名。
+本轮使用 [Lophine 26.3 的 e767de7](https://github.com/LophineLabs/Lophine/tree/e767de7059586d2a7d0c082efbbab6d4ee29a74b)。上游重排过补丁，以下按这次核对的源码命名。
 
 | 上游路径 | 负责内容 |
 | --- | --- |
@@ -41,15 +51,15 @@ Leaves 保留自己的 Gradle 和 paperweight 补丁序列。上游依赖 Folia 
 
 - `leaves.yml` 中的 `settings.protocol.leaves-carpet-support` 控制握手、规则和客户端命令。默认关闭。停用时立即清掉会话，重新启用时要求在线玩家重新握手。服务端 `/carpet` 仍可使用。
 - `carpet/general.yml` 保存常规规则。`movableAmethyst`、`creativeNoClip`、`renewableCoral`、`renewableDeepslate`、`renewableSponges`、`hopperCounters` 和 `hopperCountersUnlimitedSpeed` 共用 `leaves.yml`，避免双写。
-- `/carpet` 菜单、原有服务端命令和 `carpet:rule` 保存更改。通过 `carpet:hello` 的 `clientCommand` 直接改值默认只影响当前运行期，`setDefault` 或 `carpetAlwaysSetDefault` 可保存。重启项需要明确使用 `setDefault`。`carpetCommandPermissionLevel` 允许本机控制台及 4 级本人修改。`commandScriptACE` 同时验证调用者当前权限、新等级，持久化时再验证原默认等级。
+- 玩家直接输入 `/carpet <规则名> <值>` 或 `/carpet:carpet <规则名> <值>` 默认只在本次运行生效，点击「永久更改」执行 `setDefault`。菜单点选、控制台 `carpet` 和 `carpet:rule` 直接保存。通过 `carpet:hello` 的 `clientCommand` 直接改值默认只影响当前运行期，`setDefault` 或 `carpetAlwaysSetDefault` 可保存。重启项需要明确使用 `setDefault`。`carpetCommandPermissionLevel` 允许本机控制台及 4 级本人修改。`commandScriptACE` 同时验证调用者当前权限、新等级，持久化时再验证原默认等级。
 - 按 `Manager`、`Rule` 组合核对客户端协议。默认发出 521 组 Lophine 标识及 358 组 Leaves 兼容标识。显式开启 Org 隐藏功能时发出全部 533 + 370 组。计数包括扩展别名及 3 个 PCA 配置值，同一规则只维护一份服务端状态。`removed` 不上网。`language=auto` 按会话解析为具体语言。
 - 普通客户端命令沿用玩家自己的命令源、权限、插件事件、签名要求和频率检查。命令标识最长 1024，命令最长 16384，回执最多 12 行，每行 512 个 Unicode 码点。重新登录后，旧连接不能改写新会话。
 - `superSecretSetting` 会暂停规则广播和形状下发，恢复时推送完整快照。Paper 启动时的版本查询在新配置默认关闭，保留旧配置中的显式选择。
 
 ## 功能边界
 
-- 494 个有效规则中有 492 项在菜单标为已接入，包含 7 项 Leaves 共享设置。`cauldronBlockItemInteractFix` 和 `minecartFullDropBackport` 的目标行为由 26.3 提供。`ctrlQCraftingFix` 保留存储和同步，两种值下 26.3 已能用 Ctrl+Q 批量合成。`testRule` 是上游测试项。`removed` 为只读占位。
-- 隐藏的 12 项 Org 规则默认保存在配置和 API 快照里，不能直接在游戏内改写。开关 `config/carpetorgaddition/carpet-org-addition.json` → `enableHiddenFunction` 需重启。默认 `/carpet list` 显示 483 项含占位，`list implemented` 显示 480 项。开启后分别为 495 和 492。
+- 494 个有效规则中有 490 项游戏、命令和协议功能（包含 7 项 Leaves 共享设置）、3 项原版内置行为和 1 项测试规则。`cauldronBlockItemInteractFix` 和 `minecartFullDropBackport` 的目标行为由 26.3 提供。`ctrlQCraftingFix` 保留存储和同步，两种值下 26.3 已能用 Ctrl+Q 批量合成。`testRule` 是上游测试项。`removed` 为只读占位。
+- 隐藏的 12 项 Org 规则默认保存在配置和 API 快照里，不能直接在游戏内改写。开关 `config/carpetorgaddition/carpet-org-addition.json` → `enableHiddenFunction` 需重启。默认 `/carpet list` 显示 483 项含占位，`list implemented` 显示 482 项。开启后分别为 495 和 494。
 - Leaves 保留用户名约束。假人前后缀使用字母、数字、下划线或 `#none`，不采用非法值的二次确认。`/bot` 独立管理。影子玩家使用临时身份，恢复时检查真人存档变化，不能借用服主权限。
 - 两处有意保留的 Leaves 行为与 `7225891` 的执行路径有差异。`fakePlayerReloadAction=false` 时，常驻假人重启后不会重放攻击等动作。`/spawn rates` 每类上限为 1000 轮，避免主线程对每个区块无上限循环。[部署说明](../server/部署说明.md)记录了开关与操作方式。
 - 保留 Paper 的事件取消语义。放置确认和死亡通知在对应插件事件通过后发出。脚本判断与原生操作分离，返回时重新检查操作人、目标和手中物品。伤害事件的 `cancel` 按上游跳过实际扣血，保留外层受击冷却等逻辑。

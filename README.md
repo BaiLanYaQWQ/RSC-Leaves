@@ -2,12 +2,20 @@
 
 这是我给自己的 **RSC 生电服务器** 维护的 Minecraft 26.3 服务端。基于 [Leaves](https://github.com/HyacinthHaru/Leaves/tree/dev/26.3) 和 Paper 26.3 #248，保留 Leaves 的插件和假人操作习惯，移植 [Lophine](https://github.com/LophineLabs/Lophine/tree/ver/26.3) 的 Carpet 兼容层。服务端可独立运行，无需另装 Lophine。
 
-## 当前进度
+## 当前移植进度（2026-12-30）
+
+本次在 `port/carpet-audit-26.3` 上对照 [Lophine 26.3 `e767de7`](https://github.com/LophineLabs/Lophine/tree/e767de7059586d2a7d0c082efbbab6d4ee29a74b)。服务端代码到 `274e193`，测试到 `705e9b7`。构建与刷线机实测已通过，整包隔离验收待续。详细结果和下一步见[移植记录](rsc/notes/RSC-Carpet.md)。
+
+- 玩家直接输入 `/carpet <规则名> <值>` 默认临时生效，点击聊天里的「永久更改」保存。菜单点选继续直接保存。
+- 刷线机可用 `/carpet setDefault stringDupeReintroduced true`。双线双活板门结构面向北或西，剪左侧的线，等绊线钩重新连接后放水。无需再打开 Leaves 自带复制开关。
+- [规则索引](rsc/notes/Carpet规则索引.md)按实际用途列出 494 项，含 490 项功能、3 项原版内置和 1 项 AMS 测试规则。默认隐藏 12 项，`/carpet list implemented` 可见 482 项。
+
+## 上一版整包验收
 
 | 范围 | 状态 |
 | --- | --- |
-| 当前版本 | [`carpet-492`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-492) 于 2026-12-29 完成整包验收。服务端构建自 [`6dba9a9`](https://github.com/BaiLanYaQWQ/RSC-Leaves/commit/6dba9a9b07988e1b58a8a32ffa6ad3b03d81fbff)，此后只补充测试和文档 |
-| Carpet 规则 | [规则索引](rsc/notes/Carpet规则索引.md)列出 494 项有效配置，492 项接入行为，含 7 项 Leaves 共享设置。默认隐藏 12 项 Org 规则，`/carpet list implemented` 显示 480 项 |
+| 验收版本 | [`carpet-492`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-492) 于 2026-12-29 完成整包验收。服务端构建自 [`6dba9a9`](https://github.com/BaiLanYaQWQ/RSC-Leaves/commit/6dba9a9b07988e1b58a8a32ffa6ad3b03d81fbff)，此后只补充测试和文档 |
+| Carpet 规则 | 该版列出 494 项有效配置，492 项接入行为，含 7 项 Leaves 共享设置。默认隐藏 12 项 Org 规则，`/carpet list implemented` 显示 480 项 |
 | 假人 | `/bot` 与 `/player` 各自保存数据。定时重登保留 TAB 项和队伍前缀，不再反复播报上下线。支持真人离线时的影子接管和重连交还 |
 | Scarpet | 完整模式已检查 8 个内置应用、跨维度事件、异步任务和停服写回。原有受限模式仍可用 |
 | 验收范围 | JUnit 通过 10,739 项，跳过 24 项，失败和错误均为 0。7 组隔离测试共启动服务端 28 次，覆盖两种 Jar、配置、协议、命令、假人和存档恢复 |
@@ -63,8 +71,8 @@ settings:
 | 中文菜单 | `/carpet language zh_cn`，也可用 `auto` 跟随客户端 |
 | Carpet 假人 | `/player DemoBot spawn` → `/player DemoBot attack interval 12` → `/player DemoBot stop` → `/player DemoBot kill` |
 | 定时重登 | `/carpet fakePlayerSpawnMemoryLeakFix true` 后执行 `/playerManager schedule relogin DemoBot 200`。用 `stop` 代替 `200` 可取消，名称以 `/player list` 为准 |
-| 重启自动上线 | `/carpet fakePlayerResident true`，需要恢复动作时再开 `fakePlayerReloadAction` |
-| 隐藏的 Org 功能 | 在 `config/carpetorgaddition/carpet-org-addition.json` 中将 `enableHiddenFunction` 设为 `true`，重启后可见全部 492 项已接入规则。此开关也开放基岩等动作，本服默认关闭 |
+| 重启自动上线 | `/carpet setDefault fakePlayerResident true`，需要恢复动作时再用 `/carpet setDefault fakePlayerReloadAction true` |
+| 隐藏的 Org 功能 | 在 `config/carpetorgaddition/carpet-org-addition.json` 中将 `enableHiddenFunction` 设为 `true`，重启后可见全部 494 项规则。此开关也开放基岩等动作，本服默认关闭 |
 | 关闭 Paper 启动检查 | 新配置默认关闭。旧服在 `config/paper-global.yml` 将 `update-checker.enabled` 设为 `false` 后重启。手动 `/version` 仍可能联网 |
 
 `ctrlQCraftingFix` 和 `testRule` 可以保存和同步。26.3 在两种设置下都已支持 Ctrl+Q 批量合成，`testRule` 是上游测试项。规则总数不含 `removed` 占位。

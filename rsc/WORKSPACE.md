@@ -4,6 +4,10 @@
 
 ## 当前进度
 
+2026-12-30 暂停在 `port/carpet-audit-26.3`。刷线机双线问题实测通过，已正常关闭两个测试服。构建通过，下一步对本轮两个 Jar 运行 `--mode all`。代码、回归结果和续接步骤见 [移植记录](notes/RSC-Carpet.md)。
+
+## 上一版分发包
+
 本机 `server/` 中的 Leavesclip 和 Bundler 来自 `6dba9a9`，对应验收标签 `carpet-492`。在本工作区运行 `sha256sum -c logs/carpet-492-sha256.txt` 可核对这两个文件。验收记录在 `logs/carpet-492-checks.log`。`backups/carpet-492/` 保存原包副本、Git 备份和仅供本机复查的测试日志。重新构建会写入新的编译时间，校验值也会改变。只更新分发目录，实际服使用的核心和世界仍须按部署流程备份、试跑和换包。
 
 已对照 Lophine `ver/26.3` 的 `7225891` 移植 Carpet。494 项配置中有 492 项接入行为，默认隐藏其中 12 项。`ctrlQCraftingFix` 和 `testRule` 保留存储和同步。具体功能与限制见 `notes/RSC-Carpet.md` 和 `notes/Carpet规则索引.md`。每次验收以对应版本的 `logs/` 摘要为准。
