@@ -52,6 +52,7 @@ public final class TisPossessionCommand {
                         .executes(TisPossessionCommand::attach)))
                 .then(Commands.literal("detach").executes(context -> {
                     var account = context.getSource().getPlayerOrException();
+                    if (!ownsConnection(context.getSource(), account)) return 0;
                     if (TisPossession.detach(account)) return 1;
                     context.getSource().sendFailure(TisTranslations.translate(
                             message("error.not_attached", "You are not attached to a fake player"), account));
@@ -66,6 +67,19 @@ public final class TisPossessionCommand {
                 && CarpetPlayerCommand.canManage(source, bot);
     }
 
+    private static boolean ownsConnection(CommandSourceStack source, ServerPlayer account) {
+        // A redirect can replace the entity while retaining the original caller's permissions.
+        // Keep /execute at, /execute as @s, Carpet client commands and plugin wrappers for this player.
+        var sender = source.getBukkitSender();
+        if (sender instanceof org.bukkit.command.ProxiedCommandSender proxy && proxy.getCallee() == account.getBukkitEntity()) {
+            sender = proxy.getCaller();
+        }
+        if (sender == account.getBukkitEntity() && enabled(source) && enabled(account.createCommandSourceStack())
+                && source.getServer().getPlayerList().getPlayer(account.getUUID()) == account) return true;
+        source.sendFailure(Component.translatableWithFallback("commands.generic.permission", "Possession requires your own player connection"));
+        return false;
+    }
+
     public static int attach(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         var source = context.getSource();
         var account = source.getPlayerOrException();
@@ -74,6 +88,7 @@ public final class TisPossessionCommand {
                     message("error.fake_player_cannot_attach", "Fake players cannot use possession"), account));
             return 0;
         }
+        if (!ownsConnection(source, account)) return 0;
         var fake = source.getServer().getBotList().getBotByName(StringArgumentType.getString(context, "player"));
         if (!available(source, fake)) {
             source.sendFailure(TisTranslations.translate(

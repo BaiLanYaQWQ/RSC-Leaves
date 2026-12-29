@@ -168,11 +168,12 @@ public final class AmsManagementCommands {
 
     private static void blocks(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext access, boolean hardness) {
         String command = hardness ? "customBlockHardness" : "customBlockBlastResistance", file = hardness ? "custom_block_hardness" : "custom_block_blast_resistance";
+        // Both the on-disk format and the runtime lookup are keyed by block type, not by state properties.
         Map<BlockState, Float> values = hardness ? AmsManagementSettings.HARDNESS : AmsManagementSettings.RESISTANCE;
         var node = root(command, () -> hardness ? GeneralCompatConfig.commandCustomBlockHardness : GeneralCompatConfig.commandCustomBlockBlastResistance);
         node.then(Commands.literal("set").then(Commands.argument("block", BlockStateArgument.block(access))
                 .then(Commands.argument("value", FloatArgumentType.floatArg()).executes(ctx -> AmsNativeCommandEffects.command(ctx, ignored -> {
-                    var state = BlockStateArgument.getBlock(ctx, "block").getState();
+                    var state = BlockStateArgument.getBlock(ctx, "block").getState().getBlock().defaultBlockState();
                     float value = FloatArgumentType.getFloat(ctx, "value");
                     Float previous = values.put(state, value);
                     AmsManagementSettings.saveBlocks(ctx.getSource().getServer(), file, values);
@@ -185,7 +186,7 @@ public final class AmsManagementCommands {
                             : tell(ctx.getSource(), command + ".modify_set", state.getBlock().getName(), previous, state.getBlock().getName(), value);
                 })))));
         node.then(Commands.literal("remove").then(Commands.argument("block", BlockStateArgument.block(access)).executes(ctx -> AmsNativeCommandEffects.command(ctx, ignored -> {
-            var state = BlockStateArgument.getBlock(ctx, "block").getState();
+            var state = BlockStateArgument.getBlock(ctx, "block").getState().getBlock().defaultBlockState();
             Float removed = values.remove(state);
             boolean changed = removed != null;
             if (!changed) {
