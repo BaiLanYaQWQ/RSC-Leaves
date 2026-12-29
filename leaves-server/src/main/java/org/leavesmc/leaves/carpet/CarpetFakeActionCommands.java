@@ -38,13 +38,13 @@ public final class CarpetFakeActionCommands {
             player.then(Commands.literal("plant").executes(context -> assign(context, CarpetFakeActions.Action.simple("plant", List.of()))));
             var go = Commands.literal("goto");
             go.then(Commands.literal("block").then(Commands.argument("target", BlockPosArgument.blockPos()).executes(context -> {
-                var actor = target(context);
-                return actor != null && actor.carpetActions.goTo(BlockPosArgument.getBlockPos(context, "target"), null) ? 1 : 0;
+                var actor = CarpetFakeCommands.onlineActor(context);
+                return actor.carpetActions.goTo(BlockPosArgument.getBlockPos(context, "target"), null) ? 1 : 0;
             })));
             go.then(Commands.literal("entity").then(Commands.argument("target", EntityArgument.entity()).executes(context -> {
-                var actor = target(context);
+                var actor = CarpetFakeCommands.onlineActor(context);
                 var entity = EntityArgument.getEntity(context, "target");
-                return actor != null && actor.carpetActions.goTo(entity.blockPosition(), entity) ? 1 : 0;
+                return actor.carpetActions.goTo(entity.blockPosition(), entity) ? 1 : 0;
             })));
             player.then(go);
             var bedrock = Commands.literal("bedrock");
@@ -59,8 +59,7 @@ public final class CarpetFakeActionCommands {
         }
         player.then(Commands.literal("stop").executes(context -> assign(context, CarpetFakeActions.Action.simple("stop", List.of()))));
         player.then(Commands.literal("info").executes(context -> {
-            var actor = target(context);
-            if (actor == null) return 0;
+            var actor = CarpetFakeCommands.onlineActor(context);
             var info = actor.carpetActions.info(CarpetOrgTranslations.forSource(context.getSource()));
             for (var line : info) context.getSource().sendSuccess(() -> line, false);
             return 1;
@@ -201,22 +200,15 @@ public final class CarpetFakeActionCommands {
         return result;
     }
 
-    private static int assign(CommandContext<CommandSourceStack> context, CarpetFakeActions.Action action) {
-        var target = target(context);
-        if (target == null) return 0;
+    private static int assign(CommandContext<CommandSourceStack> context, CarpetFakeActions.Action action) throws CommandSyntaxException {
+        var target = CarpetFakeCommands.onlineActor(context);
         target.carpetActions.set(action);
         context.getSource().sendSuccess(() -> Component.literal(target.getScoreboardName() + " " + action.kind()), false);
         return 1;
     }
 
-    private static ServerBot target(CommandContext<CommandSourceStack> context) {
-        var source = context.getSource();
-        var bot = source.getServer().getBotList().getBotByName(StringArgumentType.getString(context, "name"));
-        return CarpetPlayerCommand.canManage(source, bot) && !bot.isRemoved() && !bot.isDeadOrDying() ? bot : null;
-    }
-
     private static int gui(CommandContext<CommandSourceStack> context, boolean stone) throws CommandSyntaxException {
-        var actor = target(context);
-        return actor != null && CarpetFakeRecipeMenus.open(context.getSource().getPlayerOrException(), actor, stone) ? 1 : 0;
+        var actor = CarpetFakeCommands.onlineActor(context);
+        return CarpetFakeRecipeMenus.open(context.getSource().getPlayerOrException(), actor, stone) ? 1 : 0;
     }
 }

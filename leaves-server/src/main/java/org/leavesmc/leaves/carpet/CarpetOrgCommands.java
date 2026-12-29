@@ -1,5 +1,7 @@
 package org.leavesmc.leaves.carpet;
 
+import carpet.script.exception.InternalExpressionException;
+import carpet.script.external.EntityActors;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -11,6 +13,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.selector.EntitySelector;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import org.bukkit.NamespacedKey;
@@ -76,11 +79,26 @@ public final class CarpetOrgCommands {
     }
 
     static ServerPlayer player(CommandContext<CommandSourceStack> context, String name) throws CommandSyntaxException {
+        var source = context.getSource();
+        var selector = context.getArgument(name, EntitySelector.class);
+        if (selector.usesSelector() && !selector.isSelfSelector() && !source.getServer().getBotList().bots.isEmpty()) {
+            // Leaves' global player selectors scan only real players. Match both indexes,
+            // applying the selector's permissions, ordering and limit before checking ownership.
+            if (source.getEntity() != null && source.getEntity().isRemoved()) throw EntityArgument.NO_PLAYERS_FOUND.create();
+            try {
+                var matches = EntityActors.select(source, selector);
+                if (matches.size() == 1 && matches.getFirst() instanceof ServerPlayer player && available(player)) return player;
+                throw EntityArgument.NO_PLAYERS_FOUND.create();
+            } catch (InternalExpressionException denied) {
+                throw EntityArgument.ERROR_SELECTORS_NOT_ALLOWED.create();
+            }
+        }
         try {
             ServerPlayer target = EntityArgument.getPlayer(context, name);
             if (!available(target)) throw OTHER.create();
             return target;
         } catch (CommandSyntaxException failure) {
+            if (selector.usesSelector()) throw failure;
             String raw = context.getNodes().stream().filter(node -> node.getNode() instanceof com.mojang.brigadier.tree.ArgumentCommandNode<?, ?>
                 && node.getNode().getName().equals(name)).map(node -> node.getRange().get(context.getInput())).findFirst().orElse("");
             ServerPlayer self = context.getSource().getPlayer();

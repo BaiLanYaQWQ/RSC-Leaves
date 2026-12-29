@@ -10,12 +10,15 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.TimeArgument;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
+import net.minecraft.commands.arguments.selector.EntitySelector;
 import net.minecraft.network.chat.Component;
 import org.leavesmc.leaves.bot.ServerBot;
 
@@ -36,7 +39,7 @@ public final class CarpetFakeCommands {
         root.then(literal("save").then(online().executes(ctx -> save(ctx, "", false))
             .then(argument("comment", StringArgumentType.string()).executes(ctx -> save(ctx, arg(ctx, "comment"), false)))));
         root.then(literal("kill").then(online().executes(ctx -> run(ctx, (manager, source) ->
-            manager.kill(source, manager.actor(source, name(ctx))) ? 1 : 0))));
+            manager.kill(source, onlineActor(ctx)) ? 1 : 0))));
         root.then(literal("spawn").then(saved().executes(ctx -> run(ctx, (manager, source) ->
             manager.spawn(source, manager.profiles.canonical(name(ctx)), manager.profiles.load(source, name(ctx)), false) ? 1 : 0))));
         root.then(literal("remove").then(saved().executes(ctx -> run(ctx, (manager, source) -> {
@@ -94,7 +97,7 @@ public final class CarpetFakeCommands {
 
     private static int save(CommandContext<CommandSourceStack> context, String comment, boolean replace) {
         return run(context, (manager, source) -> {
-            manager.save(source, name(context), comment, replace);
+            manager.save(source, replace ? name(context) : onlineActor(context).getScoreboardName(), comment, replace);
             return 1;
         });
     }
@@ -114,10 +117,23 @@ public final class CarpetFakeCommands {
         return StringArgumentType.getString(ctx, arg);
     }
 
-    static RequiredArgumentBuilder<CommandSourceStack, String> online() {
-        return argument("name", StringArgumentType.word()).suggests((ctx, builder) ->
-            SharedSuggestionProvider.suggest(ctx.getSource().getServer().getBotList().bots.stream()
-                .filter(bot -> CarpetPlayerCommand.canManage(ctx.getSource(), bot)).map(ServerBot::getScoreboardName), builder));
+    static RequiredArgumentBuilder<CommandSourceStack, EntitySelector> online() {
+        var type = EntityArgument.player();
+        return argument("player", type).suggests((ctx, builder) -> {
+            if (builder.getRemaining().startsWith("@")) return type.listSuggestions(ctx, builder);
+            return SharedSuggestionProvider.suggest(ctx.getSource().getServer().getBotList().bots.stream()
+                .filter(bot -> CarpetPlayerCommand.canManage(ctx.getSource(), bot)).map(ServerBot::getScoreboardName), builder);
+        });
+    }
+
+    static ServerBot onlineActor(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        var target = CarpetOrgCommands.player(ctx, "player");
+        var source = ctx.getSource();
+        if (!(target instanceof ServerBot bot) || !CarpetPlayerCommand.canManage(source, bot)
+            || bot.isRemoved() || bot.isDeadOrDying() || source.getServer().getBotList().getBot(bot.getUUID()) != bot) {
+            throw EntityArgument.NO_PLAYERS_FOUND.create();
+        }
+        return bot;
     }
 
     private static RequiredArgumentBuilder<CommandSourceStack, String> saved() {
@@ -242,13 +258,14 @@ public final class CarpetFakeCommands {
             var delay = argument("delayed", IntegerArgumentType.integer(1));
             for (var unit : Map.of("t", 1L, "s", 20L, "min", 1200L, "h", 72000L).entrySet()) {
                 delay.then(literal(unit.getKey()).executes(ctx -> run(ctx, (manager, source) -> {
-                    manager.schedule(source, name(ctx), kind, IntegerArgumentType.getInteger(ctx, "delayed") * unit.getValue(), 0);
+                    String target = kind.equals("login") ? name(ctx) : onlineActor(ctx).getScoreboardName();
+                    manager.schedule(source, target, kind, IntegerArgumentType.getInteger(ctx, "delayed") * unit.getValue(), 0);
                     return 1;
                 })));
             }
             root.then(literal(kind).then((kind.equals("login") ? saved() : online()).then(delay)));
         }
-        root.then(literal("relogin").requires(source -> CarpetOrgPermissions.allowed(source, "playerManager.schedule.relogin")).then(online()
+        root.then(literal("relogin").requires(source -> CarpetOrgPermissions.allowed(source, "playerManager.schedule.relogin")).then(saved()
             .then(argument("interval", IntegerArgumentType.integer(1)).executes(ctx -> run(ctx, (manager, source) -> {
                 int interval = IntegerArgumentType.getInteger(ctx, "interval");
                 manager.schedule(source, name(ctx), "relogin", interval, interval);
@@ -268,14 +285,15 @@ public final class CarpetFakeCommands {
     private static LiteralArgumentBuilder<CommandSourceStack> safeAfk() {
         var root = literal("safeafk");
         root.then(literal("set").then(online().executes(ctx -> threshold(ctx, 5F, false))
-            .then(argument("threshold", FloatArgumentType.floatArg(0)).executes(ctx -> threshold(ctx,
+            .then(argument("threshold", FloatArgumentType.floatArg()).executes(ctx -> threshold(ctx,
                 FloatArgumentType.getFloat(ctx, "threshold"), false)).then(argument("save", BoolArgumentType.bool())
                 .executes(ctx -> threshold(ctx, FloatArgumentType.getFloat(ctx, "threshold"), BoolArgumentType.getBool(ctx, "save")))))));
         root.then(literal("cancel").then(online().executes(ctx -> threshold(ctx, -1F, false))
             .then(argument("save", BoolArgumentType.bool()).executes(ctx -> threshold(ctx, -1F, BoolArgumentType.getBool(ctx, "save"))))));
         root.then(literal("query").then(online().executes(ctx -> run(ctx, (manager, source) -> {
-            float amount = manager.threshold(manager.actor(source, name(ctx)));
-            source.sendSuccess(() -> Component.literal("SafeAFK " + name(ctx) + " " + amount), false);
+            var actor = onlineActor(ctx);
+            float amount = manager.threshold(actor);
+            source.sendSuccess(() -> Component.literal("SafeAFK " + actor.getScoreboardName() + " " + amount), false);
             return Math.max(0, (int) amount);
         }))));
         root.then(literal("list").executes(ctx -> run(ctx, (manager, source) -> {
@@ -293,7 +311,7 @@ public final class CarpetFakeCommands {
 
     private static int threshold(CommandContext<CommandSourceStack> ctx, float value, boolean save) {
         return run(ctx, (manager, source) -> {
-            manager.setThreshold(manager.actor(source, name(ctx)), value, save);
+            manager.setThreshold(onlineActor(ctx), value <= 0 ? -1F : value, save);
             return 1;
         });
     }

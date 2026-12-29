@@ -30,6 +30,7 @@ import java.util.UUID;
 import static com.mojang.brigadier.arguments.IntegerArgumentType.getInteger;
 import static com.mojang.brigadier.arguments.IntegerArgumentType.integer;
 import static com.mojang.brigadier.arguments.StringArgumentType.getString;
+import static com.mojang.brigadier.arguments.StringArgumentType.string;
 import static com.mojang.brigadier.arguments.StringArgumentType.word;
 import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
@@ -89,7 +90,7 @@ public final class CarpetSpawnCommand {
             .then(argument("dimension", DimensionArgument.dimension())
                 .executes(c -> report(c.getSource(), mobcaps(DimensionArgument.getDimension(c, "dimension"))))));
         root.then(literal("entities").executes(c -> report(c.getSource(), mobcaps(c.getSource().getLevel())))
-            .then(argument("type", word())
+            .then(argument("type", string())
                 .suggests((c, b) -> suggest(Arrays.stream(MobCategory.values()).map(MobCategory::getName), b))
                 .executes(c -> report(c.getSource(), entityReport(c.getSource().getLevel(), category(getString(c, "type")), false)))
                 .then(literal("all").executes(c -> report(c.getSource(),

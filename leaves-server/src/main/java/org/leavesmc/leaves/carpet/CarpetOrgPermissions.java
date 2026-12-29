@@ -142,7 +142,10 @@ public final class CarpetOrgPermissions {
     }
 
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal("orange").then(Commands.literal("permission").requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
+        // This is the first registration of /orange. Preserve public access to ruleself
+        // when Paper assigns the default minecraft.command.* permissions.
+        dispatcher.register(Commands.literal("orange").requires(source -> true)
+                .then(Commands.literal("permission").requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
                 .then(Commands.argument("node", StringArgumentType.string()).suggests((context, builder) -> SharedSuggestionProvider.suggest(nodes().stream().map(StringArgumentType::escapeIfRequired), builder))
                         .then(Commands.argument("level", StringArgumentType.string()).suggests((context, builder) -> SharedSuggestionProvider.suggest(new String[]{"true", "false", "ops", "0", "1", "2", "3", "4"}, builder))
                                 .executes(context -> set(context.getSource(), StringArgumentType.getString(context, "node"), StringArgumentType.getString(context, "level")))))));

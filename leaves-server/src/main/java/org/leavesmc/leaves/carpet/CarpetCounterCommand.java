@@ -39,14 +39,15 @@ public final class CarpetCounterCommand {
             .then(literal("disable").executes(c -> toggle(c.getSource(), false)))
             .then(literal("reset").executes(c -> resetAll(c.getSource()))
                 .then(literal("all").executes(c -> resetAll(c.getSource())))
-                .then(argument("color", StringArgumentType.word())
+                .then(argument("color", StringArgumentType.string())
                     .suggests((c, b) -> SharedSuggestionProvider.suggest(Arrays.stream(DyeColor.values()).map(DyeColor::getName), b))
                     .executes(c -> reset(c.getSource(), StringArgumentType.getString(c, "color")))))
-            .then(literal("display").then(argument("color", StringArgumentType.word())
+            .then(literal("display").then(argument("color", StringArgumentType.string())
                 .suggests((c, b) -> SharedSuggestionProvider.suggest(Arrays.stream(DyeColor.values()).map(DyeColor::getName), b))
                 .executes(c -> display(c.getSource(), StringArgumentType.getString(c, "color"), false))
-                .then(literal("gametick").executes(c -> display(c.getSource(), StringArgumentType.getString(c, "color"), false)))
-                .then(literal("realtime").executes(c -> display(c.getSource(), StringArgumentType.getString(c, "color"), true)))));
+                .then(argument("time", StringArgumentType.string())
+                    .suggests((c, b) -> SharedSuggestionProvider.suggest(new String[]{"gametick", "realtime"}, b))
+                    .executes(c -> display(c.getSource(), StringArgumentType.getString(c, "color"), StringArgumentType.getString(c, "time"))))));
         for (DyeColor color : DyeColor.values()) {
             String name = color.getName();
             root.then(literal(name).executes(c -> display(c.getSource(), name, false))
@@ -82,11 +83,20 @@ public final class CarpetCounterCommand {
     }
 
     private static int reset(CommandSourceStack source, String name) {
+        if ("all".equals(name)) return resetAll(source);
         DyeColor color = DyeColor.byName(name, null);
         if (color == null) return unknown(source, name);
         HopperCounter.getCounter(color).reset(source.getServer());
         source.sendSuccess(() -> Component.literal("Restarted counter " + name), false);
         return 1;
+    }
+
+    private static int display(CommandSourceStack source, String name, String time) {
+        if (!"gametick".equals(time) && !"realtime".equals(time)) {
+            source.sendFailure(Component.literal("Unknown counter time mode: " + time));
+            return 0;
+        }
+        return display(source, name, "realtime".equals(time));
     }
 
     private static int display(CommandSourceStack source, String name, boolean realtime) {
