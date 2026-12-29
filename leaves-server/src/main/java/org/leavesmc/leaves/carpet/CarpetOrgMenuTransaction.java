@@ -7,6 +7,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.IdentityHashMap;
@@ -41,6 +42,7 @@ public final class CarpetOrgMenuTransaction {
     private final List<ItemStack> inventory;
     private final List<ItemStack> top;
     private final List<ItemStack> drops = new ArrayList<>();
+    private boolean staged;
     private final ItemStack cursor;
 
     CarpetOrgMenuTransaction(ServerPlayer player, ChestMenu menu) {
@@ -85,6 +87,7 @@ public final class CarpetOrgMenuTransaction {
     }
 
     void rollback() {
+        if (staged) CarpetOrgMenuDrops.clear(player);
         states.forEach((stack, state) -> state.restore(stack));
         restore(menu.getContainer(), top);
         restore(player.getInventory(), inventory);
@@ -95,6 +98,7 @@ public final class CarpetOrgMenuTransaction {
     }
 
     void preview(Runnable click) {
+        if (CarpetOrgMenuDrops.pending(player)) throw new IllegalStateException("Awaiting a previous menu drop");
         ScopedValue.where(CLICK, this).run(click);
     }
 
@@ -108,10 +112,13 @@ public final class CarpetOrgMenuTransaction {
         return true;
     }
 
-    void finish() {
+    void stageDrops() {
         if (drops.isEmpty()) return;
-        // Do not run this inside preview: Paper may cancel a drop and return it to the inventory.
-        for (var drop : drops) player.drop(drop, true, Prediction.PREDICTED);
-        player.getBukkitEntity().saveData();
+        CarpetOrgMenuDrops.stage(player, drops);
+        staged = true;
+    }
+
+    void finish() throws IOException {
+        if (staged) CarpetOrgMenuDrops.deliver(player, false);
     }
 }

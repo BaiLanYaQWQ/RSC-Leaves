@@ -83,7 +83,7 @@ final class CarpetOrgMailDraft extends ChestMenu {
             var ops = actor.registryAccess().createSerializationContext(NbtOps.INSTANCE);
             var slots = java.util.stream.IntStream.range(0, 27).mapToObj(getContainer()::getItem).toList();
             var after = CarpetOrgMailStore.draft(expected, slots, ops);
-            store.transfer(actor, parcel, after, transaction.touched(), () -> {}, () -> {});
+            store.transfer(actor, parcel, after, transaction.touched(), transaction::stageDrops, () -> {});
             committed = true;
             CarpetOrgItemShadows.pin(this);
             expected = after;

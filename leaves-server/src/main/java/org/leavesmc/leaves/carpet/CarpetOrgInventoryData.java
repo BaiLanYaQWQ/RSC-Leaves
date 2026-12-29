@@ -120,6 +120,16 @@ public final class CarpetOrgInventoryData {
     /** A full inventory defers delivery. Never drop an unseen item during the login sequence. */
     static boolean recover(ServerPlayer player) {
         if (QUARANTINED.containsKey(player)) return false;
+        if (CarpetOrgMenuDrops.pending(player)) {
+            if (transactional(player) || !player.isAlive() || player.isRemoved()) return false;
+            try {
+                CarpetOrgMenuDrops.deliver(player, true);
+            } catch (IOException | RuntimeException failure) {
+                if (player.tickCount == 2 || player.tickCount % 1200 == 0)
+                    com.mojang.logging.LogUtils.getLogger().error("Cannot replay pending menu drops for {}", player.getUUID(), failure);
+                return false;
+            }
+        }
         var held = PENDING.get(player);
         if (held == null) return true;
         if (transactional(player) || !player.isAlive() || player.isRemoved()) return false;

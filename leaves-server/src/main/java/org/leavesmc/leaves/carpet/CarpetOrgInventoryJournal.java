@@ -128,6 +128,7 @@ final class CarpetOrgInventoryJournal {
                 CarpetFakeOfflineInventory.replace(file, before, after);
                 installed = true;
             }
+            click.stageDrops();
             data.set(RECEIPT, PersistentDataType.STRING, token);
             viewer.getInventory().setChanged();
             CarpetOrgItemShadows.save(viewer);

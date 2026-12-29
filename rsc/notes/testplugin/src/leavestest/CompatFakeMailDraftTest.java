@@ -46,6 +46,7 @@ public final class CompatFakeMailDraftTest extends JavaPlugin implements Listene
     private Path folder;
     private boolean denyOpen, closeOnDrag;
     private int drops, drags;
+    private CompatFakeOrgDropTest dropTest;
 
     @Override public void onEnable() {
         String pass = System.getProperty("carpet.test.mailDraft");
@@ -59,9 +60,14 @@ public final class CompatFakeMailDraftTest extends JavaPlugin implements Listene
                 server.overworld().getWorld().getChunkAt(0, 0);
                 folder = server.getWorldPath(LevelResource.ROOT).resolve("config/carpet-org-addition/express");
                 GeneralCompatConfig.commandMail = "true";
-                from = player("MailboxFrom", pass.equals("save") || pass.equals("inventorySave") || pass.equals("shadowSave"));
-                to = player("MailboxTo", pass.equals("save") || pass.equals("inventorySave") || pass.equals("shadowSave"));
+                boolean fresh = pass.equals("save") || pass.equals("inventorySave") || pass.equals("shadowSave") || pass.equals("dropSave");
+                from = player("MailboxFrom", fresh);
+                to = player("MailboxTo", fresh);
                 switch (pass) {
+                    case "dropSave", "dropVerify", "dropRecheck" -> {
+                        dropTest = new CompatFakeOrgDropTest(from, to);
+                        dropTest.run(pass);
+                    }
                     case "shadowSave", "shadowVerify", "shadowRecheck", "shadowConflict" -> CompatFakeOrgShadowTest.run(pass, from, to);
                     case "inventorySave", "inventoryVerify", "inventoryRecheck" -> CompatFakeOrgCustodyTest.run(pass, from, to);
                     case "save" -> save();
@@ -106,8 +112,12 @@ public final class CompatFakeMailDraftTest extends JavaPlugin implements Listene
         if (denyOpen && from != null && event.getPlayer() == from.getBukkitEntity()) event.setCancelled(true);
     }
 
-    @EventHandler public void dropped(PlayerDropItemEvent event) {
+    @EventHandler public void dropped(PlayerDropItemEvent event) throws Exception {
         if (from == null || event.getPlayer() != from.getBukkitEntity()) return;
+        if (dropTest != null) {
+            dropTest.snapshot(event);
+            return;
+        }
         drops++;
         event.setCancelled(true);
     }
