@@ -60,11 +60,12 @@ public final class CompatFakeMailDraftTest extends JavaPlugin implements Listene
                 server.overworld().getWorld().getChunkAt(0, 0);
                 folder = server.getWorldPath(LevelResource.ROOT).resolve("config/carpet-org-addition/express");
                 GeneralCompatConfig.commandMail = "true";
-                boolean fresh = pass.equals("save") || pass.equals("inventorySave") || pass.equals("shadowSave") || pass.equals("dropSave");
+                boolean fresh = pass.equals("save") || pass.equals("inventorySave") || pass.equals("shadowSave")
+                    || pass.equals("dropSave") || pass.equals("dropBackupSave");
                 from = player("MailboxFrom", fresh);
                 to = player("MailboxTo", fresh);
                 switch (pass) {
-                    case "dropSave", "dropVerify", "dropRecheck" -> {
+                    case "dropSave", "dropVerify", "dropRecheck", "dropBackupSave", "dropBackupVerify" -> {
                         dropTest = new CompatFakeOrgDropTest(from, to);
                         dropTest.run(pass);
                     }

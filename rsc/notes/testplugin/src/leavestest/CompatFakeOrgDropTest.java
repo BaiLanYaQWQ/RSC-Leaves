@@ -16,6 +16,7 @@ import org.leavesmc.leaves.carpet.CarpetOrgMail;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,6 +25,7 @@ import java.util.UUID;
 /** Three isolated JVMs. Rewind only the viewer to the pre-spawn image captured in a real drop event. */
 final class CompatFakeOrgDropTest {
     private static final String KEY = "leaves:carpet_org_menu_drops";
+    private static final String HELD = KEY + "_quarantine";
     private final ServerPlayer viewer;
     private final ServerPlayer target;
     private final Path file;
@@ -66,8 +68,13 @@ final class CompatFakeOrgDropTest {
     }
 
     void run(String pass) throws Exception {
-        if (pass.equals("dropSave")) {
+        if (pass.equals("dropSave") || pass.equals("dropBackupSave")) {
             save();
+            if (pass.equals("dropBackupSave")) backup();
+            return;
+        }
+        if (pass.equals("dropBackupVerify")) {
+            verifyBackup();
             return;
         }
         check(target.getInventory().isEmpty(), "the original offline debit survived restart");
@@ -115,6 +122,58 @@ final class CompatFakeOrgDropTest {
     private boolean item(UUID id, net.minecraft.world.item.Item type, int count) {
         return viewer.level().getEntityInAnyDimension(id) instanceof ItemEntity entity
             && entity.getItem().is(type) && entity.getItem().getCount() == count;
+    }
+
+    private void backup() throws Exception {
+        var storage = viewer.level().getServer().getPlayerList().playerIo;
+        var committed = read();
+        var backup = file.resolveSibling(file.getFileName() + "_old");
+        var nativeData = committed.copy();
+        var values = nativeData.getCompoundOrEmpty("BukkitValues");
+        values.putString("leavestest:ordinary", "retained");
+        values.putString(HELD, "earlier hold");
+        NbtIo.writeCompressed(nativeData, backup);
+        check(storage.load(viewer.nameAndId()).orElseThrow().equals(committed), "valid primary with pending effects is authoritative");
+        var ordinary = nativeData.copy();
+        ordinary.getCompoundOrEmpty("BukkitValues").remove(KEY);
+        NbtIo.writeCompressed(ordinary, backup);
+        Files.delete(file);
+        check(storage.load(viewer.nameAndId()).orElseThrow().equals(ordinary), "ordinary fallback data is untouched");
+        NbtIo.writeCompressed(nativeData, backup);
+        Files.write(file, new byte[] {0x1f, (byte) 0x8b}); // Truncated disposable primary forces the native backup path.
+    }
+
+    private void verifyBackup() throws Exception {
+        var backup = file.resolveSibling(file.getFileName() + "_old");
+        var original = NbtIo.readCompressed(backup, NbtAccounter.create(64L << 20));
+        check(queue(original).getListOrEmpty("items").size() == 4, "disk backup retained raw queue");
+        var values = viewer.getBukkitEntity().getPersistentDataContainer().getRaw();
+        check(!values.containsKey(KEY) && queue(original).equals(values.get(HELD + "_1")), "whole payload isolated before login");
+        check(original.getCompoundOrEmpty("BukkitValues").get(HELD).equals(values.get(HELD))
+            && original.getCompoundOrEmpty("BukkitValues").get("leavestest:ordinary").equals(values.get("leavestest:ordinary")),
+            "prior hold and other persistent data survive fallback");
+        viewer.tickCount = 2;
+        var observe = CarpetOrgMail.class.getDeclaredMethod("observe", ServerPlayer.class);
+        observe.setAccessible(true);
+        observe.invoke(null, viewer);
+        check(events.isEmpty() && viewer.getInventory().countItem(Items.EMERALD) == 62, "no backup replay or inventory loss");
+        viewer.getBukkitEntity().saveData();
+        var saved = read();
+        check(queue(saved).isEmpty() && queue(original).equals(saved.getCompoundOrEmpty("BukkitValues").get(HELD + "_1")),
+            "native save preserves quarantine without reactivating delivery");
+        PhaseTwoPlayer.remove(target);
+        GeneralCompatConfig.playerCommandOpenPlayerInventory = "true";
+        GeneralCompatConfig.playerCommandOpenPlayerInventoryOption = "all_player";
+        var server = viewer.level().getServer();
+        var players = server.getPlayerList();
+        players.op(viewer.nameAndId());
+        try {
+            check(server.getCommands().getDispatcher().execute("player " + target.getStringUUID() + " inventory",
+                viewer.createCommandSourceStack().withSuppressedOutput()) == 1, "backup hold permits another independent menu");
+            viewer.closeContainer();
+        } finally {
+            players.deop(viewer.nameAndId());
+        }
     }
 
     private void save() throws Exception {

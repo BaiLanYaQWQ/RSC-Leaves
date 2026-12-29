@@ -371,7 +371,9 @@ def storage_checks(root, args):
             ('item-shadows', 'mailDraft', 'CompatFakeMailDraftTest', 'mail draft',
              ['shadowSave', 'shadowVerify', 'shadowRecheck', 'shadowConflict']),
             ('menu-drops', 'mailDraft', 'CompatFakeMailDraftTest', 'mail draft',
-             ['dropSave', 'dropVerify', 'dropRecheck'])):
+             ['dropSave', 'dropVerify', 'dropRecheck']),
+            ('menu-backup', 'mailDraft', 'CompatFakeMailDraftTest', 'mail draft',
+             ['dropBackupSave', 'dropBackupVerify'])):
         server = Server(root, case, args)
         server.configure()
         legacy = case == 'legacy-bot'

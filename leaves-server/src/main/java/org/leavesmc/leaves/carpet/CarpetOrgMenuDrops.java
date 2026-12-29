@@ -24,6 +24,7 @@ import java.util.UUID;
  */
 public final class CarpetOrgMenuDrops implements java.util.function.Consumer<org.bukkit.entity.Item> {
     private static final String KEY = "leaves:carpet_org_menu_drops";
+    private static final String QUARANTINE = KEY + "_quarantine";
     private static final ScopedValue<ServerPlayer> DELIVERING = ScopedValue.newInstance();
 
     private final ServerPlayer viewer;
@@ -48,6 +49,21 @@ public final class CarpetOrgMenuDrops implements java.util.function.Consumer<org
 
     static boolean pending(ServerPlayer player) {
         return player.getBukkitEntity().getPersistentDataContainer().getRaw().containsKey(KEY);
+    }
+
+    /** A backup may predate the receipt of an already picked-up drop. Preserve the
+     * original payload for inspection, without presenting it to the login retry loop. */
+    public static void quarantineBackup(UUID player, CompoundTag data) {
+        var values = data.getCompoundOrEmpty("BukkitValues");
+        if (!(values.get(KEY) instanceof CompoundTag queue)) return;
+        String destination = QUARANTINE;
+        for (int i = 1; values.contains(destination); i++) destination = QUARANTINE + "_" + i;
+        values.put(destination, queue);
+        values.remove(KEY);
+        var first = queue.getListOrEmpty("items").getCompoundOrEmpty(0).read("entity", UUIDUtil.CODEC).orElse(null);
+        com.mojang.logging.LogUtils.getLogger().warn(
+            "Loaded {} from .dat_old. Held pending menu drops in BukkitValues/{}. Check owner, items, entity UUIDs (first: {}) "
+                + "and pickup or cancellation records before returning any items.", player, destination, first);
     }
 
     static void clear(ServerPlayer player) {
