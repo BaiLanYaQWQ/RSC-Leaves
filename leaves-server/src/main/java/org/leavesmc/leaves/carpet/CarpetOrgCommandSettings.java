@@ -48,6 +48,14 @@ public final class CarpetOrgCommandSettings {
         return Holder.VALUE.sortingItems();
     }
 
+    /** Resolve only aliases accepted by the live dispatcher, never a rejected configuration. */
+    static String originalName(String label) {
+        for (var entry : installed.commands().entrySet()) {
+            if (entry.getValue().contains(label)) return entry.getKey();
+        }
+        return label;
+    }
+
     public static String availableName(String original) {
         return installed.names(original).getFirst();
     }

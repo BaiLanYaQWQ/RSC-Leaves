@@ -430,7 +430,7 @@ public final class AmsManagementCommands {
         node.then(Commands.literal("set").then(Commands.argument("command", StringArgumentType.string())
                 .suggests((ctx, b) -> SharedSuggestionProvider.suggest(dispatcher.getRoot().getChildren().stream().map(com.mojang.brigadier.tree.CommandNode::getName).toList(), b))
                 .then(Commands.argument("level", IntegerArgumentType.integer()).suggests((ctx, b) -> SharedSuggestionProvider.suggest(java.util.List.of("0", "1", "2", "3", "4"), b)).executes(ctx -> AmsNativeCommandEffects.command(ctx, ignored -> {
-                    String name = StringArgumentType.getString(ctx, "command");
+                    String name = CarpetCommandPermissions.commandName(StringArgumentType.getString(ctx, "command"));
                     if (name.equals("customCommandPermissionLevel")) {
                         tell(ctx.getSource(), "customCommandPermissionLevel.cant_modify_self");
                         return 0;
@@ -445,7 +445,7 @@ public final class AmsManagementCommands {
                     return previous == null ? tell(ctx.getSource(), "customCommandPermissionLevel.set", name, level) : tell(ctx.getSource(), "customCommandPermissionLevel.modify_set", name, previous, level);
                 })))));
         node.then(Commands.literal("remove").then(Commands.argument("command", StringArgumentType.string()).executes(ctx -> AmsNativeCommandEffects.command(ctx, ignored -> {
-            String name = StringArgumentType.getString(ctx, "command");
+            String name = CarpetCommandPermissions.commandName(StringArgumentType.getString(ctx, "command"));
             boolean changed = AmsManagementSettings.PERMISSIONS.remove(name) != null;
             savePermissions(ctx.getSource().getServer());
             AmsNativeCommandEffects.effect(() -> AmsNativeCommandEffects.global(ctx.getSource().getServer(), () -> {

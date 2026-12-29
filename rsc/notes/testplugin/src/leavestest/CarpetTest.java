@@ -46,6 +46,13 @@ public final class CarpetTest implements Listener {
             var node = root.getChild(name);
             var alias = root.getChild("carpet:" + name);
             check(node != null && alias != null, "native namespace " + name);
+            String permission = "minecraft.command." + original.toLowerCase(java.util.Locale.ROOT);
+            var registered = Bukkit.getPluginManager().getPermission(permission);
+            check(registered != null && registered.getDefault() == PermissionDefault.OP, "missing default " + permission);
+            check(permission.equals(org.bukkit.craftbukkit.command.VanillaCommandWrapper.getPermission(alias)), "mapped permission for " + name);
+            if (!original.equals("carpet")) {
+                check(permission.equals(org.bukkit.craftbukkit.command.VanillaCommandWrapper.getPermission(node)), "permission for " + name);
+            }
             check(alias.getRedirect() != null || alias.getChildren().size() == node.getChildren().size(), "namespace arguments " + name);
             if (!name.equals("carpet")) check(root.getChild("minecraft:" + name) != null, "Leaves namespace " + name);
         }

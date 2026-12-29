@@ -4,10 +4,48 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.server.permissions.Permissions;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
+import org.bukkit.permissions.Permission;
+import org.bukkit.permissions.PermissionDefault;
+import org.bukkit.util.permissions.DefaultPermissions;
 
 import java.util.Locale;
+import java.util.Set;
 
 public final class CarpetCommandPermissions {
+    // Bukkit builds its permission tree independently of the dispatcher. Keep the default
+    // command labels stable when Org renames a command or Paper copies a namespace.
+    // MinecraftCommandPermissionsTest checks for both missing and unused nodes.
+    private static final Set<String> COMMANDS = Set.of(
+        "@", "amsloc", "amsp", "amsupdatesuppressioncrashfixforcemode", "anvilinteractiondisabled",
+        "blockchunkloader", "carpet", "carpetextensionmodwikihyperlink", "counter", "creeper",
+        "customantifireitems", "customblockblastresistance", "customblockhardness",
+        "customcommandpermissionlevel", "custommovableblock", "distance", "draw", "finder",
+        "getclientplayerfps", "gethelditemid", "getplayerskull", "getsavesize", "getsysteminfo", "goto",
+        "here", "info", "itemshadowing", "killme", "leader", "lifetime", "locations", "log", "mail",
+        "manipulate", "navigate", "orange", "perimeterinfo", "pings", "player", "playeraction",
+        "playerchunkloading", "playermanager", "playernonetherportalteleport", "playerpose", "possession",
+        "profile", "raid", "raycast", "refresh", "removeentity", "rulesearch", "script", "sleep", "spawn",
+        "spectator", "speedtest", "track", "where", "xcounter", "xptransfer"
+    );
+
+    public static void register(Permission parent) {
+        for (String name : COMMANDS) {
+            DefaultPermissions.registerPermission("minecraft.command." + name,
+                "Allows the user to run the Carpet command /" + name, PermissionDefault.OP, parent);
+        }
+    }
+
+    public static String commandName(String label) {
+        String name = label.startsWith("minecraft:") ? label.substring("minecraft:".length())
+            : label.startsWith("carpet:") ? label.substring("carpet:".length()) : label;
+        return CarpetOrgCommandSettings.originalName(name);
+    }
+
+    public static String permissionName(String label) {
+        String name = commandName(label).toLowerCase(Locale.ROOT);
+        return COMMANDS.contains(name) ? name : label;
+    }
+
     private CarpetCommandPermissions() {
     }
 

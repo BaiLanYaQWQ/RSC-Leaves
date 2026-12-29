@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 20:46:12 +0800
+Subject: [PATCH] Register Carpet command permissions and resolve aliases
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/command/VanillaCommandWrapper.java b/src/main/java/org/bukkit/craftbukkit/command/VanillaCommandWrapper.java
+index b7914a60edb175643a2839f0df829a1dd4edbcea..ef09faaf259eaeea89eb4f5d24aa6a2fdd89dbe6 100644
+--- a/src/main/java/org/bukkit/craftbukkit/command/VanillaCommandWrapper.java
++++ b/src/main/java/org/bukkit/craftbukkit/command/VanillaCommandWrapper.java
+@@ -111,7 +111,8 @@ public class VanillaCommandWrapper extends BukkitCommand { // Paper
+             vanillaCommand = vanillaCommand.getRedirect();
+         }
+         final String commandName = vanillaCommand.getName();
+-        return "minecraft.command." + stripDefaultNamespace(commandName);
++        // Leaves - share permission nodes between command roots, namespaces and configured Org aliases.
++        return "minecraft.command." + org.leavesmc.leaves.carpet.CarpetCommandPermissions.permissionName(stripDefaultNamespace(commandName));
+     }
+ 
+     private static String stripDefaultNamespace(final String maybeNamespaced) {
+diff --git a/src/main/java/org/bukkit/craftbukkit/util/permissions/CommandPermissions.java b/src/main/java/org/bukkit/craftbukkit/util/permissions/CommandPermissions.java
+index 3fdc1a27a72375054e5b02c4be8a24ed2a54f41e..b8ba233a94deafcbf3213283e5fdda61790c8c53 100644
+--- a/src/main/java/org/bukkit/craftbukkit/util/permissions/CommandPermissions.java
++++ b/src/main/java/org/bukkit/craftbukkit/util/permissions/CommandPermissions.java
+@@ -104,6 +104,7 @@ public final class CommandPermissions {
+ 
+         DefaultPermissions.registerPermission("minecraft.admin.command_feedback", "Receive command broadcasts when sendCommandFeedback is true", PermissionDefault.OP, commands);
+ 
++        org.leavesmc.leaves.carpet.CarpetCommandPermissions.register(commands); // Leaves - Carpet
+         commands.recalculatePermissibles();
+         return commands;
+     }
