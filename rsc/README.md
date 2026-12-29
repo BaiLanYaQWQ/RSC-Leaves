@@ -4,9 +4,9 @@
 
 ## 移植分支
 
-`port/carpet-audit-26.3` 当前已完成[分项验证](notes/RSC-Carpet.md)，下一步用同一批产物复跑 `--mode all`。
+`port/carpet-audit-26.3` 的代码和测试保存于 `029600d`。请从[交接文档](交接文档.md)开始，查阅[分项验证摘要](logs/carpet-audit-029600d-checks.log)和[剩余验收清单](notes/carpet-验证清单.md)。原机可直接用备份候选包复跑 `--mode all`，无需覆盖 `server/`。
 
-## 验收版本
+## 上一版验收记录
 
 `carpet-492` 对应服务端 `6dba9a9` 的[隔离验收记录](logs/carpet-492-checks.log)和[分发包 SHA-256](logs/carpet-492-sha256.txt)。在同时包含 `server/` 和 `logs/` 的工作区根目录执行 `sha256sum -c logs/carpet-492-sha256.txt` 可校验本次分发的两个文件。仓库不包含二进制包。构建时会写入时间和 Git 信息，自己重新构建时请用下方测试复验。
 
@@ -31,7 +31,7 @@
 python3 -B rsc/verify.py --mode all --eula-file ../rsc-test/eula.txt --keep
 ```
 
-脚本会在临时目录生成隔离世界，只监听 `127.0.0.1` 的临时端口。客户端以离线模式加入，使用白名单，不开放 RCON。它从 Bundler 提取编译依赖，将测试插件装进临时世界。`--keep` 保留日志和测试世界，失败时无论是否传参都会保留。日志目录见第一行 `Sandbox`。切勿对正式服运行测试插件或手动连接这些探针。
+本轮有八种独立模式。`all` 按表中顺序执行，核对每种模式的 `PASS` 及最终退出码。脚本会在临时目录生成隔离世界，只监听 `127.0.0.1` 的临时端口。客户端以离线模式加入，使用白名单，不开放 RCON。它从 Bundler 提取编译依赖，将测试插件装进临时世界。`--keep` 保留日志和测试世界，失败时无论是否传参都会保留。日志目录见第一行 `Sandbox`。切勿对正式服运行测试插件或手动连接这些探针。
 
 | `--mode` | 检查范围 |
 | --- | --- |
@@ -49,24 +49,26 @@ python3 -B rsc/verify.py --mode all --eula-file ../rsc-test/eula.txt --keep
 
 ### 对照 Lophine
 
-下面的独立检查需要已检出的上游 `ver/26.3`。程序只读取文件，比较模块、参数类型、默认值、重启标记、规则元数据、插件 API、内置脚本和 Org 动作文本，再检查包内资源和兼容接口引用。正常构建和运行 Leaves 均无需上游目录。
+`--mode all` 已包含包内接口与资源检查，以下独立命令还会读取上游源码。要复现本次对照，需有一个检出到 `ver/26.3` 的 `e767de7` 的 Lophine 副本。将示例路径替换为该目录。比较内容包括配置模块、类型、默认值、重启标记、协议映射、规则元数据、插件 API、内置脚本、AMS 和 TIS 语言文件及 Org 动作文本。构建和运行 Leaves 均无需上游目录。
 
 ```bash
-python3 -B rsc/check_reference.py ../Lophine \
+reference=../Lophine
+test "$(git -C "$reference" rev-parse HEAD)" = e767de7059586d2a7d0c082efbbab6d4ee29a74b &&
+python3 -B rsc/check_reference.py "$reference" \
   --jar leaves-server/build/libs/leaves-bundler-26.3-R0.1-SNAPSHOT.jar
 ```
 
 ## 复原开发机的目录结构
 
-如果需要使用 [交接文档](交接文档.md) 中的脚本，请在空工作目录内克隆本仓库并命名为 `source`，然后在该工作目录执行以下命令。
+需要恢复工作区布局时，在空目录内将 `port/carpet-audit-26.3` 分支克隆为 `source`，然后从该空目录执行以下命令。下列步骤只还原跟踪文件并应用补丁，候选 Jar 和本机备份单独保留。
 
 ```sh
 export WORKSPACE="$PWD"
 cp -R source/rsc/notes source/rsc/server source/rsc/logs .
 cp source/rsc/build.sh source/rsc/交接文档.md .
+cp source/rsc/WORKSPACE.md README.md
 ./build.sh patches
-./build.sh
-python3 notes/testplugin/check_languages.py
+python3 -B notes/testplugin/check_languages.py
 ```
 
 [测试插件](notes/testplugin/src) 会在独立测试世界中操作实体和方块，仅供本地隔离回归。正式服请参阅[部署说明](server/部署说明.md)。仓库不含私人世界、实际服配置、账号数据或构建缓存。历史日志链接仅在保留原始记录的工作区内可用。

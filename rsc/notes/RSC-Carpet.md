@@ -4,13 +4,13 @@
 
 ## 2026-12-30 移植检查点
 
-分支 `port/carpet-audit-26.3` 从 `008f7f6` 继续。服务端到 `274e193`，验收脚本到 `705e9b7`。保留上一版分发包与标签，尚未部署到正式服。
+分支 `port/carpet-audit-26.3` 从 `008f7f6` 继续。服务端到 `274e193`，验收脚本到 `705e9b7`。`029600d` 汇总这批进度，详见[交接文档](../交接文档.md)和[分项验证摘要](../logs/carpet-audit-029600d-checks.log)。保留上一版分发包与标签，尚未部署到正式服。
 
 - 修复双线刷线机。原实现只回写被剪的那根线，放水后另一根被冲走。补丁 `0623` 参照 [Lophine AMS `0132`](https://github.com/LophineLabs/Lophine/blob/e767de7059586d2a7d0c082efbbab6d4ee29a74b/lophine-server/minecraft-patches/features/0132-Carpet-AMS-features.patch#L2089-L2097) 对整段缓存恢复绊线。保留 Paper 更新设置，遇到插件替换的实体方块不会强行覆盖。两个配置开关保持独立。
 - `/carpet setDefault stringDupeReintroduced true` 已通过本服玩家实测。双含水活板门、两根线，面向活板门剪左侧，待挂钩重新连接后拉杆。`--mode string` 在自然游戏刻下依次测试全关、只开 Leaves、只开 AMS。后两组在放水 55 刻后，北、南、西、东的掉落都为 22、4、22、4。该布局朝北和朝西能连续刷线。
 - 本轮分批验证了六种语言的「永久更改」按钮、旧版 Org 假人档案迁移、统计和传送、定时重登与影子玩家、Scarpet 跨维度事件、箱子和末影箱存档、双配置文件立即停服再启动。另有旧键迁移、连续使用物品、`/possess` 别名和菜单关闭保护。
 - `applyAllPatches`、`build :leaves-server:createLeavesclipJar --continue` 均通过。构建时用本机缓存补充 Javadoc 离线索引。JUnit 报告共 10,763 项，跳过 24 项，失败及错误均为 0。分项结果来自本轮不同提交。
-- 继续时先对同一次构建的两个 Jar 执行[整包隔离验收](../README.md)，核对 `--mode all` 和上游对照结果，再更新分发包、校验值和验收标签。两台人工测试服都已正常停服。
+- 继续时先对同一次构建的两个 Jar 执行[整包隔离验收](../交接文档.md#续跑整包验收)，确认 `--mode all` 的八组结果，再更新分发包、校验值和验收标签。候选 Bundler 对照 `e767de7` 的静态检查已通过。两台人工测试服都已正常停服。
 
 ## 上一版整包验收
 
@@ -61,20 +61,20 @@ Leaves 保留自己的 Gradle 和 paperweight 补丁序列。上游依赖 Folia 
 - 494 个有效规则中有 490 项游戏、命令和协议功能（包含 7 项 Leaves 共享设置）、3 项原版内置行为和 1 项测试规则。`cauldronBlockItemInteractFix` 和 `minecartFullDropBackport` 的目标行为由 26.3 提供。`ctrlQCraftingFix` 保留存储和同步，两种值下 26.3 已能用 Ctrl+Q 批量合成。`testRule` 是上游测试项。`removed` 为只读占位。
 - 隐藏的 12 项 Org 规则默认保存在配置和 API 快照里，不能直接在游戏内改写。开关 `config/carpetorgaddition/carpet-org-addition.json` → `enableHiddenFunction` 需重启。默认 `/carpet list` 显示 483 项含占位，`list implemented` 显示 482 项。开启后分别为 495 和 494。
 - Leaves 保留用户名约束。假人前后缀使用字母、数字、下划线或 `#none`，不采用非法值的二次确认。`/bot` 独立管理。影子玩家使用临时身份，恢复时检查真人存档变化，不能借用服主权限。
-- 两处有意保留的 Leaves 行为与 `7225891` 的执行路径有差异。`fakePlayerReloadAction=false` 时，常驻假人重启后不会重放攻击等动作。`/spawn rates` 每类上限为 1000 轮，避免主线程对每个区块无上限循环。[部署说明](../server/部署说明.md)记录了开关与操作方式。
+- 两处有意保留的 Leaves 行为与 `e767de7` 的执行路径有差异。`fakePlayerReloadAction=false` 时，常驻假人重启后不会重放攻击等动作。`/spawn rates` 每类上限为 1000 轮，避免主线程对每个区块无上限循环。[部署说明](../server/部署说明.md)记录了开关与操作方式。
 - 保留 Paper 的事件取消语义。放置确认和死亡通知在对应插件事件通过后发出。脚本判断与原生操作分离，返回时重新检查操作人、目标和手中物品。伤害事件的 `cancel` 按上游跳过实际扣血，保留外层受击冷却等逻辑。
 
 ## 验证方法
 
-从 Git 仓库构建时，按[测试工具说明](../README.md)运行 `rsc/verify.py --mode all`。原始工作区还可按下文手动复测单项。
+从 Git 仓库构建时，按[构建和验收说明](../交接文档.md#从源码构建)运行 `rsc/verify.py --mode all`。原始工作区可以按[续跑说明](../交接文档.md#续跑整包验收)直接验证已备份的两个候选包。
 
-使用 JDK 25，在工作区运行 `./build.sh patches`、`./build.sh` 及 `python3 notes/testplugin/check_languages.py`。从仓库建立工作区的步骤见[工程文件](../README.md)。协议测试客户端仅连接本机端口。服务端自身仍可能向 Minecraft Services 发起请求。使用独立平坦世界和测试账号，运行前备份测试配置，严禁把测试插件放进 RSC 正式服。
+使用 JDK 25。要保留当前分发包，先在 `source/` 运行 `./gradlew applyAllPatches` 和 `./gradlew build :leaves-server:createLeavesclipJar --continue`。工作区的 `./build.sh` 会直接更新 `server/` 下两个 Jar。从仓库建立工作区的步骤见仓库根目录的 `rsc/README.md`。协议测试客户端仅连接本机端口。服务端自身仍可能向 Minecraft Services 发起请求。使用独立平坦世界和测试账号，运行前备份测试配置，严禁把测试插件放进 RSC 正式服。
 
 [回环测试](testplugin/batch2wire.py)里的 `protocol`、`commands` 和 `gate` 分别覆盖握手及规则值、命令和临时配置、在线开关和 PCA。测试按[固定映射](testplugin/wire_rules.json)逐项核对。`gate` 和 `commands` 需要 `CarpetTester` 具备 OP 权限，`commands` 还需启用 `-Dcarpet.testWire=true` 的测试插件。`CarpetGuest` 用于验证普通玩家的拒绝路径。开启 Org 隐藏功能的测试服需给 Python 客户端设置 `CARPET_TEST_HIDDEN=1`，测试按显式选择的预期值核对封包。
 
 [事件联测](testplugin/compat_scarpet.py)使用创造和生存模式切换、物品槽、原生数据包、临时应用和真实重生。`events`、`decisions`、`interactions`、`damage`、`explosions`、`vetoes` 六组均需一次性世界。`damage` 和 `vetoes` 使用普通难度，`vetoes` 还需要带 `-Dcarpet.testWire=true` 的测试插件。另有[后台任务与世界访问](testplugin/compat_scarpet_actors.py)、[命名锁](testplugin/compat_scarpet_lock.py)、[所有者与观察器](testplugin/compat_counter_owner.py)和[影子交还](testplugin/compat_fake_shadow.py)。
 
-[脚本样例](testplugin/fixtures/sctest.sc)来自所列 Lophine 基线中的 `assets/carpet/scripts/sctest.sc`。保留上游 [Carpet 许可](../../leaves-server/src/main/resources/assets/carpet/LICENSE)与 [Scarpet 说明](../../leaves-server/src/main/resources/assets/carpet/script-NOTICE.txt)。
+[脚本样例](testplugin/fixtures/sctest.sc)来自所列 Lophine 基线中的 `assets/carpet/scripts/sctest.sc`。保留上游 [Carpet 许可](https://github.com/BaiLanYaQWQ/RSC-Leaves/blob/029600d5cf1002609a3e4e25fde292a6cfc93b98/leaves-server/src/main/resources/assets/carpet/LICENSE)与 [Scarpet 说明](https://github.com/BaiLanYaQWQ/RSC-Leaves/blob/029600d5cf1002609a3e4e25fde292a6cfc93b98/leaves-server/src/main/resources/assets/carpet/script-NOTICE.txt)。
 
 ## 集成记录
 

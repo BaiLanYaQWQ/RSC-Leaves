@@ -1,0 +1,72 @@
+RSC-Leaves 26.3 | 2026-12-30 | 开发分支分项验证
+Git     port/carpet-audit-26.3 @ 029600d5cf1002609a3e4e25fde292a6cfc93b98
+核心    274e193    验证工具 705e9b7    上一验收标签 carpet-492
+上游    Leaves 61984ac / Paper 26.3 #248 / Lophine ver/26.3 e767de7059586d2a7d0c082efbbab6d4ee29a74b
+状态    候选包尚未完成 --mode all。保留原分发包，未部署。
+
+[构建]
+JDK 25 / applyAllPatches / build :leaves-server:createLeavesclipJar --continue
+patch6.log  BUILD SUCCESSFUL in 29s
+build494.log  BUILD SUCCESSFUL in 3m 22s
+JUnit XML                         用例    跳过  失败  错误
+leaves-api                          481       2     0     0
+leaves-server                     10282      22     0     0
+合计                              10763      24     0     0
+共通过 10739 项。API 测试任务复用已有结果。Javadoc 使用本机离线索引。
+
+[候选包 SHA-256，文件名相对于本机备份目录]
+d4110b30505960084e29377ab253d6fda3d2037078ea958b5cc4130855503348  leaves-bundler-26.3-R0.1-SNAPSHOT.jar
+b9208e05f4e37c5271e0cc305b2c49271ee19414f3f772bfc9d36b4628c49e4e  leaves-leavesclip-26.3-R0.1-SNAPSHOT.jar
+两个包的 META-INF/versions.list、META-INF/libraries.list 一致。
+候选 Bundler 内 26.3/leaves-26.3.jar 校验通过，哈希为
+a4a0606afb310381e1992acf56151be227d52aa21783a23bd38c6133dea4a0c4
+Mojang 原版缓存与 Leavesclip 的 download-context 一致。还原启动测试留待 clip 模式。
+
+[静态对照]
+PASS config paths, modules, types, defaults and restart flags: 495 entries
+     {'FakePlayerCompatConfig': 11, 'GeneralCompatConfig': 481, 'RemovedConfig': 1, 'WoolHopperCounterConfig': 2}
+PASS upstream manager/rule pairs and config bindings: 533 entries
+PASS 370 additional Leaves identities, 497 distinct names including PCA
+PASS ordered rule metadata: 482 entries
+PASS Scarpet apps and libraries (line margins ignored): 11 entries
+PASS AMS and TIS language files: 6 entries
+PASS Org action text in Leaves: 303 entries
+PASS plugin API source without comments: 8 entries
+lophine-api/paper-patches 0015-Expose-Carpet-plugin-API.patch
+lophine-server/paper-patches 0025-Implement-Carpet-plugin-API-entry-point-and-lifecycl.patch
+lophine-server/minecraft-patches 0131-Carpet-features.patch, 0132-Carpet-AMS-features.patch, 0133-Carpet-ORG-features.patch, 0134-Carpet-TIS-features.patch, 0158-Carpet-Fixes-Remove-the-recipe-matching-stream.patch
+PASS bundled Carpet resources: 34 entries
+PASS all 16 Lophine class references resolve to bundled API classes
+
+[本轮分次回归]
+下列输出来自同一开发分支的不同中间构建。各条仅代表对应测试范围。
+chat4.log
+  PASS batch2wire-CarpetTester-saveclick
+  PASS batch2wire-CarpetTester-playerhelp
+  PASS batch2wire-CarpetTester-menu
+  PASS batch2wire-CarpetTester-languages
+flagrestart2.log
+  PASS batch2wire-CarpetGuest-ruleflags
+  PASS app data, immediate stop and cold restart, client sync and reset of both config stores
+travel5.log
+  PASS compat_scarpet_dimensions
+  PASS compat_scarpet_actors
+bots1.log
+  PASS compat_fake_org_wire
+  PASS compat_org_selectors
+  PASS compat_fake_relogin
+  PASS compat_log_possession
+  PASS compat_fake_shadow
+  PASS bots
+string6.log
+  [STRING] PASS twin waterlogged trapdoors, shears, natural ticks, off/Leaves/AMS, drops N/S/W/E [22, 4, 22, 4]
+  PASS string
+
+[实机确认]
+服主已确认修复版双线刷线机通过。手动试跑与候选 Bundler 同为 274e193。
+对比两个包内服务端的 23610 个条目，12298 个 class 逐字节一致，
+唯一差异是 META-INF/MANIFEST.MF 中的 Build-Time。人工测试服均已正常保存并停止。
+
+[下一步]
+对同一批候选包运行 full、legacy、hidden、owner、bots、string、storage、clip。
+正式验收后另记新包校验值。旧标签的校验文件仅用于上一版。

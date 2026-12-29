@@ -4,7 +4,9 @@
 
 ## 当前移植进度（2026-12-30）
 
-本次在 `port/carpet-audit-26.3` 上对照 [Lophine 26.3 `e767de7`](https://github.com/LophineLabs/Lophine/tree/e767de7059586d2a7d0c082efbbab6d4ee29a74b)。服务端代码到 `274e193`，测试到 `705e9b7`。构建与刷线机实测已通过，整包隔离验收待续。详细结果和下一步见[移植记录](rsc/notes/RSC-Carpet.md)。
+本次在 `port/carpet-audit-26.3` 上对照 [Lophine 26.3 `e767de7`](https://github.com/LophineLabs/Lophine/tree/e767de7059586d2a7d0c082efbbab6d4ee29a74b)。服务端代码到 `274e193`，测试到 `705e9b7`。构建与刷线机实测已通过，整包隔离验收待续。本轮代码和测试已保存到 [`029600d`](https://github.com/BaiLanYaQWQ/RSC-Leaves/commit/029600d5cf1002609a3e4e25fde292a6cfc93b98)。
+
+[交接与续跑](rsc/交接文档.md) · [本轮验证摘要](rsc/logs/carpet-audit-029600d-checks.log) · [验收清单](rsc/notes/carpet-验证清单.md) · [部署说明](rsc/server/部署说明.md)
 
 - 玩家直接输入 `/carpet <规则名> <值>` 默认临时生效，点击聊天里的「永久更改」保存。菜单点选继续直接保存。
 - 刷线机可用 `/carpet setDefault stringDupeReintroduced true`。双线双活板门结构面向北或西，剪左侧的线，等绊线钩重新连接后放水。无需再打开 Leaves 自带复制开关。
@@ -14,14 +16,14 @@
 
 | 范围 | 状态 |
 | --- | --- |
-| 验收版本 | [`carpet-492`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-492) 于 2026-12-29 完成整包验收。服务端构建自 [`6dba9a9`](https://github.com/BaiLanYaQWQ/RSC-Leaves/commit/6dba9a9b07988e1b58a8a32ffa6ad3b03d81fbff)，此后只补充测试和文档 |
+| 验收版本 | [`carpet-492`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-492) 于 2026-12-29 完成整包验收。服务端构建自 [`6dba9a9`](https://github.com/BaiLanYaQWQ/RSC-Leaves/commit/6dba9a9b07988e1b58a8a32ffa6ad3b03d81fbff)，该标签之后的改动见开发分支 |
 | Carpet 规则 | 该版列出 494 项有效配置，492 项接入行为，含 7 项 Leaves 共享设置。默认隐藏 12 项 Org 规则，`/carpet list implemented` 显示 480 项 |
 | 假人 | `/bot` 与 `/player` 各自保存数据。定时重登保留 TAB 项和队伍前缀，不再反复播报上下线。支持真人离线时的影子接管和重连交还 |
 | Scarpet | 完整模式已检查 8 个内置应用、跨维度事件、异步任务和停服写回。原有受限模式仍可用 |
 | 验收范围 | JUnit 通过 10,739 项，跳过 24 项，失败和错误均为 0。7 组隔离测试共启动服务端 28 次，覆盖两种 Jar、配置、协议、命令、假人和存档恢复 |
 | 旧版回退点 | [`carpet-267`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-267) 和 [`carpet-156`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-156) |
 
-[整包验收记录](rsc/logs/carpet-492-checks.log) · [本次 Jar 校验值](rsc/logs/carpet-492-sha256.txt) · [移植记录](rsc/notes/RSC-Carpet.md) · [验证清单](rsc/notes/carpet-验证清单.md)
+[整包验收记录](rsc/logs/carpet-492-checks.log) · [上一版 Jar 校验值](rsc/logs/carpet-492-sha256.txt) · [移植记录](rsc/notes/RSC-Carpet.md) · [验证清单](rsc/notes/carpet-验证清单.md)
 
 ## 构建和安装
 
@@ -68,7 +70,7 @@ settings:
 
 | 我需要的功能 | 配置或命令 |
 | --- | --- |
-| 中文菜单 | `/carpet language zh_cn`，也可用 `auto` 跟随客户端 |
+| 中文菜单 | `/carpet setDefault language zh_cn`，也可将 `zh_cn` 换成 `auto` 跟随客户端 |
 | Carpet 假人 | `/player DemoBot spawn` → `/player DemoBot attack interval 12` → `/player DemoBot stop` → `/player DemoBot kill` |
 | 定时重登 | `/carpet fakePlayerSpawnMemoryLeakFix true` 后执行 `/playerManager schedule relogin DemoBot 200`。用 `stop` 代替 `200` 可取消，名称以 `/player list` 为准 |
 | 重启自动上线 | `/carpet setDefault fakePlayerResident true`，需要恢复动作时再用 `/carpet setDefault fakePlayerReloadAction true` |
@@ -83,7 +85,7 @@ settings:
 
 1. 停服备份核心、全部世界、配置和插件数据，记录当前 Git 提交号。
 2. 在副本中试跑，核对曾经修改过的规则。升级后，原来只保存数值的条目可能开始影响机器和刷怪。
-3. 确认正常后再换正式服。需要回退时同时恢复该次备份的核心和数据。要重建上个验收版本，可以用 `git worktree add --detach ../rsc-baseline carpet-267` 在独立目录构建。
+3. 确认正常后再换正式服。需要回退时同时恢复该次备份的核心和数据。要重建上个验收版本，可以用 `git worktree add --detach ../rsc-baseline carpet-492` 在独立目录构建。
 
 仓库只保存源码、补丁、示例和[测试工具](rsc/README.md)。正式服存档、账号数据和私有配置留在服务器上。测试插件会放置方块、生成实体，只在隔离环境运行。
 

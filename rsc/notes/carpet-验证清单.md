@@ -1,5 +1,32 @@
 # RSC-Leaves Carpet 验证清单
 
+## 开发分支检查点（2026-12-30）
+
+`port/carpet-audit-26.3` 的进度提交为 `029600d`。本轮完成分项测试。上一版 `carpet-492` 的 28 次启动记录只适用于上一版。续跑同一批 Jar 请看[交接文档](../交接文档.md#续跑整包验收)，证据见[本轮分项摘要](../logs/carpet-audit-029600d-checks.log)。
+
+| 检查 | 结果 | 证据或复测入口 |
+| --- | --- | --- |
+| 补丁、构建及单元测试 | 通过。JUnit 10,739 项通过、24 项跳过、失败与错误均为 0 | 核心 `274e193`，本机 `patch6.log` 和 `build494.log` |
+| 候选包 | 两份 Jar 校验通过。内置版本清单、依赖清单和原版缓存校验一致。实际还原启动待 `clip` | [候选包 SHA-256](../logs/carpet-audit-029600d-checks.log) |
+| 上游静态对照 | 通过。495 条声明、533 组上游标识、370 组 Leaves 扩展标识、482 条有序元数据、11 个脚本及库、8 个 API 文件 | `check_reference.py` 对照 Lophine `ver/26.3` 的 `e767de7` 与候选 Bundler |
+| 玩家改值 | 分项通过。临时改值、六种语言保存按钮、非法值、菜单直接保存、自动保存、显式重置和重启项确认 | `full` 的 `saveclick`、`menu`、`languages` |
+| 两份配置 | 分项通过。`ctrlQCraftingFix`、`testRule`、`hopperCounters` 刚写入就停服，重启读回、客户端同步与重置 | `full` 的 `save`、`restore` 和 `ruleflags` |
+| 旧配置与假人 | 分项通过。Org v0–v5 档案、旧键迁移、定时重登 TAB、队伍、插件取消、附身和真人影子 | `full` 的服内测试与 `bots` |
+| Scarpet | 分项通过。真实玩家、假人与影子身份，跨维度会话和回调 | `compat_scarpet_dimensions.py`、`compat_scarpet_actors.py` |
+| 容器 | 分项通过。单箱 27 格、双箱 54 格。末影箱同 UUID 读写测试容量为 27 → 54 → 54 → 54 → 27，核对第 54 格物品 | [容器测试](testplugin/src/leavestest/CompatCounterBarrelTest.java) |
+| 双线刷线机 | 自动回归及服主实测通过 | [`string` 模式](testplugin/src/leavestest/CompatStringFarmTest.java)和[操作说明](../server/部署说明.md#双线刷线机) |
+
+### 刷线机复测判据
+
+双含水活板门装置，面对活板门剪左侧线。测试分别在第 20 刻剪线、第 40 刻放水、第 60 和 95 刻统计掉落。场景依次为两开关均关、仅开 Leaves、仅开 AMS。北与西朝向持续产线，南与东只出现启动掉落。后两组在放水 55 刻后得到同一组数量，按北、南、西、东顺序为 `22 / 4 / 22 / 4`。数字只适用于该装置与时长。全关时不应持续产线。
+
+### 下一次整包验收
+
+- [ ] 选定同批 Bundler 与 Leavesclip。若重新构建，更新候选包校验值，再用对应版本的上游源码复核。
+- [ ] 完整运行 `--mode all`。逐项记录 `full`、`legacy`、`hidden`、`owner`、`bots`、`string`、`storage`、`clip` 的结论。重点检查 `full` 的各组回环测试在同一进程连续执行时是否互相影响。
+- [ ] 在独立目录用 `start.sh` 复核首次配置、启用协议后的客户端握手、`/script run 6*7`、假人和停服保存。
+- [ ] 更新分发包前先保存上一版。新包摘要与校验文件单独归档，保留 `carpet-492` 原记录，不上传世界、私有配置或原始控制台日志。
+
 ## `carpet-492` 整包验收（2026-12-29）
 
 使用 JDK 25、Paper 26.3 #248、Leaves `61984ac` 和移植提交 `6dba9a9`。对照 Lophine `ver/26.3` 的 `7225891`。从独立检出目录构建，按[复测说明](RSC-Carpet.md#验证方法)分别校验两个包。验收使用本机回环客户端、测试白名单和独立世界。记录见[验收摘要](../logs/carpet-492-checks.log)和[SHA-256](../logs/carpet-492-sha256.txt)。
