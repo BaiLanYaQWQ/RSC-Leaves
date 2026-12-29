@@ -38,7 +38,14 @@ public final class CarpetCommandPermissions {
     public static String commandName(String label) {
         String name = label.startsWith("minecraft:") ? label.substring("minecraft:".length())
             : label.startsWith("carpet:") ? label.substring("carpet:".length()) : label;
+        if (name.equals("playernonetherportalteleport")) return "playerNoNetherPortalTeleport";
         return CarpetOrgCommandSettings.originalName(name);
+    }
+
+    /** Older files used the active alias. Only unqualified labels could take effect.
+     * Keep stable Org keys intact even when an administrator swaps two root labels. */
+    public static String storedCommandName(String label) {
+        return label.indexOf(':') >= 0 || CarpetOrgCommandSettings.isOriginal(label) ? label : commandName(label);
     }
 
     public static String permissionName(String label) {

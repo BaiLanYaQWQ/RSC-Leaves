@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import org.leavesmc.leaves.carpet.CarpetCommandPermissions;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -118,7 +119,10 @@ public final class AmsManagementSettings {
         loadBlocks(server, "custom_block_blast_resistance", RESISTANCE);
         read(server, "custom_command_permission_level", json -> {
             var parsed = new java.util.HashMap<String, Integer>();
-            json.getAsJsonObject().entrySet().forEach(e -> parsed.put(e.getKey(), e.getValue().getAsInt()));
+            // Merge old aliases conservatively. Once the names share a predicate,
+            // a less restrictive duplicate must not grant access to the other root.
+            json.getAsJsonObject().entrySet().forEach(e -> parsed.merge(
+                CarpetCommandPermissions.storedCommandName(e.getKey()), e.getValue().getAsInt(), Math::max));
             PERMISSIONS.putAll(parsed);
         });
         read(server, "leader", json -> {

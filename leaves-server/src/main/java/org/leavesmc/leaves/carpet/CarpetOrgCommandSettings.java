@@ -56,6 +56,10 @@ public final class CarpetOrgCommandSettings {
         return label;
     }
 
+    static boolean isOriginal(String label) {
+        return SERVER_COMMANDS.contains(label);
+    }
+
     public static String availableName(String original) {
         return installed.names(original).getFirst();
     }

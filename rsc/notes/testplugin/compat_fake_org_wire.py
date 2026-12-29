@@ -3,6 +3,8 @@ Set config/carpetorgaddition/carpet-org-addition.json to
 {"player_action_max_sorting_items":2,"custom_command_name":{"playerAction":["playerAction","pa"],"mail":"parcel","navigate":["navigate","nav"]}}
 Run from the checkout root using python3 -B -u notes/testplugin/compat_fake_org_wire.py PORT.
 """
+import os
+
 import compat_fake_shadow as wire
 
 
@@ -11,8 +13,13 @@ wire.op = wire.login(wire.admin)
 try:
     check("carpet commandCustomCommandPermissionLevel ops", "commandCustomCommandPermissionLevel")
     try:
+        if os.getenv("COMPAT_ORG_PERMISSION_FIXTURE"):
+            check("customCommandPermissionLevel list", "playerAction: 3", "playerManager: 1", "playerNoNetherPortalTeleport: 4")
+            check('customCommandPermissionLevel remove "carpet:playernonetherportalteleport"', "playerNoNetherPortalTeleport")
         check('customCommandPermissionLevel set "carpet:pa" 2', "playerAction")
+        check("customCommandPermissionLevel list", "playerAction: 2")
         check('customCommandPermissionLevel remove "minecraft:playerAction"', "playerAction")
+        assert b"playerAction: " not in check("customCommandPermissionLevel list")
         check('customCommandPermissionLevel set "carpet:customCommandPermissionLevel" 0', "cannot modify")
     finally:
         check("carpet commandCustomCommandPermissionLevel false", "commandCustomCommandPermissionLevel")

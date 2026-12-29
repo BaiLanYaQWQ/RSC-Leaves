@@ -400,9 +400,15 @@ def bot_checks(root, args):
         'enableHiddenFunction': True, 'player_action_max_sorting_items': 2,
         'custom_command_name': {'playerAction': ['playerAction', 'pa'], 'playerManager': ['playerManager', 'pmgr'],
                                 'orange': ['orange', 'orgselect'], 'mail': 'parcel', 'navigate': ['navigate', 'nav']}}))
+    # Pre-migration aliases and a conflicting legacy pair. New writes must
+    # persist one stable name per command without weakening either restriction.
+    permissions = 'world/carpetamsaddition/custom_command_permission_level.json'
+    server.write(permissions, json.dumps({'pa': 3, 'playerAction': 1, 'pmgr': 1, 'playernonetherportalteleport': 4}))
     with server.boot('aliases'):
-        server.client('compat_fake_org_wire')
+        server.client('compat_fake_org_wire', COMPAT_ORG_PERMISSION_FIXTURE='1')
         server.client('compat_org_selectors', COMPAT_ORG_HIDDEN='1')
+    require(json.loads((server.directory / permissions).read_text()) == {'playerManager': 1},
+            'Expected removal of both aliases and persistence of the canonical permission key')
 
     server = Server(root, 'possession', args)
     server.configure()
