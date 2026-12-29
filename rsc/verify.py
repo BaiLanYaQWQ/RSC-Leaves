@@ -26,7 +26,7 @@ JVM_FLAGS = ('-Xms384M', '-Xmx2G', '-XX:ActiveProcessorCount=4', '-Dterminal.jli
 PROBES = ('carpet.phase1.test', 'carpet.phase2.test', 'carpet.phase3.test', 'carpet.phase4.test',
           'carpet.test.config.writes', 'carpet.test.ams.writes',
           'usetest.attack', 'carpet.testPaperStartup', 'carpet.testWire', 'carpet.log.antixray')
-FAILURE = re.compile(r'\b(?:ERROR|FATAL|FAIL|AssertionError|ExceptionInInitializerError|Exception in thread)\b'
+FAILURE = re.compile(r'\b(?:ERROR|FATAL|FAIL(?:ED)?|AssertionError|ExceptionInInitializerError|Exception in thread)\b'
                      r'|Server thread dump|The server has stopped responding|Caused by: ')
 TESTER = 'CarpetTester'
 GUEST = 'CarpetGuest'
@@ -149,13 +149,24 @@ simulation-distance=3
         self.process.stdin.write((command + '\n').encode())
         self.process.stdin.flush()
 
-    def check_log(self):
+    def check_log(self, *, finished=False):
         info = self.log.read_text(errors='replace')
         checked = info
         if self.case == 'shadow':
             # The probe deliberately changes the operator's saved file to force a suspension.
             checked = re.sub(r'(?m)^\[.*? ERROR\]: \[org\.leavesmc\.leaves\.carpet\.CarpetFakeShadow\] '
                              r'Suspended Carpet shadow for ' + profile(GUEST)['uuid'] + r'\. [^\n]*', '', info)
+        if self.case == 'item-shadows' and self.log.stem == 'shadowConflict':
+            # Only this fixture corrupts the descriptor and receipt. Both failures must be
+            # emitted for the isolated MailboxFrom player and recovered by the same run.
+            banner = (r'(?m)^\[\d{2}:\d{2}:\d{2} ERROR\]: \[org\.leavesmc\.leaves\.carpet\.CarpetOrgInventoryData\] '
+                      r'Held unresolved private inventory slots for d8623a9b-ebdb-3f9f-add0-6755690c2bd1 until receipts are repaired$')
+            checked, count = re.subn(banner, '', info)
+            if finished:
+                require(count == 2 and len(re.findall(banner + r'\njava\.io\.IOException: Conflicting shadow revision '
+                                                     r'[a-f0-9-]{36}/\d+$', info)) == 1 and
+                        len(re.findall(banner + r'\njava\.io\.IOException: Duplicate private shadow position$', info)) == 1,
+                        'Unexpected shadow conflict diagnostics')
         match = FAILURE.search(checked)
         if match:
             raise RuntimeError(f'{self.log.name} server problem\n{checked[max(0, match.start()-90):match.end()+725]}')
@@ -209,7 +220,9 @@ simulation-distance=3
                     self.process.wait()
                     raise
         require(self.process.returncode == 0, f'{self.log.name} server exit {self.process.returncode}')
-        self.check_log()
+        info = self.check_log(finished=True)
+        if probes:
+            require('[API] PASS revocation before plugin disable' in info, f'{label} did not revoke its API handles')
 
     def client(self, script, *argv, **overrides):
         self.serial += 1
@@ -266,6 +279,7 @@ anticheat:
         self.batch('scriptfull', 'scriptwire', 'playerhelp')
         self.client('compat_ams')
         self.client('compat_scarpet_sessions')
+        self.client('compat_scarpet_lifecycle')
         self.client('compat_scarpet_lock')
         self.client('compat_scarpet_actors', SCARPET_TEST_SPAWN='1')
         for mode in ('events', 'decisions', 'interactions', 'explosions'):
@@ -343,7 +357,11 @@ def storage_checks(root, args):
             ('legacy-bot', 'legacyBot', 'CompatLegacyBotTest', 'legacy bot', ['save', 'verify']),
             ('mail', 'mailDraft', 'CompatFakeMailDraftTest', 'mail draft', ['save', 'verify', 'recheck']),
             ('inventory', 'mailDraft', 'CompatFakeMailDraftTest', 'mail draft',
-             ['inventorySave', 'inventoryVerify', 'inventoryRecheck'])):
+             ['inventorySave', 'inventoryVerify', 'inventoryRecheck']),
+            ('item-shadows', 'mailDraft', 'CompatFakeMailDraftTest', 'mail draft',
+             ['shadowSave', 'shadowVerify', 'shadowRecheck', 'shadowConflict']),
+            ('menu-drops', 'mailDraft', 'CompatFakeMailDraftTest', 'mail draft',
+             ['dropSave', 'dropVerify', 'dropRecheck'])):
         server = Server(root, case, args)
         server.configure()
         legacy = case == 'legacy-bot'
