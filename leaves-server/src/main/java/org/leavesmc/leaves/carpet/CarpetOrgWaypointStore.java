@@ -44,7 +44,7 @@ public final class CarpetOrgWaypointStore {
     }
 
     private static final java.util.regex.Pattern RESERVED = java.util.regex.Pattern.compile(
-            "(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])", java.util.regex.Pattern.CASE_INSENSITIVE);
+            "(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])", java.util.regex.Pattern.CASE_INSENSITIVE);
 
     // Carpet Org Addition 48cbbd4: validate every operation, including lookup and deletion.
     static Path jsonFile(Path directory, String name) {

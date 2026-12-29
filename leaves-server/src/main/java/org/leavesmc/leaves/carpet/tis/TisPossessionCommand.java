@@ -4,6 +4,8 @@ package org.leavesmc.leaves.carpet.tis;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
@@ -42,14 +44,23 @@ public final class TisPossessionCommand {
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal("possession")
+        dispatcher.register(root("possession"));
+        dispatcher.register(root("possess").then(targetArgument()));
+    }
+
+    private static RequiredArgumentBuilder<CommandSourceStack, String> targetArgument() {
+        return Commands.argument("player", StringArgumentType.word())
+                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                        context.getSource().getServer().getBotList().bots.stream()
+                                .filter(bot -> available(context.getSource(), bot))
+                                .map(player -> player.getGameProfile().name()), builder))
+                .executes(TisPossessionCommand::attach);
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> root(String name) {
+        return Commands.literal(name)
                 .requires(TisPossessionCommand::enabled)
-                .then(Commands.literal("attach").then(Commands.argument("player", StringArgumentType.word())
-                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(
-                                context.getSource().getServer().getBotList().bots.stream()
-                                        .filter(bot -> available(context.getSource(), bot))
-                                        .map(player -> player.getGameProfile().name()), builder))
-                        .executes(TisPossessionCommand::attach)))
+                .then(Commands.literal("attach").then(targetArgument()))
                 .then(Commands.literal("detach").executes(context -> {
                     var account = context.getSource().getPlayerOrException();
                     if (!ownsConnection(context.getSource(), account)) return 0;
@@ -57,7 +68,7 @@ public final class TisPossessionCommand {
                     context.getSource().sendFailure(TisTranslations.translate(
                             message("error.not_attached", "You are not attached to a fake player"), account));
                     return 0;
-                })));
+                }));
     }
 
     static boolean available(CommandSourceStack source, ServerBot bot) {

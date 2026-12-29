@@ -23,7 +23,7 @@ public final class CarpetCommandPermissions {
         "getclientplayerfps", "gethelditemid", "getplayerskull", "getsavesize", "getsysteminfo", "goto",
         "here", "info", "itemshadowing", "killme", "leader", "lifetime", "locations", "log", "mail",
         "manipulate", "navigate", "orange", "perimeterinfo", "pings", "player", "playeraction",
-        "playerchunkloading", "playermanager", "playernonetherportalteleport", "playerpose", "possession",
+        "playerchunkloading", "playermanager", "playernonetherportalteleport", "playerpose", "possess", "possession",
         "profile", "raid", "raycast", "refresh", "removeentity", "rulesearch", "script", "sleep", "spawn",
         "spectator", "speedtest", "track", "where", "xcounter", "xptransfer"
     );

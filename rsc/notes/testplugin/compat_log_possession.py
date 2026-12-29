@@ -139,7 +139,7 @@ def guest_denied():
     finally:
         sys.argv[2] = previous
     try:
-        commands = ["possession attach " + bot]
+        commands = ["possession attach " + bot, "possess " + bot, "possess attach " + bot]
         if alias:
             commands.append("player " + bot + " attach")
             check("carpet commandPlayer true", "commandPlayer")
@@ -158,7 +158,7 @@ def guest_denied():
             else:
                 raise AssertionError("guest error not received")
         if alias:
-            for command in commands + ["possession detach"]:
+            for command in commands + ["possession detach", "possess detach"]:
                 check("execute as " + guest + " run " + command, "commands.generic.permission")
             print("PASS sender checks on attach, alias and detach")
     finally:
@@ -265,6 +265,11 @@ def run():
         assert account_id != body_id
         slot(bot, target, "body-after")
         slot("@s", initial, "account-after")
+        for command in ("possess " + bot, "carpet:possess attach " + bot):
+            assert switch(command, True) == body_id
+            attached = True
+            assert switch("possess detach", False) == account_id
+            attached = False
         if os.environ.get("COMPAT_POSSESSION_EXTENDED"):
             changed = True
             check("carpet commandPossession true", "commandPossession")

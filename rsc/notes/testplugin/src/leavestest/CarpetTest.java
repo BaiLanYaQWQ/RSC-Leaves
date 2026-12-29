@@ -28,7 +28,7 @@ public final class CarpetTest implements Listener {
 
     private static void namespaces() {
         var root = net.minecraft.server.MinecraftServer.getServer().getCommands().getDispatcher().getRoot();
-        // Lophine ver/26.3 211e647, these roots are added after the vanilla command snapshot.
+        // Lophine 26.3 roots and the 26.4.1 /possess alias are added after the vanilla command snapshot.
         var names = Set.of(
             "@", "amsUpdateSuppressionCrashFixForceMode", "amsloc", "amsp", "anvilInteractionDisabled",
             "blockChunkloader", "carpet", "carpetExtensionModWikiHyperlink", "creeper", "customAntiFireItems",
@@ -37,7 +37,7 @@ public final class CarpetTest implements Listener {
             "getPlayerSkull", "getSaveSize", "getSystemInfo", "goto", "here", "info", "itemshadowing", "killMe",
             "leader", "lifetime", "locations", "log", "mail", "manipulate", "navigate", "orange", "perimeterinfo",
             "pings", "player", "playerAction", "playerChunkLoading", "playerManager",
-            "playerNoNetherPortalTeleport", "playerPose", "possession", "profile", "raid", "raycast", "refresh",
+            "playerNoNetherPortalTeleport", "playerPose", "possess", "possession", "profile", "raid", "raycast", "refresh",
             "removeentity", "ruleSearch", "sleep", "spawn", "spectator", "speedtest", "track", "where",
             "xcounter", "xpTransfer"
         );
@@ -163,7 +163,9 @@ public final class CarpetTest implements Listener {
         }
         check(CarpetCompatCommand.run(Bukkit.getConsoleSender(), "list", CarpetRuleChangeEvent.Cause.COMMAND,
             line -> {}) == available.size(), "list");
-        check(names.stream().filter(CarpetRuleRegistry::implemented).count() == 492, "implemented rule count");
+        check(names.stream().filter(name -> !CarpetRuleRegistry.implemented(name)).toList().equals(java.util.List.of("removed")),
+            "only the removed placeholder should be omitted");
+        check(!CarpetRuleRegistry.implemented("notAnUpstreamRule"), "unknown rule incorrectly listed");
         check(CarpetCompatCommand.run(Bukkit.getConsoleSender(), "list implemented", CarpetRuleChangeEvent.Cause.COMMAND,
             line -> {}) == available.stream().filter(CarpetRuleRegistry::implemented).count(), "implemented filter");
         var buffer = new FriendlyByteBuf(Unpooled.buffer());

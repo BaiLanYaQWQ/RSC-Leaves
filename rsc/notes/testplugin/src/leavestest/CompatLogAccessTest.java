@@ -52,13 +52,13 @@ final class CompatLogAccessTest {
     private void commands(ServerPlayer player) throws Exception {
         var source = player.createCommandSourceStack();
         var dispatcher = MinecraftServer.getServer().getCommands().getDispatcher();
-        for (var gate : Map.of("commandRaycast", "raycast", "commandRefresh", "refresh", "commandRemoveEntity", "removeentity",
-                "commandSleep", "sleep", "commandPossession", "possession").entrySet()) {
-            var node = dispatcher.getRoot().getChild(gate.getValue());
+        for (var gate : Map.of("raycast", "commandRaycast", "refresh", "commandRefresh", "removeentity", "commandRemoveEntity",
+                "sleep", "commandSleep", "possession", "commandPossession", "possess", "commandPossession").entrySet()) {
+            var node = dispatcher.getRoot().getChild(gate.getKey());
             check(node != null, "missing command " + gate);
-            set(gate.getKey(), "false");
+            set(gate.getValue(), "false");
             check(!node.canUse(source), "disabled " + gate);
-            set(gate.getKey(), "true");
+            set(gate.getValue(), "true");
             check(node.canUse(source), "enabled " + gate);
         }
         var features = Map.<String, BooleanSupplier>of(
