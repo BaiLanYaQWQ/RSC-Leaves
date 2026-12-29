@@ -40,3 +40,18 @@ for code, strings in sorted(packs.items()):
             assert not re.search(r'[\u3400-\u9fff]', strings.get(key, '')), (code, key)
     assert 'auto' in strings['rule.language.desc']
     print('PASS', code, len(strings), 'strings,', len(interface), 'UI keys,', len(active), 'active rules')
+
+
+def argument_indices(value):
+    # Some locales reorder arguments with positional placeholders such as %4$s.
+    implicit = iter(range(1, len(value) + 1))
+    return sorted(int(i) if i else next(implicit) for i in re.findall(r'%(?:(\d+)\$)?s', value))
+
+
+actions = {path.stem: json.loads(path.read_text(), object_pairs_hook=unique) for path in (ASSETS / 'org').glob('*.json')}
+assert set(actions) == {'en_us', 'zh_cn', 'zh_tw'}
+for code, strings in sorted(actions.items()):
+    assert strings.keys() == actions['en_us'].keys(), code
+    for key, value in strings.items():
+        assert argument_indices(value) == argument_indices(actions['en_us'][key]), (code, key)
+    print('PASS', code, len(strings), 'Org action messages')

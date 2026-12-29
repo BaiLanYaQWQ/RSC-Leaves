@@ -15,7 +15,8 @@ import java.util.Map;
 /** Org action text uses the same per-recipient locale as Leaves' Carpet commands. */
 record CarpetOrgTranslations(String language) {
     private static final Map<String, String> ENGLISH = load("en_us");
-    private static final Map<String, String> CHINESE = load("zh_cn");
+    private static final Map<String, String> SIMPLIFIED = load("zh_cn");
+    private static final Map<String, String> TRADITIONAL = load("zh_tw");
 
     private static Map<String, String> load(String code) {
         try (var input = CarpetOrgTranslations.class.getResourceAsStream("/assets/carpet/org/" + code + ".json")) {
@@ -36,7 +37,11 @@ record CarpetOrgTranslations(String language) {
 
     String text(String key, String fallback) {
         String english = ENGLISH.getOrDefault(key, fallback);
-        return language.equals("zh_cn") ? CHINESE.getOrDefault(key, english) : english;
+        return switch (language) {
+            case "zh_cn" -> SIMPLIFIED.getOrDefault(key, english);
+            case "zh_tw" -> TRADITIONAL.getOrDefault(key, english);
+            default -> english;
+        };
     }
 
     MutableComponent message(String key, String fallback, Object... args) {

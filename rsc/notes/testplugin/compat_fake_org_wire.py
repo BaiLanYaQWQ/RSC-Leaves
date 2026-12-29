@@ -34,6 +34,8 @@ try:
     check("pa OrgProbe sorting oak_log or oak_planks at 1 2 3 4 5 6", "sorting")
     check("pa OrgProbe sorting oak_log or oak_planks or stone at 1 2 3 4 5 6", "command.")
     check("pa OrgProbe stop", "OrgProbe stop")
+    check("carpet language zh_tw", "zh_tw")
+    check("pa OrgProbe info", "沒有任何動作")
     print("PASS Org action aliases, field limits and localized action info")
 finally:
     check("carpet language en_us", "en_us")
