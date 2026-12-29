@@ -106,6 +106,17 @@ try:
           "b=task(_() -> task_dock(synchronize('actor_sleep',42))); sleep(500); "
           "[task_completed(a),task_completed(b)])); [r,task_join(a),task_join(b)]", "[[true, false], 41, 42]")
     print("PASS sleep releases the interpreter and retains the script's named lock")
+
+    check("task_join(task(_() -> length(system_info('server_last_tick_times'))))", "100")
+    check("length(system_info('world_gamerules'))>0 && system_info('game_view_distance')>0", "true")
+    check("task_join(task(_() -> in_dimension(player(),current_dimension())))==current_dimension()", "true")
+    check("in_dimension('over_world',current_dimension())", "overworld")
+    for bad_world in ("rsc:missing_actors_world", "bad dimension"):
+        check(f"try(in_dimension('{bad_world}',0),'unknown_dimension',42)", "42")
+    bounds = "~ ~ ~ ~ ~ ~ ~ ~ ~"
+    chat(f"script scan {bounds} true", "Expression successful in 1 out of 1 blocks")
+    chat(f"script fill {bounds} false minecraft:air", "Affected 0 blocks in 1 block volume")
+    print("PASS live diagnostics, missing dimension handling, single-block scan and no-op fill")
 finally:
     mc["raw"].close()
     mc["conn"].close()

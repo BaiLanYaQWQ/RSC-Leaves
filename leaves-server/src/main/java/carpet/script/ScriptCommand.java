@@ -601,7 +601,8 @@ public class ScriptCommand {
         CommandSourceStack source = context.getSource();
         CarpetScriptHost host = getHost(context);
         BoundingBox area = BoundingBox.fromCorners(a, b);
-        int limit = source.getLevel().getGameRules().get(GameRules.MAX_BLOCK_MODIFICATIONS);
+        int limit = carpet.script.external.ScarpetRuntime.atGlobal(source.getServer(),
+                () -> source.getLevel().getGameRules().get(GameRules.MAX_BLOCK_MODIFICATIONS));
         int blockCount = checkedAreaVolume(area, limit);
         if (blockCount < 0) {
             Carpet.Messenger_message(source, "r too many blocks to evaluate (maximum " + limit + ")");
@@ -642,7 +643,8 @@ public class ScriptCommand {
         CommandSourceStack source = context.getSource();
         CarpetScriptHost host = getHost(context);
         BoundingBox area = BoundingBox.fromCorners(a, b);
-        int limit = source.getLevel().getGameRules().get(GameRules.MAX_BLOCK_MODIFICATIONS);
+        int limit = carpet.script.external.ScarpetRuntime.atGlobal(source.getServer(),
+                () -> source.getLevel().getGameRules().get(GameRules.MAX_BLOCK_MODIFICATIONS));
         int blockCount = checkedAreaVolume(area, limit);
         if (blockCount < 0) {
             Carpet.Messenger_message(source, "r too many blocks to evaluate (maximum " + limit + ")");

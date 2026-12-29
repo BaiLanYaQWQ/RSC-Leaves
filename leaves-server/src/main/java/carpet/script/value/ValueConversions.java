@@ -3,6 +3,7 @@ package carpet.script.value;
 import carpet.script.exception.InternalExpressionException;
 import carpet.script.exception.ThrowStatement;
 import carpet.script.exception.Throwables;
+import carpet.script.external.ScarpetRuntime;
 import carpet.script.external.Vanilla;
 import carpet.script.utils.Colors;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
@@ -123,37 +124,36 @@ public class ValueConversions {
     }
 
     public static Level dimFromValue(Value dimensionValue, MinecraftServer server) {
-        if (dimensionValue instanceof final EntityValue entityValue) {
-            return entityValue.getEntity().level();
-        } else if (dimensionValue instanceof BlockValue bv) {
-            if (bv.getWorld() != null) {
-                return bv.getWorld();
-            } else {
-                throw new InternalExpressionException("dimension argument accepts only world-localized block arguments");
-            }
-        } else {
-            String dimString = dimensionValue.getString().toLowerCase(Locale.ROOT);
-            return switch (dimString) {
-                case "nether", "the_nether" -> server.getLevel(Level.NETHER);
-                case "end", "the_end" -> server.getLevel(Level.END);
-                case "overworld", "over_world" -> server.getLevel(Level.OVERWORLD);
-                default -> {
-                    ResourceKey<Level> dim = null;
-                    Identifier id = Identifier.parse(dimString);
-                    // not using RegistryKey.of since that one creates on check
-                    for (ResourceKey<Level> world : server.levelKeys()) {
-                        if (id.equals(world.identifier())) {
-                            dim = world;
-                            break;
-                        }
-                    }
-                    if (dim == null) {
-                        throw new ThrowStatement(dimString, Throwables.UNKNOWN_DIMENSION);
-                    }
-                    yield server.getLevel(dim);
-                }
-            };
+        if (dimensionValue instanceof EntityValue entity) {
+            return ScarpetRuntime.atGlobal(server, () -> activeLevel(server, entity.getEntity().level()));
         }
+        if (dimensionValue instanceof BlockValue block) {
+            Level world = block.getWorld();
+            if (world == null) throw new InternalExpressionException("dimension argument accepts only world-localized block arguments");
+            return ScarpetRuntime.atGlobal(server, () -> activeLevel(server, world));
+        }
+        String name = dimensionValue.getString().toLowerCase(Locale.ROOT);
+        Identifier id = switch (name) {
+            case "nether", "the_nether" -> Level.NETHER.identifier();
+            case "end", "the_end" -> Level.END.identifier();
+            case "overworld", "over_world" -> Level.OVERWORLD.identifier();
+            default -> Identifier.tryParse(name);
+        };
+        if (id == null) throw new ThrowStatement(name, Throwables.UNKNOWN_DIMENSION);
+        return ScarpetRuntime.atGlobal(server, () -> {
+            // Resolve existing worlds only, including aliases for dimensions disabled on Paper.
+            for (Level world : server.getAllLevels()) {
+                if (world.dimension().identifier().equals(id)) return world;
+            }
+            throw new ThrowStatement(name, Throwables.UNKNOWN_DIMENSION);
+        });
+    }
+
+    private static Level activeLevel(MinecraftServer server, Level world) {
+        if (server.getLevel(world.dimension()) != world) {
+            throw new ThrowStatement(world.dimension().identifier().toString(), Throwables.UNKNOWN_DIMENSION);
+        }
+        return world;
     }
 
     public static Value of(ResourceKey<?> dim) {

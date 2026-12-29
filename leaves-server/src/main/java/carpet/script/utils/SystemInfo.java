@@ -3,6 +3,7 @@ package carpet.script.utils;
 import carpet.script.CarpetContext;
 import carpet.script.CarpetScriptHost;
 import carpet.script.external.Carpet;
+import carpet.script.external.ScarpetRuntime;
 import carpet.script.external.Vanilla;
 import carpet.script.value.*;
 import com.sun.management.OperatingSystemMXBean;
@@ -106,13 +107,11 @@ public class SystemInfo {
         put("server_dev_environment", c -> BooleanValue.of(Vanilla.isDevelopmentEnvironment()));
         put("server_mods", c -> Vanilla.getServerMods(c.server()));
         put("server_last_tick_times", c -> {
-            //assuming we are in the tick world section
-            // might be off one tick when run in the off tasks or asynchronously.
-            int currentReportedTick = c.server().getTickCount() - 1;
-            List<Value> ticks = new ArrayList<>(100);
-            long[] tickArray = c.server().getTickTimesNanos();
-            for (int i = currentReportedTick + 100; i > currentReportedTick; i--) {
-                ticks.add(new NumericValue(tickArray[i % 100] / 1000000.0));
+            long lastTick = (long) c.server().getTickCount() - 1;
+            long[] tickArray = c.server().getTickTimesNanos().clone();
+            List<Value> ticks = new ArrayList<>(tickArray.length);
+            for (int offset = 0; offset < tickArray.length; offset++) {
+                ticks.add(new NumericValue(tickArray[Math.floorMod(lastTick - offset, tickArray.length)] / 1000000.0));
             }
             return ListValue.wrap(ticks);
         });
@@ -171,7 +170,11 @@ public class SystemInfo {
     }};
 
     public static Value get(String what, CarpetContext cc) {
-        return options.getOrDefault(what, c -> null).apply(cc);
+        Function<CarpetContext, Value> query = options.get(what);
+        if (query == null) return null;
+        if (what.startsWith("world_") || what.startsWith("server_") || what.startsWith("game_"))
+            return ScarpetRuntime.atGlobal(cc.server(), () -> query.apply(cc));
+        return query.apply(cc);
     }
 
     public static Value getAll() {
