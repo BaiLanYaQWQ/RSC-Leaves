@@ -44,7 +44,7 @@ public final class CarpetFakeCommands {
             manager.spawn(source, manager.profiles.canonical(name(ctx)), manager.profiles.load(source, name(ctx)), false) ? 1 : 0))));
         root.then(literal("remove").then(saved().executes(ctx -> run(ctx, (manager, source) -> {
             manager.profiles.remove(source, name(ctx));
-            manager.cancel(name(ctx), null);
+            manager.forget(name(ctx));
             return 1;
         }))));
         root.then(literal("reload").requires(CarpetFakeCommands::admin).executes(ctx -> run(ctx, (manager, source) -> {
@@ -271,9 +271,9 @@ public final class CarpetFakeCommands {
                 manager.schedule(source, name(ctx), "relogin", interval, interval);
                 return interval;
             })))
-            .then(literal("stop").executes(ctx -> run(ctx, (manager, source) -> manager.cancel(name(ctx), "relogin"))))));
+            .then(literal("stop").executes(ctx -> run(ctx, (manager, source) -> manager.cancel(source, name(ctx), "relogin"))))));
         root.then(literal("cancel").then(argument("name", StringArgumentType.string())
-            .executes(ctx -> run(ctx, (manager, source) -> manager.cancel(name(ctx), null)))));
+            .executes(ctx -> run(ctx, (manager, source) -> manager.cancel(source, name(ctx), null)))));
         root.then(literal("list").executes(ctx -> run(ctx, (manager, source) -> {
             var jobs = manager.scheduled();
             source.sendSuccess(() -> Component.literal(String.join(", ", jobs)), false);

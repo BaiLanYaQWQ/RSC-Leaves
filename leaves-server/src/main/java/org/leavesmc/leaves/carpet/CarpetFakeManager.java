@@ -51,7 +51,9 @@ public final class CarpetFakeManager {
     private boolean started;
     private long clock;
 
-    private record Job(String kind, String name, long due, int interval, UUID requester, int entity, JsonObject profile) {
+    private record ReturnState(UUID identity, JsonObject profile) {}
+
+    private record Job(String kind, String name, long due, int interval, UUID requester, int entity, ReturnState returning) {
         String key() { return kind + ":" + name.toLowerCase(Locale.ROOT); }
     }
 
@@ -105,20 +107,34 @@ public final class CarpetFakeManager {
         ++clock;
         if (jobs.isEmpty()) return;
         for (var job : List.copyOf(jobs.values())) {
-            if (job.due > clock || !jobs.remove(job.key(), job)) continue;
+            if (job.due > clock || jobs.get(job.key()) != job) continue;
+            jobs.remove(job.key());
             try {
-                var source = server.createCommandSourceStack();
-                if (job.requester != null) {
-                    var player = server.getPlayerList().getPlayer(job.requester);
-                    if (player == null || player instanceof ServerBot) continue;
-                    source = player.createCommandSourceStack();
-                }
-                if (!permitted(source)) continue;
-                run(job, source);
+                var source = resolve(job);
+                if (source != null) run(job, source);
             } catch (Exception failure) {
                 LOGGER.warn("Could not run Carpet player job {}", job.key(), failure);
             }
         }
+    }
+
+    private CommandSourceStack resolve(Job job) {
+        var source = server.createCommandSourceStack();
+        if (job.requester != null) {
+            var player = server.getPlayerList().getPlayer(job.requester);
+            if (player == null || player instanceof ServerBot || player.isRemoved() || player.hasDisconnected()) return null;
+            source = player.createCommandSourceStack();
+        }
+        if (!permitted(source)) return null;
+        if (job.kind.equals("relogin") && (!admin(source) || !CarpetOrgPermissions.allowed(source, "playerManager.schedule.relogin"))) return null;
+        return source;
+    }
+
+    private boolean restore(Job job, CommandSourceStack source) {
+        // The gap is a transfer of one captured identity. A later same-name login takes priority.
+        if (server.getPlayerList().getPlayerByName(job.name) != null || !job.returning.identity.equals(CarpetBotIdentity.id(job.name)))
+            return false;
+        return spawn(source, job.name, job.returning.profile, true, true);
     }
 
     private void run(Job job, CommandSourceStack source) throws IOException {
@@ -127,8 +143,8 @@ public final class CarpetFakeManager {
             return;
         }
         var actor = server.getBotList().getBotByName(job.name);
-        if (job.kind.equals("relogin") && job.entity == -1) {
-            if (actor == null && spawn(source, job.name, job.profile, true) && GeneralCompatConfig.fakePlayerSpawnMemoryLeakFix) {
+        if (job.returning != null) {
+            if (restore(job, source) && GeneralCompatConfig.fakePlayerSpawnMemoryLeakFix && !jobs.containsKey(job.key())) {
                 schedule(source, job.name, job.kind, job.interval, job.interval);
             }
             return;
@@ -139,9 +155,10 @@ public final class CarpetFakeManager {
             case "startup:attack" -> actor.scheduleCarpetAction(new ServerAttackAction(), source.getBukkitSender());
             case "startup:use" -> actor.scheduleCarpetAction(new ServerUseItemAutoAction(), source.getBukkitSender());
             case "relogin" -> {
-                if (!GeneralCompatConfig.fakePlayerSpawnMemoryLeakFix) return;
-                JsonObject snapshot = CarpetFakeProfiles.capture(actor);
-                if (kill(source, actor)) put(new Job(job.kind, job.name, clock + 1, job.interval, job.requester, -1, snapshot));
+                String name = actor.getScoreboardName();
+                if (!GeneralCompatConfig.fakePlayerSpawnMemoryLeakFix || !actor.getUUID().equals(CarpetBotIdentity.id(name))) return;
+                var snapshot = new ReturnState(actor.getUUID(), CarpetFakeProfiles.capture(actor));
+                if (kill(source, actor)) put(new Job(job.kind, name, clock + 1, job.interval, job.requester, -1, snapshot));
             }
             default -> {
                 if (job.kind.startsWith("startup:command:") && allowStartupCommands(source)) {
@@ -192,6 +209,10 @@ public final class CarpetFakeManager {
     }
 
     boolean spawn(CommandSourceStack source, String name, JsonObject profile, boolean silent) {
+        return spawn(source, name, profile, silent, false);
+    }
+
+    private boolean spawn(CommandSourceStack source, String name, JsonObject profile, boolean silent, boolean returning) {
         CarpetFakeProfiles.validate(profile);
         if (!CarpetFakeProfiles.valid(name) || !server.getBotList().canCreateCarpetBot(name)
                 || !CarpetBotIdentity.allowed(source, name)) return false;
@@ -215,6 +236,7 @@ public final class CarpetFakeManager {
         var actor = server.getBotList().createCarpetBot(state, mode, profile.has("flying") && profile.get("flying").getAsBoolean());
         if (actor == null || actor.isRemoved()) return false;
         if (admin(source) && profile.has("_leaves_owner")) actor.createPlayer = UUID.fromString(profile.get("_leaves_owner").getAsString());
+        else if (returning) actor.createPlayer = null;
         if (profile.has("_leaves_slot")) actor.selectCarpetSlot(profile.get("_leaves_slot").getAsInt());
         actor.setShiftKeyDown(profile.has("sneaking") && profile.get("sneaking").getAsBoolean());
         actor.setSprinting(profile.has("_leaves_sprinting") && profile.get("_leaves_sprinting").getAsBoolean());
@@ -236,7 +258,7 @@ public final class CarpetFakeManager {
             }
         }
         if (!silent) CarpetBotIdentity.announce(source, actor);
-        return true;
+        return !returning || server.getBotList().getBotByName(name) == actor;
     }
 
     private void put(Job job) { jobs.put(job.key(), job); }
@@ -251,10 +273,24 @@ public final class CarpetFakeManager {
         put(new Job(kind, name, clock + delay, interval, requester(source), entity, null));
     }
 
-    int cancel(String name, String kind) {
+    void forget(String name) {
+        jobs.values().removeIf(job -> job.name.equalsIgnoreCase(name));
+    }
+
+    int cancel(CommandSourceStack source, String name, String kind) {
+        if (!admin(source) || !permitted(source)) return 0;
+        var pending = jobs.get("relogin:" + name.toLowerCase(Locale.ROOT));
         int before = jobs.size();
         jobs.values().removeIf(job -> job.name.equalsIgnoreCase(name) && (kind == null || job.kind.equals(kind)));
-        return before - jobs.size();
+        int cancelled = before - jobs.size();
+        if (pending != null && pending.returning != null && !jobs.containsKey(pending.key())
+            && server.getPlayerList().getPlayerByName(pending.name) == null) {
+            // A stop during the offline tick owes one last login. Never promote a disconnected
+            // requester to console or use a cancelling operator as the bot's new owner.
+            var original = resolve(pending);
+            if (original == null || !restore(pending, original)) throw new IllegalStateException("Cancelled relogin could not restore " + pending.name);
+        }
+        return cancelled;
     }
 
     List<String> scheduled() {
@@ -320,7 +356,13 @@ public final class CarpetFakeManager {
         }
     }
 
-    public void retired(ServerBot actor) { safe.remove(actor.getId()); }
+    public void retired(ServerBot actor) {
+        safe.remove(actor.getId());
+        // A replacement may be created and retired inside the gap. Its offline state
+        // must not be combined with an earlier actor's captured profile.
+        var pending = jobs.get("relogin:" + actor.getScoreboardName().toLowerCase(Locale.ROOT));
+        if (pending != null && pending.returning != null) jobs.remove(pending.key());
+    }
 
     private Path graveyard() { return profiles.directory.resolve("graveyard"); }
 

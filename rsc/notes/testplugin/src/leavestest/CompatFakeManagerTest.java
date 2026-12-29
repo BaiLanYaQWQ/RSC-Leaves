@@ -60,7 +60,9 @@ final class CompatFakeManagerTest {
             tick(1);
             check(actor() != original && actor().getUUID().equals(original.getUUID()) && actor().getMainHandItem().getCount() == 3,
                 "relogin identity");
-            check(manager("schedule relogin CFManager stop") == 1 && manager("schedule logout CFManager 1 t") == 1, "schedule logout");
+            check(manager("schedule relogin CFManager stop") == 1, "stop online");
+            interruptedRelogin();
+            check(manager("schedule logout CFManager 1 t") == 1, "schedule logout");
             tick(1);
             check(bots.getBotByName("CFManager") == null && manager("schedule login CFManager 2 t") == 1, "schedule login");
             tick(2);
@@ -85,6 +87,40 @@ final class CompatFakeManagerTest {
             rules.set("playerManagerForceComment", false);
             rules.set("fakePlayerSpawnMemoryLeakFix", false);
         }
+    }
+
+    private void interruptedRelogin() throws Exception {
+        var original = actor();
+        var owner = java.util.UUID.randomUUID();
+        original.createPlayer = owner;
+        check(manager("schedule relogin cfmanager 1") == 1, "case-insensitive relogin request");
+        tick(1);
+        check(bots.getBotByName("CFManager") == null && manager("schedule relogin CFMANAGER stop") == 1, "stop during offline tick");
+        var stopped = actor();
+        check(stopped != original && stopped.getUUID().equals(original.getUUID()) && owner.equals(stopped.createPlayer)
+            && stopped.getScoreboardName().equals("CFManager") && stopped.getMainHandItem().getCount() == 3
+            && stopped.getBotActions().stream().anyMatch(action -> action.getName().equals("jump")), "one-shot identity, owner and action restore");
+        tick(3);
+        check(actor() == stopped && manager("schedule list") == 0, "stop does not restart the cycle");
+
+        check(manager("schedule login CFManager 5 t") == 1 && manager("schedule relogin CFManager 1") == 1, "two pending requests");
+        tick(1);
+        check(bots.getBotByName("CFManager") == null && manager("schedule cancel CFManager") == 2, "cancel all during offline tick");
+        var cancelled = actor();
+        tick(6);
+        check(actor() == cancelled && owner.equals(cancelled.createPlayer) && manager("schedule list") == 0, "no stale scheduled login");
+
+        check(manager("schedule relogin CFManager 1") == 1, "replacement schedule");
+        tick(1);
+        check(manager("spawn CFManager") == 1, "new occupant in offline tick");
+        var replacement = actor();
+        replacement.selectCarpetSlot(2);
+        check(manager("schedule relogin CFManager stop") == 1, "stop while replacement is online");
+        tick(3);
+        check(actor() == replacement && replacement.getInventory().getSelectedSlot() == 2
+            && replacement.getInventory().countItem(Items.APPLE) == 3 && manager("schedule list") == 0,
+            "new occupant was neither replaced nor modified");
+        replacement.selectCarpetSlot(4);
     }
 
     private void tick(int count) {
