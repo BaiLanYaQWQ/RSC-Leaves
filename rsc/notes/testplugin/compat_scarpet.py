@@ -89,7 +89,7 @@ def fixture(handlers, exercise):
         send(ids['SERVERBOUND_SET_CARRIED_ITEM'], struct.pack('>h', 0))
         for y in range(219, 222):
             issue('setblock 8 ' + str(y) + ' 8 air')
-        teleport('8 4 8')
+        teleport('8.5 -60 8.5')  # The disposable flat world's surface, not suspended above it.
         issue('gamemode survival')
         require('if block 8 219 8 air if block 8 220 8 air if block 8 221 8 air')
 
@@ -233,3 +233,87 @@ __on_player_interacts_with_entity(p, target, hand) -> (
     if(global_interactions == 1, 'cancel')
 );
 """, interactions)
+
+
+def respawn():
+    issue('kill @s')
+    deadline = time.monotonic() + 9
+    killed = False
+    while time.monotonic() < deadline:
+        packet, data = recv()
+        if packet == ids['CLIENTBOUND_KEEP_ALIVE']:
+            send(ids['SERVERBOUND_KEEP_ALIVE'], data.read())
+        if packet == ids['CLIENTBOUND_DISCONNECT']:
+            raise AssertionError(data.read(250))
+        if packet == ids['CLIENTBOUND_PLAYER_COMBAT_KILL']:
+            killed = True
+            time.sleep(.35)
+            send(ids['SERVERBOUND_CLIENT_COMMAND'], vi(0))
+        if packet == ids['CLIENTBOUND_PLAYER_POSITION'] and killed:
+            tid = read(data)
+            xyz = data.read(24)
+            data.read(24)
+            send(ids['SERVERBOUND_ACCEPT_TELEPORTATION'], vi(tid) + xyz + data.read(8))
+            send(ids['SERVERBOUND_PLAYER_LOADED'])
+            return
+    raise AssertionError(('respawn timed out', killed))
+
+
+def damage():
+    require('if block 8 219 10 air unless entity @e[tag=rsc_sc_damage]')
+    sel = '@e[type=cow,tag=rsc_sc_damage,limit=1]'
+    try:
+        issue('setblock 8 219 10 stone')
+        issue('summon cow 8.5 220 8.5 {NoAI:1b,Silent:1b,Tags:["rsc_sc_damage"]}')
+        issue('gamemode survival')
+        value("modify(player(),'hunger',11);modify(player(),'health',20);1", '1')
+        value(f"watch(entity_selector('{sel}'):0)", '1')
+        for count, expected in [(1, '20'), (2, '17')]:
+            issue('damage @s 3 generic')
+            time.sleep(.73)
+            value('global_taken', str(count))
+            value("query(player(),'health')", expected)
+        value('global_took_amount', '3')
+        print('PASS player_takes_damage cancel/allow and real health update')
+        for count, expected in [(1, '10'), (2, '8'), (3, '0')]:
+            amount = 12 if count == 3 else 2
+            issue(f'damage {sel} {amount} player_attack by @s')
+            time.sleep(.73)
+            value('[global_dealt, global_hits]', f'[{count}, {count}]')
+            if count < 3:
+                value(f"query(entity_selector('{sel}'):0,'health')", expected)
+        value('[global_death, global_last]', '[1, 12]')
+        time.sleep(.75)
+        value('global_removed', '1')
+        print('PASS player_deals_damage cancel/allow, entity on_damaged, on_death and on_removed')
+        respawn()
+        time.sleep(.55)
+        value('[global_dies, global_respawns]', '[1, 1]')
+        print('PASS accepted player death and client respawn')
+    finally:
+        issue('gamemode creative')
+        issue('kill @e[type=cow,tag=rsc_sc_damage]')
+        issue('setblock 8 219 10 air')
+        issue("script run modify(player(),'hunger',20);modify(player(),'health',20)")
+
+
+if mode == 'damage':
+    fixture("""
+global_taken = 0; global_took_amount = 0; global_dealt = 0; global_hits = 0; global_last = 0;
+global_death = 0; global_removed = 0; global_dies = 0; global_respawns = 0;
+__on_player_takes_damage(target, amount, source, attacker) -> (
+    if(source == 'generic', (global_taken += 1; global_took_amount = amount; if(global_taken == 1, 'cancel')))
+);
+__on_player_deals_damage(p, amount, target) -> (global_dealt += 1; if(global_dealt == 1, 'cancel'));
+__on_player_dies(p) -> global_dies += 1;
+__on_player_respawns(p) -> global_respawns += 1;
+_hit(e, amount, source, attacker) -> (global_hits += 1; global_last = amount);
+_dead(e, cause) -> global_death += 1;
+_removed(e) -> global_removed += 1;
+watch(e) -> (
+    entity_event(e, 'on_damaged', '_hit');
+    entity_event(e, 'on_death', '_dead');
+    entity_event(e, 'on_removed', '_removed');
+    1
+);
+""", damage)
