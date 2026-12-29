@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Wed, 30 Dec 2026 00:42:06 +0800
+Subject: [PATCH] Carpet restore disarmed tripwire after flowing water
+
+AMS stringDupeReintroduced needs to reattach a sheared wire after water has dropped the string. Limit this additional restoration to flowing water replacing that wire, preserving source blocks, inventories and unrelated replacements.
+
+diff --git a/net/minecraft/world/level/block/TripWireHookBlock.java b/net/minecraft/world/level/block/TripWireHookBlock.java
+index 7e59306bec3b35d7b210842b016f5c1157a5e3fa..9d66881eb4f2377492e2a5577879504f00e5a1b3 100644
+--- a/net/minecraft/world/level/block/TripWireHookBlock.java
++++ b/net/minecraft/world/level/block/TripWireHookBlock.java
+@@ -200,7 +200,10 @@ public class TripWireHookBlock extends Block {
+                         } else {
+                         BlockState testPosState = level.getBlockState(testPos);
+                         if (testPosState.is(Blocks.TRIPWIRE) || testPosState.is(Blocks.TRIPWIRE_HOOK)
+-                            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.stringDupeReintroduced && testPosState.isAir()) { // Leaves - restore removed strings, never overwrite a plugin's replacement
++                            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.stringDupeReintroduced
++                                && (testPosState.isAir() || i == wireSource && wireData.is(Blocks.TRIPWIRE)
++                                    && wireData.getValue(TripWireBlock.DISARMED) && testPosState.is(Blocks.WATER)
++                                    && !testPosState.getFluidState().isSource())) { // Leaves - allow flowing water at the broken string only
+                             if (!io.papermc.paper.configuration.GlobalConfiguration.get().blockUpdates.disableTripwireUpdates || !testPosState.is(Blocks.TRIPWIRE)) level.setBlockAndUpdate(testPos, wireData.trySetValue(ATTACHED, attached)); // Paper - prevent tripwire from updating
+                         }
+                         }

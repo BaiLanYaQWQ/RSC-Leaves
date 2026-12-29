@@ -25,6 +25,7 @@ import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.TripWireBlock;
 import net.minecraft.world.level.block.TripWireHookBlock;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BeaconBlockEntity;
@@ -98,6 +99,7 @@ final class CompatCounterAmsTest implements Listener {
             updates.disableTripwireUpdates = false;
             legacy.stringTripwireHookDuplicate = false;
             wire();
+            stringFarm(player);
             dropHeads(player);
         } finally {
             HandlerList.unregisterAll(this);
@@ -270,6 +272,58 @@ final class CompatCounterAmsTest implements Listener {
             clear();
         }
         rules.set("stringDupeReintroduced", false);
+    }
+
+    private void stringFarm(ServerPlayer player) throws Exception {
+        var legacy = LeavesConfig.modify.oldMC.tripwire;
+        var source = Blocks.TRIPWIRE_HOOK.defaultBlockState().setValue(TripWireHookBlock.FACING, Direction.EAST);
+        var receiver = source.setValue(TripWireHookBlock.FACING, Direction.WEST);
+        var water = pos.above();
+        var oldHand = player.getMainHandItem();
+        rules.set("liquidDamageDisabled", false);
+        rules.set("fluidDestructionDisabled", false);
+        try {
+            for (int mode = 0; mode <= 2; mode++) {
+                boolean enabled = mode != 0;
+                legacy.stringTripwireHookDuplicate = mode == 2;
+                rules.set("stringDupeReintroduced", mode == 1);
+                put(pos.west(2), Blocks.STONE);
+                put(pos.east(2), Blocks.STONE);
+                put(pos.below(), Blocks.STONE);
+                level.setBlock(pos.west(), source, FLAGS);
+                level.setBlock(pos.east(), receiver, FLAGS);
+                level.setBlockAndUpdate(pos, Blocks.TRIPWIRE.defaultBlockState());
+                check(level.getBlockState(pos.west()).getValue(TripWireHookBlock.ATTACHED), "unattached farm " + mode);
+                player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SHEARS));
+                player.gameMode.destroyBlock(pos);
+                var disarmed = level.getBlockState(pos);
+                check(enabled ? disarmed.is(Blocks.TRIPWIRE) && disarmed.getValue(TripWireBlock.DISARMED)
+                    : disarmed.isAir(), "shear tripwire " + mode + " " + disarmed);
+                if (enabled) {
+                    items().forEach(ItemEntity::discard);
+                    for (int i = 1; i <= 3; i++) {
+                        // Tick the actual hook and vertical water flow, without waiting ten real ticks.
+                        level.getBlockState(pos.west()).tick(level, pos.west(), RandomSource.create(42));
+                        check(level.getBlockState(pos.west()).getValue(TripWireHookBlock.ATTACHED),
+                            "hook not rearmed " + mode + "/" + i);
+                        put(water, Blocks.WATER);
+                        level.getFluidState(water).tick(level, water, level.getBlockState(water));
+                        put(water, Blocks.AIR);
+                        var restored = level.getBlockState(pos);
+                        int drops = items().stream().filter(e -> e.getItem().is(Items.STRING)).mapToInt(e -> e.getItem().getCount()).sum();
+                        check(restored.is(Blocks.TRIPWIRE) && restored.getValue(TripWireBlock.DISARMED) && drops == i,
+                            "water tripwire " + mode + "/" + i + " state=" + restored + " drops=" + drops);
+                    }
+                }
+                clear();
+            }
+        } finally {
+            legacy.stringTripwireHookDuplicate = false;
+            rules.set("stringDupeReintroduced", false);
+            player.setItemInHand(InteractionHand.MAIN_HAND, oldHand);
+            clear();
+        }
+        Bukkit.getLogger().info("[COUNTER] PASS string farm shears, three water cycles and independent Leaves switch");
     }
 
     private void dropHeads(ServerPlayer player) throws Exception {
