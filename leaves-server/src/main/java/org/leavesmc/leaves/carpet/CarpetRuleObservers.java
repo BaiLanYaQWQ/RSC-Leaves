@@ -88,7 +88,7 @@ final class CarpetRuleObservers {
         previous.forEach((name, old) -> {
             Object value = CarpetRuleRegistry.get(name).value();
             if (CarpetScriptCommand.fullEnabled()) {
-                carpet.script.external.Carpet.ruleChanged(MinecraftServer.getServer().createCommandSourceStack(), name, value);
+                carpet.script.external.Carpet.ruleChanged(source != null ? source : MinecraftServer.getServer().createCommandSourceStack(), name, value);
             }
             new CarpetRuleChangeEvent(name, format(old), format(value), cause).callEvent();
             org.leavesmc.leaves.carpet.api.LeavesCarpetApi.changed(name, old, value, cause);

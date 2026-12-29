@@ -105,18 +105,23 @@ public final class LeavesConfig {
 
     public static void reload() {
         if (!LeavesConfig.configFile.exists()) {
-            throw new RuntimeException("Leaves config file not found, please restart the server");
+            throw new IllegalArgumentException("Leaves config file not found, please restart the server");
+        }
+
+        // Parse into a separate tree before normalizing either file. A failed reload must leave
+        // the live YAML and any pending Carpet migrations untouched.
+        var next = new YamlConfiguration();
+        next.options().copyDefaults(true).parseComments(false);
+        if (config.getDefaults() != null) next.setDefaults(config.getDefaults());
+        try {
+            next.load(configFile);
+            next.options().setHeader(Collections.singletonList(CONFIG_HEADER));
+        } catch (final Exception ex) {
+            throw new IllegalArgumentException("Cannot load " + configFile + ": " + ex.getMessage(), ex);
         }
 
         Runnable applyCarpet = CarpetConfigLifecycle.prepareReload();
-        try {
-            config.load(LeavesConfig.configFile);
-            config.options().setHeader(Collections.singletonList(CONFIG_HEADER));
-        } catch (final Exception ex) {
-            LeavesLogger.LOGGER.error("Failure to reload leaves config", ex);
-            throw new RuntimeException(ex);
-        }
-
+        config = next;
         GlobalConfigManager.reload();
         applyCarpet.run();
     }

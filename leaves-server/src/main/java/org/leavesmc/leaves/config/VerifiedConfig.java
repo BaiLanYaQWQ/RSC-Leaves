@@ -1,5 +1,6 @@
 package org.leavesmc.leaves.config;
 
+import net.minecraft.commands.CommandSourceStack;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -25,6 +26,10 @@ public record VerifiedConfig(ConfigValidator<? super Object> validator, boolean 
     }
 
     public void set(String stringValue, Cause cause, boolean persist) throws IllegalArgumentException {
+        set(stringValue, cause, persist, null);
+    }
+
+    public void set(String stringValue, Cause cause, boolean persist, @Nullable CommandSourceStack source) throws IllegalArgumentException {
         Object value;
         try {
             value = validator.stringConvert(stringValue);
@@ -49,7 +54,7 @@ public record VerifiedConfig(ConfigValidator<? super Object> validator, boolean 
                 throw new IllegalArgumentException("locked, will load after restart");
             }
             field.set(upstreamField, value);
-            CarpetConfigHooks.afterSet(this, cause, persist);
+            CarpetConfigHooks.afterSet(this, cause, persist, source);
         } catch (IllegalAccessException e) {
             throw new IllegalArgumentException(e.getMessage());
         }

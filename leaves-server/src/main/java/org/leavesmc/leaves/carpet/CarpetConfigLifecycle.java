@@ -2,6 +2,7 @@ package org.leavesmc.leaves.carpet;
 
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.leavesmc.leaves.LeavesLogger;
 import org.leavesmc.leaves.carpet.tis.TisDebugSettings;
 import org.leavesmc.leaves.carpet.tis.TisMicroTimingMarkers;
 import org.leavesmc.leaves.config.AtomicConfigFile;
@@ -85,7 +86,7 @@ public final class CarpetConfigLifecycle {
             boolean title = !header.isEmpty() && "Leaves Carpet Phase 2。未移植的行为仅保存和同步规则。".equals(header.getFirst());
             if (title) header.set(0, GENERAL_HEADER);
             if (ownerHeader || title) next.options().setHeader(header);
-            boolean missing = phaseZero || phaseOne || ownerHeader || title;
+            boolean missing = phaseZero || phaseOne;
             boolean migrateShared = false;
             for (String name : List.of("renewableDeepslate", "renewableSponges")) {
                 String path = get(name).path();
@@ -128,7 +129,16 @@ public final class CarpetConfigLifecycle {
                 Path backup = file.resolveSibling("general.pre-phase2.yml.bak");
                 if (!Files.exists(backup)) Files.copy(file, backup);
             }
-            if (missing || migrateShared) write(next);
+            if (missing || migrateShared) {
+                write(next);
+            } else if (title || ownerHeader) {
+                // A cosmetic change alone must not prevent loading a complete read-only file.
+                try {
+                    write(next);
+                } catch (IOException | SecurityException failure) {
+                    LeavesLogger.LOGGER.warn("Cannot update the header in {}. Keeping the current file: {}", file, failure.getMessage());
+                }
+            }
         } catch (IOException | InvalidConfigurationException e) {
             throw new IllegalArgumentException("Cannot load " + file + ": " + e.getMessage(), e);
         }

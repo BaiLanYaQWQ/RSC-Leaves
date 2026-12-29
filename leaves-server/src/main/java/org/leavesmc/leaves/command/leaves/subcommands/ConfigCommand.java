@@ -12,6 +12,7 @@ import org.leavesmc.leaves.command.CommandUtils;
 import org.leavesmc.leaves.command.leaves.LeavesSubcommand;
 import org.leavesmc.leaves.config.GlobalConfigManager;
 import org.leavesmc.leaves.config.VerifiedConfig;
+import org.leavesmc.leaves.event.carpet.CarpetRuleChangeEvent.Cause;
 
 import java.util.concurrent.CompletableFuture;
 
@@ -103,7 +104,8 @@ public class ConfigCommand extends LeavesSubcommand {
                 return false;
             }
             try {
-                verifiedConfig.set(value);
+                verifiedConfig.set(value, Cause.CONFIGURATION, true,
+                    context.getSource() instanceof net.minecraft.commands.CommandSourceStack stack ? stack : null);
                 context.getSender().sendMessage(join(spaces(),
                     text("Config", GRAY),
                     text(path, AQUA),

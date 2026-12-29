@@ -1,5 +1,7 @@
 package org.leavesmc.leaves.carpet;
 
+import net.minecraft.commands.CommandSourceStack;
+import org.jspecify.annotations.Nullable;
 import org.leavesmc.leaves.config.GlobalConfigManager;
 import org.leavesmc.leaves.config.VerifiedConfig;
 import org.leavesmc.leaves.event.carpet.CarpetRuleChangeEvent.Cause;
@@ -31,7 +33,31 @@ public final class CarpetConfigHooks {
         return value instanceof Enum<?> e ? e.name().toLowerCase(Locale.ROOT) : value;
     }
 
+    /**
+     * Leaves derives defaults from live fields before handling legacy transfers. Discard temporary
+     * Carpet overrides at this point so missing or invalid settings cannot make them persistent.
+     * The Carpet bindings still hold the old live values for the single reload notification.
+     */
+    public static void restoreSharedDefaults() {
+        if (!CarpetConfigLifecycle.initialized()) return;
+        for (String name : SHARED.keySet()) {
+            Object saved = CarpetConfigLifecycle.savedValue(name);
+            if (saved.equals(read(name))) continue;
+            var config = shared(name);
+            Object restored = config.validator().stringConvert(CarpetRuleRegistry.format(saved));
+            try {
+                config.field().set(config.upstreamField(), restored);
+            } catch (IllegalAccessException failure) {
+                throw new IllegalStateException("Cannot restore " + config.path(), failure);
+            }
+        }
+    }
+
     public static void afterSet(VerifiedConfig config, Cause cause, boolean persist) {
+        afterSet(config, cause, persist, null);
+    }
+
+    public static void afterSet(VerifiedConfig config, Cause cause, boolean persist, @Nullable CommandSourceStack source) {
         if (!CarpetConfigLifecycle.initialized()) return;
         if (config.path().equals("settings.protocol.leaves-carpet-support")) {
             CarpetServerProtocol.refreshSessions();
@@ -40,7 +66,7 @@ public final class CarpetConfigHooks {
         }
         SHARED.forEach((name, path) -> {
             if (config.path().equals(GlobalConfigManager.CONFIG_START + path)) {
-                CarpetRuleChanges.applyShared(name, read(name), cause, persist);
+                CarpetRuleChanges.applyShared(name, read(name), cause, persist, source);
             }
         });
     }

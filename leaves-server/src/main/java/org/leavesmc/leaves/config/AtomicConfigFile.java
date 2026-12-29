@@ -29,11 +29,11 @@ public final class AtomicConfigFile {
         Target target = resolve(absolute);
         Path temporary = Files.createTempFile(target.path.getParent(), ".leaves-config-", ".tmp");
         try {
+            // Close the complete file before publishing it. A synchronous fsync can block the server tick.
             try (var output = FileChannel.open(temporary, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
                 var bytes = StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(text));
                 while (bytes.hasRemaining()) output.write(bytes);
                 if (target.exists) copyAccess(target.path, temporary);
-                output.force(true);
             }
             if (!target.equals(resolve(absolute))) {
                 throw new FileSystemException(file.toString(), null, "Configuration changed during save");

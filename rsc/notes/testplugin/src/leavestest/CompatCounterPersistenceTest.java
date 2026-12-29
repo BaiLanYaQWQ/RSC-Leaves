@@ -105,6 +105,37 @@ final class CompatCounterPersistenceTest {
                 String expected = title.equals(oldTitle) ? "RSC-Leaves Carpet。默认隐藏的 Org 规则也会保存在此文件。" : title;
                 check(Files.readString(migration).startsWith("# " + expected + "\n# user note\n"), "exact header migration");
             }
+            var stale = new YamlConfiguration();
+            stale.loadFromString(oldGeneral.saveToString());
+            stale.options().setHeader(List.of(oldTitle, "preserve this"));
+            stale.save(migration.toFile());
+            String untouched = Files.readString(migration);
+            AtomicConfigFile.write(leaves, "settings: [\n");
+            try {
+                LeavesConfig.reload();
+                throw new AssertionError("malformed Leaves YAML accepted");
+            } catch (IllegalArgumentException expected) {}
+            check(LeavesConfig.config == oldLeaves && carpetYaml.get(null) == oldGeneral
+                && Files.readString(migration).equals(untouched), "invalid primary file changed secondary or memory");
+            AtomicConfigFile.write(leaves, first);
+            if (posix) {
+                Files.setPosixFilePermissions(migration, PosixFilePermissions.fromString("r--r-----"));
+                try {
+                    if (!Files.isWritable(migration)) {
+                        CarpetConfigLifecycle.prepareReload();
+                        check(Files.readString(migration).equals(untouched), "read-only header migration");
+                    }
+                } finally {
+                    Files.setPosixFilePermissions(migration, PosixFilePermissions.fromString("rw-r-----"));
+                }
+            }
+            AtomicConfigFile.write(migration, "carpet: [\n");
+            try {
+                LeavesConfig.reload();
+                throw new AssertionError("malformed Carpet YAML accepted");
+            } catch (IllegalArgumentException expected) {}
+            check(LeavesConfig.config == oldLeaves && carpetYaml.get(null) == oldGeneral
+                && Files.readString(leaves).equals(first), "invalid secondary file changed primary or memory");
             leavesFile.set(null, dir.toFile());
             carpetFile.set(null, dir);
             failed(oldLeaves, oldGeneral, IOException.class);
@@ -127,7 +158,7 @@ final class CompatCounterPersistenceTest {
             carpetFile.set(null, oldCarpetFile);
             for (var file : List.of(general, leaves, target, migration, dir)) Files.deleteIfExists(file);
         }
-        Bukkit.getLogger().info("[COUNTER] PASS atomic configuration, comments, header migration, access, symlinks, encoding failure and rollback");
+        Bukkit.getLogger().info("[COUNTER] PASS atomic configuration, comments, read-only migration, two-file validation, access, symlinks, encoding failure and rollback");
     }
 
     private static void failed(YamlConfiguration leaves, YamlConfiguration general, Class<? extends Exception> cause) {

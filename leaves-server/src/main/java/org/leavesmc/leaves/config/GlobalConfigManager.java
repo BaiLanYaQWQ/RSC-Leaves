@@ -4,6 +4,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.leavesmc.leaves.LeavesConfig;
 import org.leavesmc.leaves.LeavesLogger;
+import org.leavesmc.leaves.carpet.CarpetConfigHooks;
 import org.leavesmc.leaves.config.annotations.GlobalConfig;
 import org.leavesmc.leaves.config.annotations.GlobalConfigCategory;
 import org.leavesmc.leaves.config.annotations.TransferConfig;
@@ -45,6 +46,7 @@ public class GlobalConfigManager {
             return;
         }
 
+        CarpetConfigHooks.restoreSharedDefaults();
         for (Field field : LeavesConfig.class.getDeclaredFields()) {
             initField(field, null, CONFIG_START);
         }
