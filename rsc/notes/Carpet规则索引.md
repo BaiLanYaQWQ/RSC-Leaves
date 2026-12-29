@@ -4,7 +4,11 @@
 
 **热改只表示规则值能保存、读取和同步，不表示该规则的游戏行为已移植。** 492 项支持命令热改，其中 `carpetCommandPermissionLevel` 只允许 4 级玩家本人或本机控制台通过命令修改。2 项只在重启时应用，另有 1 个只读占位。
 
-当前已有 **492 项**行为接入（含 7 项 Leaves 共享），2 项仅存储和同步。默认隐藏 12 项 Org 规则，游戏内 `/carpet list implemented` 因此显示 480 项。`ctrlQCraftingFix` 两种值下均由 26.3 提供批量合成，`testRule` 是测试项。
+菜单中有 **492 项**标为已接入，含 7 项 Leaves 共享设置。默认隐藏其中 12 项 Org 规则，`/carpet list implemented` 因此显示 480 项。接入数和热改数恰好相同，两者统计范围不同。
+
+- 已接入项中，`cauldronBlockItemInteractFix` 和 `minecartFullDropBackport` 的效果由 26.3 原版提供，开关两种取值下都成立。
+- 另有 2 项支持存储和同步。`ctrlQCraftingFix` 两种值下均可使用 26.3 已有的 Ctrl+Q 批量合成，`testRule` 是上游测试项。
+
 本批行为及测试边界见 [验证清单](carpet-验证清单.md)。两套假人各自保存背包开关。
 
 ## 特殊项（4）

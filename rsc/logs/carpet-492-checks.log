@@ -1,0 +1,352 @@
+RSC-Leaves 26.3    carpet-492    2026-12-29
+Release code  6dba9a9b07988e1b58a8a32ffa6ad3b03d81fbff
+Lophine ver/26.3  7225891d0a68f87adcf2a5729cca796abb5cfe12
+Upstream Leaves 61984ac    Paper 26.3 #248 0727243c940172f6731dc63bc195917b629b71f9
+OpenJDK 25    Gradle 9.2.1    Minecraft 26.3    offline loopback fixtures only
+Source and dependency checks are separate from the gameplay samples below.
+
+ARTIFACTS   SHA-256
+44640d6014d9005bc95acd4a8111699153a3ff50df8ad57aaed7a42221693872  server/leaves-26.3.jar
+ccbbd2ed75d0624e62bab5260221953541f3d3a1dbfcd8b5edc3e06e13c7ec12  server/leaves-26.3-bundler.jar
+cbcdb326d091911a3476bebe21e5f758441bd14b56852804e80e31e36cb430d0  versions/26.3/leaves-26.3.jar  (restored from Leavesclip)
+
+PATCHES AND BUILD
+Independent Git checkout. Shared dependency cache, pinned Paper source and vanilla inputs.
+No generated Leaves or Minecraft trees copied. Git-tracked patches included 332 Minecraft, 26 Paper server features, 1 Paper server file, 11 API features.
+Independent  ./gradlew applyAllPatches  BUILD SUCCESSFUL in 3m 4s
+Independent  ./gradlew build :leaves-server:createLeavesclipJar --continue --no-build-cache  BUILD SUCCESSFUL in 2m 26s
+Workspace  ./gradlew applyAllPatches  BUILD SUCCESSFUL in 35s
+Workspace  ./gradlew build :leaves-server:createLeavesclipJar --continue --no-build-cache  BUILD SUCCESSFUL in 4m 33s
+PASS matching generated tree, clean and no rejects  47fd65d3c5ee603a56639f1757d51b0e86ac0623  paper-api
+PASS matching generated tree, clean and no rejects  56547338dd05872d191376e4c18c261b2703e03b  paper-server
+PASS matching generated tree, clean and no rejects  c0e4d4dd46f604885006f8fc009044f648225f13  leaves-server/src/minecraft/java
+PASS matching generated tree, clean and no rejects  1f09816d2ddf98cc9ec527c3e9da8054ffb5e78d  leaves-server/src/minecraft/resources
+Javadoc first hit Maven Central HTTP 429 and a remote API link timeout.
+Build-only init script used matching JetBrains annotations 26.1.0 sources and local copies of the 10 API link indexes.
+Original hyperlink bases retained. Javadoc and javadocJar ran. Six warnings, no build settings committed.
+The initial workspace repeat and the later no-cache compile both encountered a TLS read timeout at Minecraft Services discovery.
+Three signature assertions in PlayerProfileTest failed on those runs. Full workspace build and test retries used the same tests.
+Both endpoints returned HTTP 200 on JDK 25 recheck. Signature checks retained. No service stubs or substituted keys.
+200 442 ms 2564 bytes https://discovery.minecraftservices.com/minecraft/client
+200 344 ms 3989 bytes https://api.minecraftservices.com/publickeys
+After the successful retry, 14 class entries of the cached workspace build differed from the fresh build.
+Set aside the prior workspace outputs and recompiled the API and server with --no-build-cache.
+PASS fresh workspace vs release  23608 byte-identical inner entries and matching libraries.list.
+Two other entries differed. The manifest has a different Build-Time. In EntityCommand.class only two generated
+local variable names in the debug table changed. Checked javap -v -p and compared bytes after normalizing just these names.
+
+JUNIT   counts from individual Gradle XML test cases
+PASS Independent leaves-api  36 suites  479 passed  2 skipped  0 failed  0 errors
+  Skips by class  BukkitObjectStreamTest 1, DeprecatedTest 1
+PASS Independent leaves-server  110 suites  10260 passed  22 skipped  0 failed  0 errors
+PASS PlayerProfileTest  16/16 including testProvidedValues, testSignatureValidation and testBuildGameProfile
+  Skips by class  EntityRemoveEventTest 1, FactoryItemMaterialTest 4, MetaComparisonTest 1, PerMaterialTest 1, RegistryClassTest 9, RegistryConversionTest 6
+PASS Workspace leaves-api  36 suites  479 passed  2 skipped  0 failed  0 errors
+PASS Workspace leaves-server  110 suites  10260 passed  22 skipped  0 failed  0 errors
+PASS PlayerProfileTest  16/16 including testProvidedValues, testSignatureValidation and testBuildGameProfile
+
+UPSTREAM AND BUNDLE    python3 -B rsc/check_reference.py <reference> --jar <bundler>
+PASS config paths, modules, types, defaults and restart flags: 495 entries
+     {'FakePlayerCompatConfig': 11, 'GeneralCompatConfig': 481, 'RemovedConfig': 1, 'WoolHopperCounterConfig': 2}
+PASS ordered rule metadata: 482 entries
+PASS Scarpet apps and libraries (line margins ignored): 11 entries
+PASS Org action text in Leaves: 303 entries
+PASS plugin API source without comments: 8 entries
+lophine-api/paper-patches 0015-Expose-Carpet-plugin-API.patch
+lophine-server/paper-patches 0025-Implement-Carpet-plugin-API-entry-point-and-lifecycl.patch
+lophine-server/minecraft-patches 0131-Carpet-features.patch, 0132-Carpet-AMS-features.patch, 0133-Carpet-ORG-features.patch, 0134-Carpet-TIS-features.patch, 0158-Carpet-Fixes-Remove-the-recipe-matching-stream.patch
+PASS bundled Carpet resources: 34 entries
+PASS all 16 Lophine class references resolve to bundled API classes
+
+RELEASE    python3 -B rsc/verify.py --mode all --eula-file <test-eula> --keep
+7 modes, 28 JVM starts. Each reached startup and completed shutdown. 17 starts in storage.
+PASS no JVM deadlock, class initialization failure, missing class or watchdog timeout observed across the 28 starts.
+Three ERROR headers confined to injected fixtures, one in shadow/conflict and two in item-shadows/shadowConflict.
+Exact Minecraft Services timeouts are listed below. Authentication is not exercised by offline clients.
+Intentional faults include a changed shadow owner file, conflicting private inventory records and a player .dat_old fallback.
+PASS bundled plugin API references and language files
+PASS compiled probes against the bundler
+RUN full/cold
+PASS empty world, all 487 independent defaults, clean shutdown
+RUN full/probes
+PASS Paper startup, config, API, rule inventory, fake players and in-world probes
+PASS compat_log-CarpetTester-logs
+PASS compat_log-CarpetTester-tick
+PASS compat_log-CarpetTester-tis
+PASS batch2wire-CarpetTester-protocol
+PASS batch2wire-CarpetTester-commands
+PASS batch2wire-CarpetTester-gate
+PASS batch2wire-CarpetGuest-protocol
+PASS batch2wire-CarpetGuest-commands
+PASS batch2wire-CarpetGuest-scriptwire
+PASS batch2wire-CarpetTester-scriptfull
+PASS batch2wire-CarpetTester-scriptwire
+PASS batch2wire-CarpetTester-playerhelp
+PASS compat_ams
+PASS compat_scarpet_sessions
+PASS compat_scarpet_dimensions
+PASS compat_scarpet_lifecycle
+PASS compat_scarpet_bundled
+PASS compat_scarpet_lock
+PASS compat_scarpet_actors
+PASS compat_scarpet-events
+PASS compat_scarpet-decisions
+PASS compat_scarpet-interactions
+PASS compat_scarpet-explosions
+PASS compat_scarpet-damage
+PASS compat_scarpet-vetoes
+PASS compat_fake_shadow
+PASS batch2wire-UpdateTester-updates
+PASS batch2wire-UpdateTester-pistons
+PASS batch2wire-UpdateTester-redstone
+PASS batch2wire-UpdateTester-containers
+PASS batch2wire-UpdateTester-effects
+PASS batch2wire-CarpetGuest-scriptguest
+PASS batch2wire-CarpetTester-menu
+PASS batch2wire-CarpetTester-languages
+WARN full/probes.log Minecraft Services read timeouts: 1
+RUN full/save
+RUN full/restore
+PASS app data and Carpet rule persistence through cold restart
+PASS full
+RUN legacy/probes
+PASS Paper startup, config, API, rule inventory, fake players and in-world probes
+PASS batch2wire-CarpetTester-script
+PASS batch2wire-CarpetTester-scriptworld
+PASS batch2wire-CarpetTester-scriptenvironment
+PASS batch2wire-CarpetTester-scriptentities
+PASS batch2wire-CarpetTester-scriptscores
+PASS legacy
+RUN hidden/probes
+PASS Paper startup, config, API, rule inventory, fake players and in-world probes
+PASS batch2wire-CarpetTester-protocol
+PASS batch2wire-CarpetTester-commands
+PASS batch2wire-CarpetGuest-protocol
+PASS batch2wire-CarpetGuest-commands
+PASS compat_log-CarpetTester-path
+PASS compat_fake_bedrock
+PASS batch2wire-CarpetTester-menu
+PASS batch2wire-CarpetTester-languages
+PASS hidden
+RUN owner/events
+PASS compat_counter_events
+PASS compat_counter_owner---observers
+PASS owner
+RUN aliases/aliases
+PASS compat_fake_org_wire
+PASS compat_org_selectors
+PASS compat_fake_relogin
+RUN possession/reentry
+PASS compat_log_possession
+RUN shadow/conflict
+PASS compat_fake_shadow
+PASS bots
+RUN legacy-bot/save
+PASS legacy bot save
+RUN legacy-bot/verify
+PASS legacy bot verify
+RUN mail/save
+PASS mail draft save
+RUN mail/verify
+WARN mail/verify.log Minecraft Services read timeouts: 1
+PASS mail draft verify
+RUN mail/recheck
+PASS mail draft recheck
+RUN inventory/inventorySave
+PASS mail draft inventorySave
+RUN inventory/inventoryVerify
+PASS mail draft inventoryVerify
+RUN inventory/inventoryRecheck
+PASS mail draft inventoryRecheck
+RUN item-shadows/shadowSave
+PASS mail draft shadowSave
+RUN item-shadows/shadowVerify
+PASS mail draft shadowVerify
+RUN item-shadows/shadowRecheck
+PASS mail draft shadowRecheck
+RUN item-shadows/shadowConflict
+PASS mail draft shadowConflict
+RUN menu-drops/dropSave
+PASS mail draft dropSave
+RUN menu-drops/dropVerify
+PASS mail draft dropVerify
+RUN menu-drops/dropRecheck
+PASS mail draft dropRecheck
+RUN menu-backup/dropBackupSave
+PASS mail draft dropBackupSave
+RUN menu-backup/dropBackupVerify
+PASS mail draft dropBackupVerify
+PASS storage
+RUN clip/release
+PASS batch2wire-CarpetGuest-protocol
+PASS matching Leavesclip, installed server, settings, Scarpet, fake player and guest protocol
+PASS clip
+
+RELEASE LANGUAGE FILES
+PASS en_us 1371 strings, 92 UI keys, 492 active rules
+PASS es_ar 1169 strings, 92 UI keys, 492 active rules
+PASS fr_fr 1169 strings, 92 UI keys, 492 active rules
+PASS pt_br 1169 strings, 92 UI keys, 492 active rules
+PASS zh_cn 1434 strings, 92 UI keys, 492 active rules
+PASS zh_tw 1497 strings, 92 UI keys, 492 active rules
+PASS en_us 101 Org action messages
+PASS zh_cn 101 Org action messages
+PASS zh_tw 101 Org action messages
+
+SELECTED CLIENT ASSERTIONS
+full/04-batch2wire-CarpetTester-protocol    PASS 521 Lophine and 358 Leaves manager/rule pairs 83136 bytes
+full/04-batch2wire-CarpetTester-protocol    PASS fakePlayer* full sync 23 including fakePlayerAutoFish and fakePlayerAutoReplenishmentFormShulkerBox
+full/05-batch2wire-CarpetTester-commands    PASS 521 Lophine and 358 Leaves manager/rule pairs 83136 bytes
+full/06-batch2wire-CarpetTester-gate    PASS 521 Lophine and 358 Leaves manager/rule pairs 83136 bytes
+full/06-batch2wire-CarpetTester-gate    PASS gate disable, disabled edits ignored, fresh handshake and PCA config resync
+full/07-batch2wire-CarpetGuest-protocol    PASS 521 Lophine and 358 Leaves manager/rule pairs 83136 bytes
+full/07-batch2wire-CarpetGuest-protocol    PASS fakePlayer* full sync 23 including fakePlayerAutoFish and fakePlayerAutoReplenishmentFormShulkerBox
+full/08-batch2wire-CarpetGuest-commands    PASS 521 Lophine and 358 Leaves manager/rule pairs 83136 bytes
+full/09-batch2wire-CarpetGuest-scriptwire    PASS 521 Lophine and 358 Leaves manager/rule pairs 83136 bytes
+full/11-batch2wire-CarpetTester-scriptwire    PASS 521 Lophine and 358 Leaves manager/rule pairs 83136 bytes
+full/17-compat_scarpet_bundled    PASS all eight bundled Scarpet apps load, expose commands or events, and unload
+full/32-batch2wire-CarpetGuest-scriptguest    PASS guest cannot execute scripts or manage apps even with ACE 0
+full/34-batch2wire-CarpetTester-languages    PASS 521 Lophine and 358 Leaves manager/rule pairs 83136 bytes
+full/34-batch2wire-CarpetTester-languages    PASS per-client full and incremental language sync, localized protocol replies and strict wire codes
+hidden/01-batch2wire-CarpetTester-protocol    PASS 533 Lophine and 370 Leaves manager/rule pairs 85368 bytes
+hidden/01-batch2wire-CarpetTester-protocol    PASS fakePlayer* full sync 24 including fakePlayerAutoFish and fakePlayerAutoReplenishmentFormShulkerBox
+hidden/02-batch2wire-CarpetTester-commands    PASS 533 Lophine and 370 Leaves manager/rule pairs 85368 bytes
+hidden/03-batch2wire-CarpetGuest-protocol    PASS 533 Lophine and 370 Leaves manager/rule pairs 85368 bytes
+hidden/03-batch2wire-CarpetGuest-protocol    PASS fakePlayer* full sync 24 including fakePlayerAutoFish and fakePlayerAutoReplenishmentFormShulkerBox
+hidden/04-batch2wire-CarpetGuest-commands    PASS 533 Lophine and 370 Leaves manager/rule pairs 85368 bytes
+hidden/08-batch2wire-CarpetTester-languages    PASS 533 Lophine and 370 Leaves manager/rule pairs 85368 bytes
+hidden/08-batch2wire-CarpetTester-languages    PASS per-client full and incremental language sync, localized protocol replies and strict wire codes
+
+REAL PACKETS    scheduled relogin with an independent observer
+Before the fix, the old UUID was removed from TAB between entities and leave/join messages were broadcast.
+Entity despawns from the Minecraft tracker and Leaves are distinct from PLAYER_INFO_REMOVE.
+TabCycle [('despawn', 20), ('despawn', 20), ('update', 'TabCycle', True), ('spawn', 21)]
+TabNoCreate [('despawn', 22), ('despawn', 22), 'remove']
+TabNoRemove []
+PASS scheduled same-UUID TAB continuity, entity replacement and ordinary removal
+
+EXTENDED BOT REPLAY    same release jars, test commit 5543907, rsc/notes/testplugin/compat_fake_relogin.py
+Original observer plus a later joiner. Rule fancyFakePlayerName=bot, schedule every 6 ticks, final ordinary kill.
+An earlier supplementary run passed both TAB checks but timed out in a separate shadow handoff during concurrent disk work.
+The thread dump showed the server thread in RandomAccessFile.readBytes0 via ZipFile when loading a class.
+Replayed the entire bots mode on tmpfs with unchanged deadlines.
+TabCycle [('despawn', 19), ('despawn', 19), ('update', 'TabCycle', True), ('spawn', 20)]
+TabNoCreate [('despawn', 21), ('despawn', 21), 'remove']
+TabNoRemove []
+PASS repeated TAB CarpetGuest 13 distinct entities, final 37
+PASS repeated TAB CarpetOther 10 distinct entities, final 37
+PASS decorated TAB continuity, late observer and final team cleanup
+PASS scheduled same-UUID TAB continuity, entity replacement and ordinary removal
+PASS bundled plugin API references and language files
+PASS compiled probes against the bundler
+PASS compat_fake_org_wire
+PASS compat_org_selectors
+PASS compat_fake_relogin
+PASS compat_log_possession
+PASS compat_fake_shadow
+PASS bots
+
+ADDITIONAL DEPLOYMENT AND STORAGE CHECKS
+start.sh with MEMORY=1G, Java 25, loopback, verified vanilla cache, no plugins. Between boots only leaves-carpet-support was enabled.
+PASS start.sh defaults, Paper update checker disabled, bundled config sample, installed server hash
+WARN launcher/fresh.log Minecraft Services read timeouts: 1
+PASS start.sh fresh graceful shutdown
+PASS batch2wire-CarpetGuest-protocol
+PASS start.sh opt-in via generated leaves.yml, Scarpet 42, fake player and guest handshake
+PASS start.sh enabled graceful shutdown
+CompatLegacyBotTest with standalone disposable Nether and deliberate write failures. Two world-unload refusals expected.
+PASS compiled probes against the bundler
+PASS legacy move fallback and strict Carpet replacement
+PASS legacy bot fault, graceful shutdown
+PASS legacy bot unload, graceful shutdown
+PASS legacy bot restore, graceful shutdown
+
+IN-SERVER PROBES    full with additional assertions unique to hidden/legacy
+full  [API] PASS 12 Org snapshots and write guards, enableHiddenFunction=false
+full  [COUNTER] PASS hopper caches and micro timing frames, 22 transitions on both event APIs
+full  [API] PASS snapshots, off-thread requests, temporary and saved mutations, both event APIs, validation and registration
+full  [PAPER] PASS startup version check disabled by configuration without a JVM override
+full  [CARPET] PASS 58 namespaced roots, native aliases and vanilla exclusions
+full  [BATCH2] PASS hardness/pickaxe, TNT angle/momentum, fungus modes, wither rolls, fireballs, creeper, global protection, cancellation
+full  [PHASE2] PASS player commands, timing, inventory, veto, mining, rod, shulkers, jump, mount, XP
+full  [PHASE2] PASS blackstone, deepslate, guardians, lightning drops, desert shrubs, Bukkit cancellation
+full  [PHASE2B] PASS chain modes, axes, push limits, damage cooldown, immunity/veto, shoulder release and veto
+full  [PHASE2] PASS structure spawn tables, bounds, husk sky, brute placement and vanilla hut
+full  [PHASE2] PASS summonNaturalLightning traps, command/spawn vetoes, xpFromExplosions drops and events
+full  [PHASE2C] PASS fill/setblock/clone/structure, strict, destroy drops, placement/break packets, water ticks, delayed barrel drops, event veto, nested scopes
+full  [PHASE2C] PASS cactus six-way cycle, sneak reverse, hopper five-way cycle, offhand placement, wrench, dispenser axes, pistons and event vetoes
+full  [PHASE2C] PASS mergeTNT tick order, compatibility, NBT, bounds, Paper events and vetoes
+full  [PHASE2] PASS lagFreeSpawning retries, lifecycle, collisions, distance, vetoes and cap
+full  [PHASE2D] PASS movableBlockEntities toggle, payloads, mixed pushLimit, blacklist, furnace, sticky pull, piston vetoes, inventory edits, same-type and BlockBreakBlockEvent replacements
+full  [PHASE2D] PASS movableBlockEntities hopper, binary reload, rule off, finalTick, destroy/replace (modern + legacy), strict no drops
+full  [PHASE2D] PASS double and trapped chests, both landing orders, push limit, blocked/invalid pair, viewer guard, Paper dupe setting
+full  [PHASE2] PASS optimizedTNT, tntRandomRange, ray pressure/RNG, calculators, protection, damage and veto
+full  [PHASE2] PASS /player spawn names, suggestions, access, modes, flight and dimensions
+full  [FAKE] PASS inventory ownership, event veto, command logout, keep-on-death, void, PvP and resident recovery
+full  [FAKE] PASS offline access, equipment decoding, backup, login invalidation and stale edit rollback
+full  [FAKE] PASS relogin TAB team, changed interval, lost permission and inventory recovery
+full  [FAKE] PASS profiles, groups, startup, scheduled login/logout/relogin, SafeAFK, trial and batch bounds
+full  [FAKE] PASS action permissions, craft output, reserve, limits, menu transfers, recipes and persisted action grammar
+full  [FAKE] PASS mail ownership, intercept permission, crash replay, partial and repeated collection, recall and draft
+full  [FAKE] PASS finder bounds, nested items, cancellation, permission and private inventories
+full  [FAKE] PASS waypoint add, paired coordinates, filter, navigation, arrival, pagination and path validation
+full  [FAKE] PASS Org item shadowing, translated search, spectator origin, XP transfer, insufficient funds and ownership
+full  [FAKE] PASS shulker NBT and component migration, stack rules, hopper, comparator, network limit and protected quick menu
+full  [FAKE] PASS bundle rows, migration, source lock, invalidation and combined discounts
+full  [FAKE] PASS AMS player immunity, void, durability, instant mining, death positions, sign editing and creative attacks
+full  [FAKE] PASS AMS interaction range, server and global scopes, packets, attribute command and saved base
+full  [FAKE] PASS Org hotbar, fragile tools, pickup preference, drop routing and inventory totem
+full  [FAKE] PASS Org permissions, reach, hardness, enchantment compatibility and scoped channeling
+full  [FAKE] PASS real action ownership, OP, console, client sender, impersonation rejection, timing, cancellation and disabled rule
+full  [FAKE] PASS Carpet interaction and placement veto, /bot, photographer and other player event filters
+full  [FAKE] PASS inventory permissions, menu transfers, villager inventory, teleport, escape and mount
+full  [FAKE] PASS identity, whitelist, remote grant, tick phases, per-tick command, spawn effects, healing, supplies, pickup, interaction and statistics
+full  [LOG] PASS logger defaults, UUID persistence, malformed input, TIS locale, raycast sender locale, network timing, raid and item lifetime, block/duplicate scheduled ticks, piston and redstone order
+full  [COUNTER] PASS item and merged XP counters, HUD, unlimited drain, no-cost transfer, vetoes and carpet placement
+full  [COUNTER] PASS spawn permissions, rates, mobcaps, height sampling, mock spawn tracking, villager overlays and perimeter report
+full  [COUNTER] PASS live dragon egg tick lists, construct/spawn/spread vetoes, silk touches, saved and tampered spawner data
+full  [COUNTER] PASS visibility, leashes, parrots, death event loot and vetoes, memory preservation, creeper lifecycle
+full  [COUNTER] PASS eight AMS recipes, ingredient and durability checks, discovery veto, hint and cache refresh, ordered runtime matches
+full  [COUNTER] PASS minecart movement, speed and passengers, precise item placement, creative collisions and plugin vetoes
+full  [COUNTER] PASS crying and extended portals, replacement modes, portal vetoes, global and individual travel restrictions, removed falling blocks
+full  [COUNTER] PASS block parser, vault history, random distributions, instant command veto, safe pistons, cauldrons, fluids, structures and explosion tools
+full  [COUNTER] PASS large barrel locks, open veto, comparator and hopper access, dragon breath cloud and dispense callbacks
+full  [COUNTER] PASS AMS collision and resistance, moon, beacon, bow, smelting events, flowers and pods, foliage, cactus flips, redstone, tripwire and head veto
+full  [COUNTER] PASS atomic configuration, comments, read-only migration, two-file validation, access, symlinks, strict UTF-8 read/write and rollback
+full  [COUNTER] PASS owner and Scarpet ACE source guards, shared renewable coral, amethyst piston and silk drops, guardian lifetime, creative flight portal gate, Paper vanish and placement veto
+full  [COUNTER] PASS AMS disposable command writes for rotated log hardness and resistance
+full  [COUNTER] PASS AMS player loading queues, recipe book, permission gates, block tickets, sign index and block settings
+full  [PHASE4] PASS farmland, turtle egg trampling/AI, snow melt, sunlight, wither rose and event vetoes
+full  [PHASE4] PASS scheduledRandomTick plants, individual/all, Leaves overlap, grow/spread vetoes and survival
+full  [PHASE4] PASS enderman stare event order, block pickup, random and directed teleport
+full  [PHASE4] PASS silverfish gravel, silk touch, drop rule, spawn vetoes and biome water freezing
+full  [PHASE4] PASS repeaterHalfDelay timing and short pulses, observerNoDetection and redstone support updates with Leaves overlap
+full  [PHASE4] PASS TNT controls, redstone, fuse, NBT, chain reaction and Paper events
+full  [PHASE4] PASS void altitude, item removal, Paper defaults, damage veto and player mode immunity
+full  [PHASE4] PASS hunger, apples, plain and candle cakes, break drops and event vetoes
+full  [PHASE4] PASS cooldown checks, creative writes, callbacks, rocket launch and both elytra paths
+full  [PHASE4] PASS breeding cooldown, piglin bartering memory, turtle egg stages and vetoes
+full  [PHASE4] PASS bucket evaporation, beds, respawn anchors and event overrides
+full  [PHASE4] PASS XP tracking, furnace extraction/removal, inventory mending and event overrides
+full  [PHASE4] PASS shulker hits, pearl teleport/damage/endermites, fishing open water and plugin vetoes
+full  [PHASE4] PASS blocked containers, locks, creative shulker drops, hopper intake, dispenser/dropper costs and vetoes
+full  [PHASE4] PASS merchant stock, Paper trade events, novice refresh, career levels and custom offers
+full  [PHASE4] PASS bat placement, creeper targets and death drops, leader health, wither skull modes
+full  [PHASE4] PASS coral survival, campfire placement, compost events, dripstone damage and dragon egg teleport
+full  [PHASE4] PASS explosion damage and impulse, wind charges, wet TNT, item blast modes and grounded movement
+full  [CARPET] PASS 495 entries, 494 logical rules, 879 wire identities incl. PCA, restart=2, NBT=83149 bytes
+full  [PHASE1] PASS entity collision cap, piston, quasi, rail, TNT, sensor, tools, fluids, structure packets/filter, perf permission, placement, flight speed/drag, bot isolation, replenishment, replacement
+full  [SCARPET] PASS full dispatch, callback on server thread and asynchronous result 42
+full  [API] PASS revocation before plugin disable
+hidden  [API] PASS 12 Org snapshots and write guards, enableHiddenFunction=true
+hidden  [FAKE] PASS opt-in offline XP permission, atomic debit, duplicate rejection and restart recovery
+hidden  [FAKE] PASS hidden goto path, movement, stop and transient save
+hidden  [FAKE] PASS hidden plant, seed accounting, harvest, event veto and persistence
+hidden  [FAKE] PASS bedrock regions, job persistence, placement veto and unrelated piston protection
+hidden  [CARPET] PASS 495 entries, 494 logical rules, 903 wire identities incl. PCA, restart=2, NBT=85381 bytes
+legacy  [PHASE3] PASS Scarpet block iterators, nested scans, snapshots, properties, positions, light, invoker dimension, invalid and unloaded targets
+legacy  [PHASE3] PASS Scarpet coordinate bindings, run, optimizer, clocks, limits, ACE, local app/library, invoke, reload rollback and unload
+legacy  [PHASE3] PASS Scarpet player modes, entity identity, live and retired handles, equipment, drops and bounded loaded area
+legacy  [PHASE3] PASS item registry, tags, crafting remainders, double chest ordering, NBT snapshots and untouched loot
+legacy  [PHASE3] PASS Scarpet scoreboard, teams, boss bars, missing values and write rejection
+legacy  [PHASE3] PASS Scarpet weather, heights, chunk activity, biome properties, block tags, unloaded border and write rejection

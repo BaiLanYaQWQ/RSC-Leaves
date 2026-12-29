@@ -1,12 +1,28 @@
-# Carpet Phase 1–4 验证清单
+# RSC-Leaves Carpet 验证清单
 
-> 当前自用服进度以 [RSC 移植记录](RSC-Carpet.md)和[规则索引](Carpet规则索引.md)为准。下文保留 `carpet-156` 基线的验证清单及此前各阶段的结果。
+## `carpet-492` 整包验收（2026-12-29）
 
-2026-12-29，Leaves 26.3（61984ac），对照 Lophine be99dfe。使用 Java 25、独立测试世界和回环客户端。当前 `/carpet list implemented` 列出 156 项（20 页），含 7 项 Leaves 共享行为。另有 338 项仅存储同步和 1 个只读占位。`/carpet list` 保留 495 个定义。历史批次的数字仅指当时的版本。
+使用 JDK 25、Paper 26.3 #248、Leaves `61984ac` 和移植提交 `6dba9a9`。对照 Lophine `ver/26.3` 的 `7225891`。从独立检出目录构建，按[复测说明](RSC-Carpet.md#验证方法)分别校验两个包。验收使用本机回环客户端、测试白名单和独立世界。记录见[验收摘要](../logs/carpet-492-checks.log)和[SHA-256](../logs/carpet-492-sha256.txt)。
+
+| 检查 | 验收结果 |
+| --- | --- |
+| 补丁与构建 | 两个工作目录生成的 API、服务端、Minecraft 源码和资源树一致，无拒绝补丁。JUnit 通过 10,739 项，跳过 24 项，失败和错误均为 0 |
+| 配置与接口 | 495 条声明中有 494 项有效配置和 1 项删除标记。初次生成的 487 个独立默认值与样例一致。另有 7 项共享设置。保留 `leaves-carpet-support` 默认关闭，Paper 新配置关闭启动版本检查 |
+| 协议 | 默认模式核对 879 组标识，开启 Org 隐藏功能后核对 903 组。另测不同语言、权限、客户端临时改值、持久化、停用和重新握手 |
+| Scarpet | 完整模式实测 8 个内置应用、异步任务、跨维度、交互、爆炸、伤害、插件取消、停服回写与读回。原有受限模式另测五组脚本 |
+| 假人 | 旁观者检查定时重登的 UUID、TAB、实体和队伍。复验普通移除、插件否决、间隙取消、改周期、失权清理、同名替代、背包、附身与影子交接 |
+| 存档 | 17 次独立启动覆盖 `/bot`、邮件、离线背包、物品影子、投掷恢复与备份隔离。另测写入失败、跨文件系统移动、下界卸载中止及重启恢复 |
+| 实际分发包 | 还原的服务端与 Bundler 清单哈希一致。使用 `start.sh` 单独验证默认启动及只修改协议开关后重启，检查握手、`6*7`、假人和正常停服 |
+
+本轮验证以真实网络数据包和服务端状态为准，没有录制图形客户端，也没有逐项跑完所有规则在不同世界和插件组合下的行为。已知差异和默认隐藏项见[移植记录](RSC-Carpet.md)及[规则索引](Carpet规则索引.md)。
+
+## 历史基线 `carpet-156`（Phase 1–4）
+
+2026-12-29，Leaves 26.3（61984ac），对照 Lophine be99dfe。使用 Java 25、独立测试世界和回环客户端。当时 `/carpet list implemented` 列出 156 项（20 页），含 7 项 Leaves 共享行为。另有 338 项仅存储同步和 1 个只读占位。`/carpet list` 保留 495 个定义。历史批次的数字仅指当时的版本。
 
 测试前查询 `/carpet <规则>` 并记下原值。测试后用 `/carpet <规则> <原值>` 恢复。`removeDefault` 会改为声明默认值。高上限和公开命令仅在隔离测试服试用。
 
-## 最新验证（156 项，2026-12-29）
+## 早期验证（156 项，2026-12-29）
 
 使用 JDK 25 执行 `./build.sh patches`、`./build.sh`，重编 `notes/testplugin/LeavesSelfTest.jar`。复制三份独立超平坦世界，使用本机回环地址、不同端口。除下方四阶段测试开关和 `-Dusetest.attack=true` 外，加上 `-Dcarpet.testPaperStartup=true` 启用版本检查断言。日志前缀为 `logs/carpet-156-`，汇总见[核对记录](../logs/carpet-156-checks.log)。
 
@@ -26,7 +42,7 @@
 - `UpdateTester effects` 在安排珊瑚死亡刻后热开保护，等待超过最长延迟，关掉后用邻居更新触发死亡。用两种爆炸伤害和普通伤害分别检查掉落物。另回归 `playerhelp`、`updates`、`pistons`、`redstone`、`containers`。
 - 19 个新键均改为非默认值，移出插件后重启核对当前值、默认值和保存值。恢复后逐字节比较 `leaves.yml` 和 `carpet/general.yml`。三份副本都核对了 Jar、运行时类和六种译文。仅在本地离线模式测试，未使用图形客户端或在线认证。
 
-首次无插件重启时，Mojang 的 `discovery.minecraftservices.com` 服务发现遇到一次读取超时，影响当次认证公钥查询。该次 19 项配置核对和停服正常，保留[原始日志](../logs/carpet-156-resume-services-timeout-server.log)。随后在 `persist`、`resume` 两次无插件启动中重新保存和读取 19 项，未再出现该异常。所有启动均未触发 Paper 版本查询报错。手动 `/version` 及在线认证不在本轮验证范围内。
+首次无插件重启时，Mojang 的 `discovery.minecraftservices.com` 服务发现遇到一次读取超时，影响当次认证公钥查询。该次 19 项配置核对和停服正常，本机保留 `logs/carpet-156-resume-services-timeout-server.log`。随后在 `persist`、`resume` 两次无插件启动中重新保存和读取 19 项，未再出现该异常。所有启动均未触发 Paper 版本查询报错。手动 `/version` 及在线认证不在本轮验证范围内。
 
 ## 137 项版验证（2026-12-29）
 
@@ -47,7 +63,7 @@
 - `UpdateTester containers` 用实际游戏刻验证禁吸期间漏斗保留上方物品、继续输出、恢复吸入后重新传输，投掷器向木桶转移仍扣除物品。`updates`、`pistons`、`redstone` 和 `CarpetTester playerhelp` 一并通过。
 - `resume-server.log` 记录无插件重启。17 项设为非默认值，`xpTrackingDistance` 为 19.75、`forceOpenContainer` 为 `any`，其余为 `true`。逐项确认当前值和保存值，再恢复原值。`carpet/general.yml`、`leaves.yml` 与原件逐字节相同。
 
-日志前缀为 `logs/carpet-137-`。`first-server.log` 和 `second-server.log` 保留末影珍珠测试的失败现场。26.3 忽略了对空气的碰撞，改成命中石头后通过。概率用例按命中时 32 次粒子采样之后的随机序列校准。普通玩家连发命令触发刷屏保护后，改慢测试端发送速度，服务端限制不变。Paper 在线版本检查出现超时或未知版本警告，本地功能检查正常。未使用图形客户端、在线认证或人工服。见[汇总](../logs/carpet-137-checks.log)及[交付包摘要](../logs/carpet-137-sha256.txt)。
+日志前缀为 `logs/carpet-137-`。`first-server.log` 和 `second-server.log` 保留末影珍珠测试的失败现场。26.3 忽略了对空气的碰撞，改成命中石头后通过。概率用例按命中时 32 次粒子采样之后的随机序列校准。普通玩家连发命令触发刷屏保护后，改慢测试端发送速度，服务端限制不变。Paper 在线版本检查出现超时或未知版本警告，本地功能检查正常。未使用图形客户端、在线认证或人工服。见本机 `logs/carpet-137-checks.log` 和 `logs/carpet-137-sha256.txt`。
 
 ## 120 项版验证（2026-12-28）
 

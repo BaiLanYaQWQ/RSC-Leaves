@@ -6,13 +6,14 @@
 
 | 范围 | 状态 |
 | --- | --- |
-| 可回退版本 | [`carpet-267`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-267) 和原始 [`carpet-156`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-156) 已通过构建、隔离服回归和重启检查 |
-| Carpet 规则 | [规则索引](rsc/notes/Carpet规则索引.md)列出 494 项配置，492 项已接入行为，含 7 项 Leaves 共享设置。默认隐藏 12 项 Org 规则，`/carpet list implemented` 显示 480 项 |
-| 假人 | 保留 Leaves 的 `/bot` 和背包动作按钮。Carpet 使用 `/player`，两套常驻数据分开保存。关闭常驻时也保存背包。支持玩家离线时的影子接管和重连交还 |
-| Scarpet | 完整模式支持应用、异步任务、重载和停服写回。也可切换到原有的受限模式 |
-| 开发分支 | 2026-12-29 暂停在 [阶段 39](rsc/notes/RSC-Carpet.md)。已验证 8 个内置 Scarpet 应用、协议同步和假人重登取消，最终整包验收待续。`main` 保留 `carpet-267` |
+| 当前版本 | [`carpet-492`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-492) 于 2026-12-29 完成整包验收。服务端构建自 [`6dba9a9`](https://github.com/BaiLanYaQWQ/RSC-Leaves/commit/6dba9a9b07988e1b58a8a32ffa6ad3b03d81fbff)，此后只补充测试和文档 |
+| Carpet 规则 | [规则索引](rsc/notes/Carpet规则索引.md)列出 494 项有效配置，492 项接入行为，含 7 项 Leaves 共享设置。默认隐藏 12 项 Org 规则，`/carpet list implemented` 显示 480 项 |
+| 假人 | `/bot` 与 `/player` 各自保存数据。定时重登保留 TAB 项和队伍前缀，不再反复播报上下线。支持真人离线时的影子接管和重连交还 |
+| Scarpet | 完整模式已检查 8 个内置应用、跨维度事件、异步任务和停服写回。原有受限模式仍可用 |
+| 验收范围 | JUnit 通过 10,739 项，跳过 24 项，失败和错误均为 0。7 组隔离测试共启动服务端 28 次，覆盖两种 Jar、配置、协议、命令、假人和存档恢复 |
+| 旧版回退点 | [`carpet-267`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-267) 和 [`carpet-156`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-156) |
 
-[上次整体验收](rsc/logs/carpet-267-checks.log) · [移植记录](rsc/notes/RSC-Carpet.md) · [验证清单](rsc/notes/carpet-验证清单.md)
+[整包验收记录](rsc/logs/carpet-492-checks.log) · [本次 Jar 校验值](rsc/logs/carpet-492-sha256.txt) · [移植记录](rsc/notes/RSC-Carpet.md) · [验证清单](rsc/notes/carpet-验证清单.md)
 
 ## 构建和安装
 
@@ -61,17 +62,20 @@ settings:
 | --- | --- |
 | 中文菜单 | `/carpet language zh_cn`，也可用 `auto` 跟随客户端 |
 | Carpet 假人 | `/player DemoBot spawn` → `/player DemoBot attack interval 12` → `/player DemoBot stop` → `/player DemoBot kill` |
+| 定时重登 | `/carpet fakePlayerSpawnMemoryLeakFix true` 后执行 `/playerManager schedule relogin DemoBot 200`。用 `stop` 代替 `200` 可取消，名称以 `/player list` 为准 |
 | 重启自动上线 | `/carpet fakePlayerResident true`，需要恢复动作时再开 `fakePlayerReloadAction` |
 | 隐藏的 Org 功能 | 在 `config/carpetorgaddition/carpet-org-addition.json` 中将 `enableHiddenFunction` 设为 `true`，重启后可见全部 492 项已接入规则。此开关也开放基岩等动作，本服默认关闭 |
 | 关闭 Paper 启动检查 | 新配置默认关闭。旧服在 `config/paper-global.yml` 将 `update-checker.enabled` 设为 `false` 后重启。手动 `/version` 仍可能联网 |
 
-`ctrlQCraftingFix` 和 `testRule` 可以保存和同步。26.3 在两种设置下都已支持 Ctrl+Q 批量合成，`testRule` 是上游测试项。规则总数不含 `removed` 占位。详细配置、存档路径和旧版脚本限制见[部署说明](rsc/server/部署说明.md)。
+`ctrlQCraftingFix` 和 `testRule` 可以保存和同步。26.3 在两种设置下都已支持 Ctrl+Q 批量合成，`testRule` 是上游测试项。规则总数不含 `removed` 占位。
+
+本服保留 Leaves 的两项限制。`fakePlayerReloadAction=false` 时，常驻假人重启后不会重放攻击等动作。`/spawn rates` 每类最多 1000 轮。详细配置、存档路径和旧版脚本限制见[部署说明](rsc/server/部署说明.md)。
 
 ## 升级和回滚
 
 1. 停服备份核心、全部世界、配置和插件数据，记录当前 Git 提交号。
 2. 在副本中试跑，核对曾经修改过的规则。升级后，原来只保存数值的条目可能开始影响机器和刷怪。
-3. 确认正常后再换正式服。需要回退时同时恢复该次备份的核心和数据。要重建基线，可以用 `git worktree add --detach ../rsc-baseline carpet-156` 在独立目录构建。
+3. 确认正常后再换正式服。需要回退时同时恢复该次备份的核心和数据。要重建上个验收版本，可以用 `git worktree add --detach ../rsc-baseline carpet-267` 在独立目录构建。
 
 仓库只保存源码、补丁、示例和[测试工具](rsc/README.md)。正式服存档、账号数据和私有配置留在服务器上。测试插件会放置方块、生成实体，只在隔离环境运行。
 

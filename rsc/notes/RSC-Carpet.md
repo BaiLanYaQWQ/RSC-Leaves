@@ -2,21 +2,26 @@
 
 这份记录对应 Minecraft 26.3，供 RSC 服升级和回退时核对。原始工作保存在 `carpet-156`，后续在 `port/carpet-26.3` 集成。可用 `/carpet list implemented` 或[规则索引](Carpet规则索引.md)区分已经影响游戏的规则和仅支持保存、同步的规则。
 
-## 2026-12-29 第二次暂停交接
+## 当前验收版
 
-代码到 `0dc3a3a`，测试工具到 `2dc6a73`，保存在 `port/carpet-26.3`。`main` 留在 `carpet-267`，没有替换正式服核心或存档。当前索引列出 494 项有效配置，492 项标为已接入，默认显示其中 480 项。数量按源码登记，未逐项验证全部玩法。
+`carpet-492` 的服务端提交为 `6dba9a9`。对照上游 `7225891`，复核 495 条声明和插件 API。JDK 25 下重新应用补丁、完整构建、JUnit、[七组隔离测试](../logs/carpet-492-checks.log)和本服启动脚本均已验证。另有[包校验值](../logs/carpet-492-sha256.txt)和[按路径核对的清单](carpet-验证清单.md)。规则索引描述接入范围，实际测试覆盖见记录。
+
+## 定时重登与 TAB
+
+`fad43f7` 保留 `/playerManager schedule relogin` 的 TAB 项及 `fancyFakePlayerName` 计分板队伍。一次周期会移除旧实体，下一刻以相同 UUID 创建新实体并再次发送玩家信息，重登自身不播报默认进退服消息。普通 `/bot` 和手动 `/player` 仍执行通常的上下线流程。
+
+`6dba9a9` 的[回环测试](testplugin/compat_fake_relogin.py)由管理员发命令，普通玩家独立收包。旧包在两次实体间出现 `PLAYER_INFO_REMOVE` 和进退服消息，新包在同一 UUID 上更新 `listed=true`，旧实体消失后新实体出现。正常 `kill` 会清除记录。测试插件分别否决重建和移除，前者只收到一次 TAB 删除，后者保留原实体和 TAB。另测了重登间隙修改周期、停止、取消、权限撤销、同名接管、背包恢复。验证依据是游戏协议包和服务端状态，未使用图形客户端录屏。
+
+`5543907` 的补充测试启用 `fancyFakePlayerName=bot`，使用 `TabRepeat_bot` 实际名称安排每 6 刻重登。常驻旁观者与稍后加入的旁观者看到相同的最终实体，两端均未收到 TAB 删除、取消显示或队伍移除。手动移除时，两端各收到一次 TAB 删除和队伍成员移除。测试随 `rsc/verify.py --mode bots` 自动运行。
+
+## 阶段 39 及之前的改动
+
+[阶段 39 记录](../logs/carpet-stage39-checks.log)对应 `0dc3a3a` 及更早的分批构建，测试工具至 `2dc6a73`。
 
 - 修复上次的 API 和服务端测试失败，补齐命令权限、Org 别名及旧权限读取。加入 `/carpet:carpet` 临时改值路径，保留 Leaves 菜单、`/carpet` 和 `carpet:rule` 的写盘行为。
 - 新增 Scarpet 同名加载失败清理、事件顺序、停服和跨维度会话检查。脚本能区分真人、假人和影子玩家。8 个内置应用已在隔离服验证装卸。
 - 已处理假人补货和交易、定时重登间隙取消、离线菜单投掷恢复、背包放不下时的退还和 `.dat_old` 自动回退隔离。若日志提示 `leaves:carpet_org_menu_drops_quarantine`，先核对玩家与掉落实体，避免重复发放物品。手工覆盖为可读旧存档时无法自动识别。
 - Minecraft 补丁已到 `0619`。最近核对了 TIS 红石粉与活板门、猪灵和铁傀儡掉落、凋灵骷髅额外头颅和 `lagFreeSpawning` 的区块生成碰撞检查。生成快路遇到特殊形状、边界或包装区块会走普通扫描。
-- [阶段验证记录](../logs/carpet-stage39-checks.log)区分了各轮产物。`0dc3a3a` 的 Bundler 已通过冷启动 487 个独立配置默认值检查、假人、插件探针、协议用例及应用数据和规则的冷重启恢复。先前的完整 Gradle 构建、存档测试和 Leavesclip 启动分别使用较早提交，仍需在同一份最终构建上一起重跑。
-
-### 继续时
-
-1. 先检查开发分支和本地 Git 状态。周期重登的取消恢复已经修复。下一步检查周期重登时的 TAB 短暂消失和进退服广播，保留普通 `/bot`、`/player` 与 Bukkit 事件，验证失败时不残留旧记录。
-2. 用 JDK 25 重新应用补丁，执行 `./gradlew build :leaves-server:createLeavesclipJar --continue`，再运行 `python3 -B rsc/verify.py --mode all --eula-file <已接受协议的测试服文件路径> --keep`。测试会创建独立回环世界。`python3 -B rsc/check_reference.py <Lophine目录> --jar leaves-server/build/libs/leaves-bundler-26.3-R0.1-SNAPSHOT.jar` 可只读对照模块、资源和 API。
-3. 同一提交完成全套验收后再更新稳定分支与交付文件。复核 `fakePlayerReloadAction` 的既有关闭语义和 `/spawn rates` 单线程上限，并在部署说明中说明差异。
 
 ## 对照基线
 
@@ -43,14 +48,17 @@ Leaves 保留自己的 Gradle 和 paperweight 补丁序列。上游依赖 Folia 
 
 ## 功能边界
 
-- 494 个有效规则中有 492 项行为接入，包含 7 项 Leaves 共享设置。`ctrlQCraftingFix` 保留存储和同步，两种值下 26.3 已能用 Ctrl+Q 批量合成。`testRule` 是上游测试项。`removed` 为只读占位。
+- 494 个有效规则中有 492 项在菜单标为已接入，包含 7 项 Leaves 共享设置。`cauldronBlockItemInteractFix` 和 `minecartFullDropBackport` 的目标行为由 26.3 提供。`ctrlQCraftingFix` 保留存储和同步，两种值下 26.3 已能用 Ctrl+Q 批量合成。`testRule` 是上游测试项。`removed` 为只读占位。
 - 隐藏的 12 项 Org 规则默认保存在配置和 API 快照里，不能直接在游戏内改写。开关 `config/carpetorgaddition/carpet-org-addition.json` → `enableHiddenFunction` 需重启。默认 `/carpet list` 显示 483 项含占位，`list implemented` 显示 480 项。开启后分别为 495 和 492。
 - Leaves 保留用户名约束。假人前后缀使用字母、数字、下划线或 `#none`，不采用非法值的二次确认。`/bot` 独立管理。影子玩家使用临时身份，恢复时检查真人存档变化，不能借用服主权限。
+- 两处有意保留的 Leaves 行为与 `7225891` 的执行路径有差异。`fakePlayerReloadAction=false` 时，常驻假人重启后不会重放攻击等动作。`/spawn rates` 每类上限为 1000 轮，避免主线程对每个区块无上限循环。[部署说明](../server/部署说明.md)记录了开关与操作方式。
 - 保留 Paper 的事件取消语义。放置确认和死亡通知在对应插件事件通过后发出。脚本判断与原生操作分离，返回时重新检查操作人、目标和手中物品。伤害事件的 `cancel` 按上游跳过实际扣血，保留外层受击冷却等逻辑。
 
 ## 验证方法
 
-使用 JDK 25，在工作区运行 `./build.sh patches`、`./build.sh` 及 `python3 notes/testplugin/check_languages.py`。从仓库建立工作区的步骤见[工程文件](../README.md)。所有网络测试仅连接本机端口。使用独立平坦世界和测试账号，运行前备份测试配置，严禁把测试插件放进 RSC 正式服。
+从 Git 仓库构建时，按[测试工具说明](../README.md)运行 `rsc/verify.py --mode all`。原始工作区还可按下文手动复测单项。
+
+使用 JDK 25，在工作区运行 `./build.sh patches`、`./build.sh` 及 `python3 notes/testplugin/check_languages.py`。从仓库建立工作区的步骤见[工程文件](../README.md)。协议测试客户端仅连接本机端口。服务端自身仍可能向 Minecraft Services 发起请求。使用独立平坦世界和测试账号，运行前备份测试配置，严禁把测试插件放进 RSC 正式服。
 
 [回环测试](testplugin/batch2wire.py)里的 `protocol`、`commands` 和 `gate` 分别覆盖握手及规则值、命令和临时配置、在线开关和 PCA。测试按[固定映射](testplugin/wire_rules.json)逐项核对。`gate` 和 `commands` 需要 `CarpetTester` 具备 OP 权限，`commands` 还需启用 `-Dcarpet.testWire=true` 的测试插件。`CarpetGuest` 用于验证普通玩家的拒绝路径。开启 Org 隐藏功能的测试服需给 Python 客户端设置 `CARPET_TEST_HIDDEN=1`，测试按显式选择的预期值核对封包。
 
