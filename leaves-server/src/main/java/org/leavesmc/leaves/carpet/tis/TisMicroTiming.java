@@ -101,6 +101,12 @@ public final class TisMicroTiming {
         return new Scope(null, null, previous, false);
     }
 
+    public static Scope connection(net.minecraft.network.Connection connection) {
+        if (!active()) return EMPTY;
+        var player = connection.getPlayer();
+        return phase(null, "network", player == null ? "connection" : player.getScoreboardName());
+    }
+
     public static Scope packet(Object listener, Object packet) {
         if (!active()) return EMPTY;
         if (listener instanceof net.minecraft.server.network.ServerGamePacketListenerImpl handler) {

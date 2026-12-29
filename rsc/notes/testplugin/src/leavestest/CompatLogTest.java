@@ -1,8 +1,11 @@
 package leavestest;
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -56,16 +59,17 @@ final class CompatLogTest {
         new CompatLogSystemsTest(rules).run();
         new CompatLogManipulateTest(rules).run();
         storage();
-        timing();
         var player = PhaseTwoPlayer.create(level, "CompatLogger", pos);
         try {
+            timing(player);
+            raycastLocale(player);
             trackers(player);
         } finally {
             TisLifetimeTracker.reset();
             TisRaidCommand.stopAtShutdown();
             PhaseTwoPlayer.remove(player);
         }
-        Bukkit.getLogger().info("[LOG] PASS logger defaults, UUID persistence, malformed input, TIS locale, raid and item lifetime, block/duplicate scheduled ticks, piston and redstone order");
+        Bukkit.getLogger().info("[LOG] PASS logger defaults, UUID persistence, malformed input, TIS locale, raycast sender locale, network timing, raid and item lifetime, block/duplicate scheduled ticks, piston and redstone order");
     }
 
     private static void storage() throws Exception {
@@ -99,18 +103,34 @@ final class CompatLogTest {
         }
     }
 
-    private void timing() throws Exception {
+    private void timing(ServerPlayer player) throws Exception {
         var events = new ArrayList<TisMicroTiming.Event>();
         Consumer<TisMicroTiming.Event> capture = events::add;
         var old = level.getBlockState(pos);
+        var login = new Connection(PacketFlow.SERVERBOUND);
+        var play = new Connection(PacketFlow.SERVERBOUND) {
+            { this.packetListener = player.connection; }
+        };
         TisMicroTiming.trackScriptPosition(pos, true);
         TisMicroTiming.addListener(capture);
         try {
             rules.set("microTiming", false);
+            check(TisMicroTiming.connection(play) == TisMicroTiming.noop(), "inactive network scope");
             level.setBlock(pos, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
             check(events.isEmpty(), "disabled timing");
             rules.set("microTiming", true);
             rules.set("microTimingTarget", "marker_only");
+            try (var outer = TisMicroTiming.phase(level, "fixture", null)) {
+                for (var connection : List.of(login, play)) {
+                    try (var scope = TisMicroTiming.connection(connection)) {
+                        TisMicroTiming.event(level, pos, Blocks.STONE, "connection", "", false);
+                    }
+                }
+                TisMicroTiming.event(level, pos, Blocks.STONE, "after", "", false);
+            }
+            check(events.stream().map(e -> e.phase().toString()).toList().equals(List.of(
+                "network[connection]", "network[" + player.getScoreboardName() + "]", "fixture")), "network timing " + events);
+            events.clear();
             level.setBlock(pos, Blocks.GLASS.defaultBlockState(), Block.UPDATE_CLIENTS);
             check(events.stream().anyMatch(e -> e.event().equals("block_replace") && e.data().contains("eventType=action_start"))
                 && events.stream().anyMatch(e -> e.event().equals("block_replace") && e.data().contains("result=true")), "block replacement " + events);
@@ -139,6 +159,33 @@ final class CompatLogTest {
             TisMicroTiming.trackScriptPosition(pos, false);
             rules.set("microTiming", false);
             level.setBlock(pos, old, Block.UPDATE_CLIENTS);
+        }
+    }
+
+    private void raycastLocale(ServerPlayer player) throws Exception {
+        rules.set("commandRaycast", "true");
+        rules.set("ultraSecretSetting", "false");
+        String previous = player.language;
+        try {
+            var source = player.createCommandSourceStack();
+            player.language = "zh_cn";
+            raycastError(source, "invalid", "未知的形状模式 invalid");
+            // Model /execute as a non-player while the command still replies to the player.
+            var entity = new ItemEntity(level, 7, 223, 7, new ItemStack(Items.STONE));
+            raycastError(source.withEntity(entity), "collider invalid", "未知的流体模式 invalid");
+            player.language = "en_us";
+            raycastError(source, "invalid", "Unknown shape mode invalid");
+        } finally {
+            player.language = previous;
+        }
+    }
+
+    private void raycastError(CommandSourceStack source, String modes, String expected) throws Exception {
+        try {
+            server.getCommands().getDispatcher().execute("raycast block 7 223 7 7 224 7 " + modes, source);
+            throw new AssertionError("Accepted invalid raycast mode");
+        } catch (CommandSyntaxException error) {
+            check(error.getRawMessage().getString().equals(expected), "raycast locale " + error.getMessage());
         }
     }
 

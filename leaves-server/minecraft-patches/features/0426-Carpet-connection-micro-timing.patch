@@ -1,0 +1,20 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 16:36:00 +0800
+Subject: [PATCH] Track connection ticks in the TIS network phase
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/server/network/ServerConnectionListener.java b/net/minecraft/server/network/ServerConnectionListener.java
+index 42408dede2808447281b49f4006c1d8b03c10bf4..556bd29844ce1b41bcccc759eb007d77ee70066c 100644
+--- a/net/minecraft/server/network/ServerConnectionListener.java
++++ b/net/minecraft/server/network/ServerConnectionListener.java
+@@ -264,7 +264,7 @@
+                             continue;
+                         }
+                         // Paper end - Force kill connection ticking
+-                        try {
++                        try (var carpetNetwork = org.leavesmc.leaves.carpet.tis.TisMicroTiming.connection(connection)) {
+                             connection.tick();
+                         } catch (Exception e) {
+                             if (connection.isMemoryConnection()) {

@@ -2,6 +2,7 @@
 // Server adaptation of Carpet TIS Addition revision 62c3cb6fff26cd9c4e12aa616b403c184a4a6ca0.
 package org.leavesmc.leaves.carpet.tis;
 
+import it.unimi.dsi.fastutil.ints.IntArrayFIFOQueue;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 import org.leavesmc.leaves.protocol.CarpetLoggerProtocol;
 import net.minecraft.ChatFormatting;
@@ -26,17 +27,16 @@ public final class TisSamplingLoggers {
 
     // The server thread samples snapshots while lighting workers only update atomic counters.
     public static void globalTick(MinecraftServer server) {
-        if (CarpetLoggerProtocol.hasSubscribers("entityIdCounter")) ENTITY_IDS.add(ServerLevel.carpetEntityIdCounter());
-        else ENTITY_IDS.clear();
+        // The first HUD after subscribing includes the preceding entity allocation window.
+        ENTITY_IDS.add(ServerLevel.carpetEntityIdCounter());
         boolean subscribed = CarpetLoggerProtocol.hasSubscribers("lightQueue");
-        if (!subscribed && LIGHT_WINDOWS.isEmpty()) return;
-        LIGHT_WINDOWS.keySet().removeIf(level -> server.getLevel(level.dimension()) != level);
+        if (subscribed) LIGHT_WINDOWS.keySet().removeIf(level -> server.getLevel(level.dimension()) != level);
+        else if (!LIGHT_WINDOWS.isEmpty()) LIGHT_WINDOWS.clear();
         for (ServerLevel level : server.getAllLevels()) {
             var queue = level.getChunkSource().getLightEngine().starlight$getLightEngine().getServerLightQueue();
             if (queue == null) continue;
-            long[] sample = queue.carpetDrainLightStatistics();
-            if (subscribed) LIGHT_WINDOWS.computeIfAbsent(level, ignored -> new LightWindow()).add(sample);
-            else LIGHT_WINDOWS.remove(level);
+            if (subscribed) LIGHT_WINDOWS.computeIfAbsent(level, ignored -> new LightWindow()).add(queue.carpetDrainLightStatistics());
+            else queue.carpetDiscardLightStatistics();
         }
     }
 
@@ -104,17 +104,17 @@ public final class TisSamplingLoggers {
     }
 
     private static final class IdWindow {
-        private final ArrayDeque<Long> values = new ArrayDeque<>();
-        private Integer previous;
+        private final IntArrayFIFOQueue values = new IntArrayFIFOQueue();
+        private int previous;
         private long sum;
 
         synchronized void add(int value) {
-            long delta = previous == null ? 0L : Integer.toUnsignedLong(value - previous);
+            int delta = values.isEmpty() ? 0 : value - previous;
             previous = value;
-            values.addLast(delta);
-            sum += delta;
+            values.enqueue(delta);
+            sum += Integer.toUnsignedLong(delta);
             int duration = Math.max(1, GeneralCompatConfig.entityIdCounterLoggerSamplingDuration);
-            while (values.size() > duration) sum -= values.removeFirst();
+            while (values.size() > duration) sum -= Integer.toUnsignedLong(values.dequeueInt());
         }
 
         synchronized double rate() {
@@ -123,7 +123,7 @@ public final class TisSamplingLoggers {
 
         synchronized void clear() {
             values.clear();
-            previous = null;
+            previous = 0;
             sum = 0L;
         }
     }

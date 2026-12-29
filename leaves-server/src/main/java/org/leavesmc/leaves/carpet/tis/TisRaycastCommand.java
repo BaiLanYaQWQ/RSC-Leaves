@@ -24,10 +24,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.bukkit.craftbukkit.entity.CraftPlayer;
 
 import java.util.Locale;
 
@@ -69,17 +69,26 @@ public final class TisRaycastCommand {
             (clip, pos) -> source.getLevel().clip(clip, pos),
             clip -> BlockHitResult.miss(to, Direction.getApproximateNearest(from.x - to.x, from.y - to.y, from.z - to.z),
                 BlockPos.containing(to)));
+        Component result;
         if (hit.getType() == HitResult.Type.MISS) {
-            TisTranslations.feedback(source, TisTranslations.message(source, "command.raycast.missed"));
+            result = TisTranslations.text("command.raycast.missed");
         } else {
             var state = source.getLevel().getBlockStateIfLoaded(hit.getBlockPos());
-            TisTranslations.feedback(source, TisTranslations.text("command.raycast.hit")
-                .append(Component.literal(" " + state + " at " + hit.getBlockPos().toShortString() + " (" + hit.getLocation() + ")")));
+            result = TisTranslations.text("command.raycast.hit")
+                .append(Component.literal(" " + state + " at " + hit.getBlockPos().toShortString() + " (" + hit.getLocation() + ")"));
         }
+        source.sendSuccess(() -> localized(source, result), false);
         return 1;
     }
 
-    private static <T extends Enum<T>> T enumArgument(final CommandContext<?> context, final String name, final T fallback) throws CommandSyntaxException {
+    private static Component localized(CommandSourceStack source, Component message) {
+        // /execute as changes the entity, while feedback still goes to the original sender.
+        return source.getBukkitSender() instanceof CraftPlayer player
+            ? TisTranslations.translate(message, player.getHandle())
+            : TisTranslations.translateText(message, TisTranslations.serverLanguage());
+    }
+
+    private static <T extends Enum<T>> T enumArgument(final CommandContext<CommandSourceStack> context, final String name, final T fallback) throws CommandSyntaxException {
         String text;
         try {
             text = StringArgumentType.getString(context, name);
@@ -89,7 +98,8 @@ public final class TisRaycastCommand {
         try {
             return Enum.valueOf(fallback.getDeclaringClass(), text.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException invalid) {
-            throw new SimpleCommandExceptionType(TisTranslations.text("command.raycast.unknown_enum." + name, text)).create();
+            var error = TisTranslations.text("command.raycast.unknown_enum." + name, text);
+            throw new SimpleCommandExceptionType(localized(context.getSource(), error)).create();
         }
     }
 
