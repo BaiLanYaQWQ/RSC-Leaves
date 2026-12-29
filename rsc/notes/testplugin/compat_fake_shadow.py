@@ -3,6 +3,9 @@ Use two disposable whitelisted players named CarpetTester (OP 4) and CarpetGuest
 Run with default commandPlayer ops and realPlayerControlDisabled false.
 For the optional COMPAT_SHADOW_VETO=1 case, install a disposable listener that cancels
 PlayerKickEvent when the target has the scoreboard tag shadow-veto.
+COMPAT_SHADOW_PROBE=1 additionally tests reentry and a temporary file conflict.
+Use leavestest.CompatFakeShadowProbe as the standalone test plugin main class.
+Create leaves-shadow-test-only in the isolated server directory. Never use a live server.
     python3 -B -u notes/testplugin/compat_fake_shadow.py PORT
 """
 
@@ -76,7 +79,9 @@ def check(text, *expected):
 def disconnected(mc):
     until = time.monotonic() + 8
     while time.monotonic() < until:
-        key, data = packet(mc)
+        # The socket is closing. Do not ACK a final plugin teleport sent just before the disconnect.
+        key, data = mc["recv"]()
+        data = data.read()
         if key == mc["ids"]["CLIENTBOUND_DISCONNECT"]:
             assert b"duplicate_login" in data, data[:200]
             return
@@ -137,6 +142,20 @@ def run():
         close(guest)
         guest = login(account)
         items("hotbar.0", "emerald", 4)
+        if os.environ.get("COMPAT_SHADOW_PROBE"):
+            check("carpet realPlayerControlDisabled false", "realPlayerControlDisabled")
+            check("gamemode survival CarpetGuest")
+            check("tag CarpetGuest add shadow-probe")
+            check("player CarpetGuest shadow", "shadow")
+            disconnected(guest)
+            time.sleep(0.7)
+            check("tag CarpetGuest list", "shadow-checked")
+            check("player CarpetGuest hotbar 2", "No manageable")
+            close(guest)
+            guest = login(account)
+            items("hotbar.0", "emerald", 2)
+            check("gamemode survival CarpetGuest")
+            print("PASS kick and remove reentry, final mode, location, conflict freeze and recovery file")
         print("PASS shadow authorization, UI state, XP, ender chest, login eviction, dismissal and rule disable")
     finally:
         close(guest)

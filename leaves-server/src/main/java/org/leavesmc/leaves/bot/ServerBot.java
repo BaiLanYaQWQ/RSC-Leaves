@@ -172,8 +172,12 @@ public class ServerBot extends ServerPlayer {
         this.detectEquipmentUpdates();
     }
 
+    public boolean shadowSuspended() {
+        return this.carpetShadow != null && this.carpetShadow.suspended();
+    }
+
     public boolean canUseActions() {
-        return this.carpet || LeavesConfig.modify.fakeplayer.canUseAction;
+        return this.carpet ? !this.shadowSuspended() : LeavesConfig.modify.fakeplayer.canUseAction;
     }
 
     public boolean resume = false;
@@ -252,6 +256,7 @@ public class ServerBot extends ServerPlayer {
 
     @Override
     public void tick() {
+        if (this.shadowSuspended()) return;
         if (this.carpet && TisPossession.controlled(this)) {
             super.tick();
             return;
@@ -322,6 +327,7 @@ public class ServerBot extends ServerPlayer {
 
     @Override
     public void doTick() {
+        if (this.shadowSuspended()) return;
         if (this.carpet && TisPossession.controlled(this)) {
             super.doTick();
             return;
@@ -393,6 +399,7 @@ public class ServerBot extends ServerPlayer {
     }
 
     public void networkTick() {
+        if (this.shadowSuspended()) return;
         if (this.carpet && TisPossession.controlled(this)) {
             this.connection.tick();
             return;
@@ -419,6 +426,7 @@ public class ServerBot extends ServerPlayer {
 
     @Override
     public void rideTick() {
+        if (this.shadowSuspended()) return;
         super.rideTick();
         if (this.carpet && TisPossession.controlled(this)) return;
         this.handsBusy = false;
@@ -733,6 +741,7 @@ public class ServerBot extends ServerPlayer {
 
     @Override
     public boolean hurtServer(@NotNull ServerLevel level, @NotNull DamageSource source, float damage) {
+        if (this.shadowSuspended()) return false;
         if (!this.carpet || level.getServer().getBotList().carpetManager.threshold(this) <= 0) {
             return super.hurtServer(level, source, damage);
         }
@@ -757,6 +766,7 @@ public class ServerBot extends ServerPlayer {
 
     @Override
     public void die(@NotNull DamageSource damageSource) {
+        if (this.shadowSuspended()) return;
         boolean flag = this.level().getGameRules().get(GameRules.SHOW_DEATH_MESSAGES);
         Component defaultMessage = this.getCombatTracker().getDeathMessage();
 

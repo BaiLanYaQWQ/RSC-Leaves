@@ -357,12 +357,15 @@ public final class CarpetPlayerCommand {
 
     private static boolean canControl(CommandSourceStack source, ServerBot bot) {
         return bot != null && bot.isCarpetShadow()
-            ? !GeneralCompatConfig.realPlayerControlDisabled && canUseNative(source) && CarpetAmsPlayerActions.authorized(source, false)
+            ? !bot.shadowSuspended() && !source.getServer().getBotList().removingCarpetBot(bot)
+                && canUseNative(source) && CarpetAmsPlayerActions.authorized(source, false)
             : canManage(source, bot);
     }
 
     public static boolean canManage(CommandSourceStack source, ServerBot bot) {
-        return bot != null && bot.isCarpetBot() && !bot.isCarpetShadow() && (admin(source)
+        return bot != null && bot.isCarpetBot() && !bot.isCarpetShadow()
+            && !source.getServer().getBotList().removingCarpetBot(bot) && !CarpetFakeShadow.pending(source.getPlayer())
+            && (admin(source)
             || bot.gameMode().isSurvival() && source.getBukkitSender() instanceof org.bukkit.entity.Player player
                 && player.getUniqueId().equals(bot.createPlayer));
     }

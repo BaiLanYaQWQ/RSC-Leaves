@@ -380,6 +380,10 @@ public class BotList {
         return bot;
     }
 
+    public boolean removingCarpetBot(ServerBot bot) {
+        return this.removingCarpetBots.contains(bot.getUUID());
+    }
+
     public boolean removeBot(@NotNull ServerBot bot, @NotNull BotRemoveEvent.RemoveReason reason, @Nullable CommandSender remover, boolean save, boolean resume) {
         if (!bot.isCarpetBot()) return removeTrackedBot(bot, reason, remover, save, resume);
         if (this.botsByUUID.get(bot.getUUID()) != bot || !this.removingCarpetBots.add(bot.getUUID())) return false;

@@ -6,6 +6,7 @@ import com.mojang.logging.LogUtils;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -14,6 +15,7 @@ import net.minecraft.server.players.NameAndId;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import org.bukkit.Location;
@@ -31,6 +33,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -56,10 +59,14 @@ public final class CarpetFakeShadow {
 
     private final NameAndId owner;
     private final GameProfile profile;
-    private final GameType mode;
-    private final boolean flying, sneaking, sprinting;
-    private final Path file;
-    private final Location location;
+    private GameType mode;
+    private boolean flying;
+    private final boolean sneaking, sprinting;
+    private final Path file, recovery;
+    private Location location;
+    private boolean frozen, recovered;
+    private long retryAt;
+    private long warnAt;
     private List<AbstractBotAction<?>> actions;
     private ServerPlayer original;
     private CommandSourceStack source;
@@ -74,12 +81,11 @@ public final class CarpetFakeShadow {
         this.owner = target.nameAndId();
         this.profile = BotList.createBotProfile(UUID.randomUUID(), owner.name(), null);
         this.profile.properties().putAll("textures", target.getGameProfile().properties().get("textures"));
-        this.mode = target.gameMode();
-        this.flying = target.getAbilities().flying;
         this.sneaking = target.isShiftKeyDown();
         this.sprinting = target.isSprinting();
         this.file = source.getServer().getPlayerList().playerIo.getPlayerDir().toPath().resolve(owner.id() + ".dat");
-        this.location = target.getBukkitEntity().getLocation();
+        this.recovery = source.getServer().storageSource.getLevelPath(new LevelResource("carpet_shadow_recovery"))
+            .resolve(owner.id() + "-" + profile.id() + ".dat");
         this.actions = CarpetAmsPlayerActions.transfer(target);
     }
 
@@ -116,6 +122,10 @@ public final class CarpetFakeShadow {
         if (SESSIONS.isEmpty()) return;
         var session = SESSIONS.get(player.getUUID());
         if (session != null && session.original == player && session.original.hasDisconnected() && session.actor == null) {
+            // Both kick and quit subscribers may move or demote the account before the native save.
+            session.mode = session.original.gameMode();
+            session.flying = session.original.getAbilities().flying;
+            session.location = session.original.getBukkitEntity().getLocation();
             session.baseline = saved.copy();
         }
     }
@@ -127,6 +137,16 @@ public final class CarpetFakeShadow {
             if (profile.name().equalsIgnoreCase(session.owner.name())) return session;
         }
         return null;
+    }
+
+    static boolean pending(ServerPlayer player) {
+        if (player == null || SESSIONS.isEmpty()) return false;
+        var session = SESSIONS.get(player.getUUID());
+        return session != null && session.original == player;
+    }
+
+    public boolean suspended() {
+        return frozen || GeneralCompatConfig.realPlayerControlDisabled || "false".equalsIgnoreCase(FakePlayerCompatConfig.commandPlayer);
     }
 
     static boolean busy(NameAndId profile) {
@@ -148,7 +168,8 @@ public final class CarpetFakeShadow {
         if (SESSIONS.isEmpty()) return;
         for (var session : List.copyOf(SESSIONS.values())) {
             if (session.actor != null) {
-                if (GeneralCompatConfig.realPlayerControlDisabled || "false".equalsIgnoreCase(FakePlayerCompatConfig.commandPlayer)) {
+                if (session.suspended() && MinecraftServer.currentTick >= session.retryAt) {
+                    session.retryAt = MinecraftServer.currentTick + 200L;
                     server.getBotList().removeBot(session.actor, BotRemoveEvent.RemoveReason.INTERNAL, null, true, false);
                 }
                 continue;
@@ -172,12 +193,17 @@ public final class CarpetFakeShadow {
         }
     }
 
-    private boolean place(MinecraftServer server) {
-        if (baseline == null || GeneralCompatConfig.realPlayerControlDisabled || "false".equalsIgnoreCase(FakePlayerCompatConfig.commandPlayer)
-                || !original.isRemoved() || server.getPlayerList().getPlayer(owner.id()) != null
+    private boolean canPlace(MinecraftServer server) {
+        if (baseline == null || suspended() || !original.isRemoved() || server.getPlayerList().getPlayer(owner.id()) != null
                 || server.getPlayerList().getPlayerByName(owner.name()) != null || server.getPlayerList().getBans().isBanned(owner)
-                || !location.isWorldLoaded() || baseline.getFloatOr("Health", 0) <= 0
-                || source.getPlayer() != original && !CarpetAmsPlayerActions.authorized(source, false)) return false;
+                || !location.isWorldLoaded() || baseline.getFloatOr("Health", 0) <= 0) return false;
+        return source.getPlayer() == original
+            ? CarpetCommandPermissions.canUse(original.createCommandSourceStack(), FakePlayerCompatConfig.commandPlayer)
+            : CarpetAmsPlayerActions.authorized(source, false);
+    }
+
+    private boolean place(MinecraftServer server) {
+        if (!canPlace(server)) return false;
         var state = BotCreateState.builder(owner.name(), location).name(owner.name()).creator(source.getBukkitSender())
             .createReason(BotCreateEvent.CreateReason.COMMAND).build();
         var placed = server.getBotList().placeShadow(this, state, mode, flying);
@@ -198,7 +224,7 @@ public final class CarpetFakeShadow {
     public boolean restore(ServerBot bot) {
         if (SESSIONS.get(owner.id()) != this || !placing || actor != null || !profile.id().equals(bot.getUUID())) return false;
         try {
-            if (!unchanged()) return false;
+            if (!canPlace(bot.level().getServer()) || !unchanged()) return false;
             var data = new CompoundTag();
             for (var key : FIELDS) if (baseline.contains(key)) data.put(key, baseline.get(key).copy());
             // Read attributes for health and equipment, but keep the human's persisted modifiers independent.
@@ -236,6 +262,7 @@ public final class CarpetFakeShadow {
 
     public boolean checkpoint(ServerBot bot, boolean deathDrops) {
         if (actor != bot || SESSIONS.get(owner.id()) != this) return false;
+        CompoundTag pending = null;
         try {
             var reporter = new ProblemReporter.Collector();
             var out = TagValueOutput.createWithContext(reporter, bot.registryAccess());
@@ -248,6 +275,8 @@ public final class CarpetFakeShadow {
                 else next.remove(key);
             }
             remapPearls(next, profile.id(), owner.id());
+            // The inventory still belongs to the actor until the removal actually commits.
+            pending = deathDrops ? next.copy() : next;
             if (deathDrops) {
                 next.remove("Inventory");
                 next.remove("equipment");
@@ -262,12 +291,63 @@ public final class CarpetFakeShadow {
             }
             return true;
         } catch (Exception failure) {
-            LOGGER.error("Cannot checkpoint Carpet shadow for {}", owner.id(), failure);
+            freeze(bot, pending, failure);
             return false;
         }
     }
 
+    private static CompoundTag gameplay(CompoundTag data) {
+        var state = new CompoundTag();
+        for (String key : FIELDS) if (data.contains(key)) state.put(key, data.get(key).copy());
+        return state;
+    }
+
+    private void freeze(ServerBot bot, CompoundTag pending, Exception failure) {
+        boolean first = !frozen;
+        frozen = true;
+        long now = MinecraftServer.currentTick;
+        retryAt = now + 200L;
+        if (first) {
+            bot.stopCarpetActions();
+            bot.stopUsingItem();
+            bot.setJumping(false);
+        }
+        if (pending != null) {
+            try {
+                var record = NbtUtils.addCurrentDataVersion(new CompoundTag());
+                record.store("Owner", UUIDUtil.CODEC, owner.id());
+                record.store("Shadow", UUIDUtil.CODEC, profile.id());
+                record.putString("Name", owner.name());
+                record.putLong("Recorded", System.currentTimeMillis());
+                // Recovery is a field comparison, not a replacement player file. Never copy account credentials or plugin data.
+                record.put("Baseline", gameplay(baseline));
+                record.put("Latest", gameplay(pending));
+                Files.createDirectories(recovery.getParent());
+                var temporary = Files.createTempFile(recovery.getParent(), "shadow-", ".tmp");
+                try {
+                    NbtIo.writeCompressed(record, temporary);
+                    Files.move(temporary, recovery, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                    recovered = true;
+                } finally {
+                    Files.deleteIfExists(temporary);
+                }
+            } catch (Exception backupFailure) {
+                failure.addSuppressed(backupFailure);
+            }
+        }
+        if (first || now >= warnAt || !bot.level().getServer().isRunning()) {
+            warnAt = now + 1200L;
+            LOGGER.error("Suspended Carpet shadow for {}. Check the owner file and retry login. Recovery comparison: {}",
+                owner.id(), recovered ? recovery : "unavailable", failure);
+        }
+    }
+
     public void retire(ServerBot bot) {
-        if (actor == bot) SESSIONS.remove(owner.id(), this);
+        if (actor != bot || !SESSIONS.remove(owner.id(), this) || !recovered) return;
+        try {
+            Files.deleteIfExists(recovery);
+        } catch (IOException failure) {
+            LOGGER.warn("Shadow restored. The obsolete recovery file {} can be removed", recovery, failure);
+        }
     }
 }

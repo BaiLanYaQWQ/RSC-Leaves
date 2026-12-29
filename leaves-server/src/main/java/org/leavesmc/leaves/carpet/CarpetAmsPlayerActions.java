@@ -70,6 +70,7 @@ public final class CarpetAmsPlayerActions {
 
     public static boolean allowed(CommandSourceStack source, ServerPlayer target) {
         if (!connected(target) || GeneralCompatConfig.realPlayerControlDisabled || TisPossession.busy(target)
+                || CarpetFakeShadow.pending(target)
                 || !CarpetCommandPermissions.canUse(source, FakePlayerCompatConfig.commandPlayer)) return false;
         return authorized(source, source.getPlayer() == target);
     }
@@ -84,7 +85,7 @@ public final class CarpetAmsPlayerActions {
         }
         if (!connected(sender) || source.getBukkitSender() != sender.getBukkitEntity()
                 || source.source != sender.commandSource() && !(source.source instanceof CarpetClientCommandResult reply && reply.player() == sender)
-                || TisPossession.busy(sender)
+                || TisPossession.busy(sender) || CarpetFakeShadow.pending(sender)
                 || !CarpetCommandPermissions.canUse(sender.createCommandSourceStack(), FakePlayerCompatConfig.commandPlayer)) return false;
         return self || server.getPlayerList().isOp(sender.nameAndId());
     }
