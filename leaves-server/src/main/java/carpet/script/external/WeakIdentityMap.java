@@ -80,6 +80,10 @@ public final class WeakIdentityMap<K, V> {
         return values.putIfAbsent(new Key<>(key, queue), value);
     }
 
+    public void clear() {
+        values.clear();
+    }
+
     public V remove(K key) {
         expunge();
         return values.remove(new Key<>(key, null));

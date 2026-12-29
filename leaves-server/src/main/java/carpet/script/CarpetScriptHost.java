@@ -8,6 +8,7 @@ import carpet.script.command.CommandToken;
 import carpet.script.exception.*;
 import carpet.script.external.Carpet;
 import carpet.script.external.Vanilla;
+import carpet.script.external.WeakIdentityMap;
 import carpet.script.utils.AppStoreManager;
 import carpet.script.value.*;
 import com.google.gson.JsonElement;
@@ -98,8 +99,9 @@ public class CarpetScriptHost extends ScriptHost {
     private com.mojang.brigadier.tree.RootCommandNode<CommandSourceStack> installedRoot;
     private com.mojang.brigadier.tree.LiteralCommandNode<CommandSourceStack> installedCommand;
     private Predicate<CommandSourceStack> scriptPermission;
-    private final Map<UUID, Boolean> permissionCache = new java.util.concurrent.ConcurrentHashMap<>();
-    private final Set<UUID> checkingPermissions = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    // A reconnect can race a script result from the previous connection with the same UUID.
+    private final WeakIdentityMap<ServerPlayer, Boolean> permissionCache = new WeakIdentityMap<>();
+    private final WeakIdentityMap<ServerPlayer, Boolean> checkingPermissions = new WeakIdentityMap<>();
 
     private CarpetScriptHost(CarpetScriptServer server, @Nullable Module code, boolean perUser, ScriptHost parent, Map<Value, Value> config, Map<String, CommandArgument> argTypes, Predicate<CommandSourceStack> commandValidator, boolean isRuleApp, Expression.LoadOverride override) {
         super(code, server, perUser, parent, override);
@@ -260,8 +262,7 @@ public class CarpetScriptHost extends ScriptHost {
         return s -> {
             if (!activeCommand()) return false;
             if (!(s.getEntity() instanceof ServerPlayer player)) return true;
-            UUID id = player.getUUID();
-            Boolean known = permissionCache.get(id);
+            Boolean known = permissionCache.get(player);
             if (known == null) refreshPermission(s, player);
             return Boolean.TRUE.equals(known);
         };
@@ -384,15 +385,14 @@ public class CarpetScriptHost extends ScriptHost {
 
     /** Reevaluate after joining or publishing a command tree, outside a synchronous requires check. */
     void refreshPermission(CommandSourceStack source, ServerPlayer player) {
-        UUID id = player.getUUID();
-        if (scriptPermission == null || !activeCommand() || !checkingPermissions.add(id)) return;
+        if (scriptPermission == null || !activeCommand() || checkingPermissions.putIfAbsent(player, true) != null) return;
         var server = scriptServer().server;
         carpet.script.external.ScarpetRuntime.of(server).submit(() -> scriptPermission.test(source))
                 .whenComplete((allowed, failure) -> {
                     try {
                         if (!activeCommand()) return;
                         boolean granted = failure == null && Boolean.TRUE.equals(allowed);
-                        Boolean previous = permissionCache.put(id, granted);
+                        Boolean previous = permissionCache.put(player, granted);
                         if (granted != Boolean.TRUE.equals(previous)) {
                             carpet.script.external.ScarpetRuntime.atGlobalFuture(server, () -> {
                                 if (activeCommand() && !player.hasDisconnected()) server.getCommands().sendCommands(player);
@@ -400,20 +400,20 @@ public class CarpetScriptHost extends ScriptHost {
                             });
                         }
                     } finally {
-                        checkingPermissions.remove(id);
+                        checkingPermissions.remove(player);
                     }
                 });
     }
 
     void forgetPermission(ServerPlayer player) {
-        permissionCache.remove(player.getUUID());
+        permissionCache.remove(player);
     }
 
     public boolean canExecuteApp(CommandSourceStack source) throws CommandSyntaxException {
         if (!activeCommand() || !commandValidator.test(source)) return false;
         if (scriptPermission == null) return getCommandConfigPermissions().test(source);
         boolean allowed = scriptPermission.test(source);
-        if (source.getEntity() instanceof ServerPlayer player) permissionCache.put(player.getUUID(), allowed);
+        if (source.getEntity() instanceof ServerPlayer player) permissionCache.put(player, allowed);
         return allowed && activeCommand();
     }
 

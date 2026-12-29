@@ -13,7 +13,6 @@ import carpet.script.value.FunctionValue;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.tree.CommandNode;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.storage.LevelResource;
@@ -32,7 +31,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static carpet.script.CarpetEventServer.Event.PLAYER_CONNECTS;
-import static carpet.script.CarpetEventServer.Event.PLAYER_DISCONNECTS;
 
 public class CarpetScriptServer extends ScriptServer {
     //make static for now, but will change that later:
@@ -410,11 +408,9 @@ public class CarpetScriptServer extends ScriptServer {
         return server.getWorldPath(LevelResource.ROOT).resolve("scripts/" + suffix);
     }
 
-    public void onPlayerLoggedOut(ServerPlayer player, Component reason, CommandSourceStack captured) {
+    /** Clear per-connection state on the server thread before any asynchronous disconnect event. */
+    public void forgetPlayer(ServerPlayer player) {
         modules.values().forEach(host -> host.forgetPermission(player));
-        if (PLAYER_DISCONNECTS.isNeeded()) {
-            PLAYER_DISCONNECTS.handler.call(() -> List.of(new carpet.script.value.EntityValue(player), new carpet.script.value.StringValue(reason.getContents().toString())), () -> captured);
-        }
     }
 
     private record TransferData(boolean perUser, Predicate<CommandSourceStack> commandValidator,

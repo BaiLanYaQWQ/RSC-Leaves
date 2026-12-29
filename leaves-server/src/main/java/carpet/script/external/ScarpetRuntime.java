@@ -979,6 +979,8 @@ public final class ScarpetRuntime {
     public static CompletableFuture<Void> onLeaveFuture(ServerPlayer player, Component reason) {
         CommandSourceStack captured = player.createCommandSourceStack();
         captureSourcePermission(captured);
+        ScarpetRuntime runtime = SERVERS.get(captured.getServer());
+        if (runtime != null && runtime.scripts != null) runtime.scripts.forgetPlayer(player);
         CompletableFuture<Void> completed = ScarpetNativeWork.observeNative(player, () -> {
             if (CarpetEventServer.Event.PLAYER_DISCONNECTS.isNeeded() && nativeEventsAllowed(captured.getServer())) {
                 List<Value> args = List.of(carpet.script.value.EntityValue.snapshotForRetiredEvent(player), carpet.script.value.StringValue.of(reason.getString()));
