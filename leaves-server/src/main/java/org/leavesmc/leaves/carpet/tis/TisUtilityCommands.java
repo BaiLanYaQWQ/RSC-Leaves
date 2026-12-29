@@ -67,22 +67,7 @@ public final class TisUtilityCommands {
     }
 
     private static int removeEntities(final CommandSourceStack source, final Collection<? extends Entity> targets) {
-        var queue = new java.util.ArrayDeque<Entity>();
-        for (Entity entity : targets) {
-            if (!(entity instanceof net.minecraft.world.entity.player.Player)
-                && net.minecraft.world.entity.EntitySelector.NO_SPECTATORS.test(entity)) queue.add(entity);
-        }
-        int removed = 0;
-        while (!queue.isEmpty()) {
-            Entity entity = queue.remove();
-            if (entity.isRemoved()) continue;
-            if (entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon dragon) {
-                java.util.Collections.addAll(queue, dragon.getSubEntities());
-            }
-            entity.carpetDiscardCleanly();
-            if (entity.isRemoved()) ++removed;
-        }
-        int count = removed;
+        int count = (int) targets.stream().filter(TisEntityRemoval::remove).count();
         var result = TisTranslations.message(source, "command.removeentity.success", count);
         source.sendSuccess(() -> source.getEntity() instanceof ServerPlayer player ? TisTranslations.translate(result, player) : result, true);
         return count;

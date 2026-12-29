@@ -135,6 +135,16 @@ final class CompatFakeOrgTest {
         var admin = server.createCommandSourceStack().withSuppressedOutput();
         ServerBot receiver = null;
         try {
+            rules.set("commandItemShadowing", "true");
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.APPLE, 5));
+            check(commands.execute("itemshadowing", source) == 1 && player.getOffhandItem() == player.getMainHandItem(), "same shadow stack");
+            var copy = player.getMainHandItem().copy();
+            player.getOffhandItem().shrink(1);
+            player.getMainHandItem().set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("shared"));
+            check(player.getMainHandItem().getCount() == 4 && player.getOffhandItem().has(DataComponents.CUSTOM_NAME)
+                && copy.getCount() == 5 && !copy.has(DataComponents.CUSTOM_NAME), "shadow count, components and detached copy");
+            check(commands.execute("itemshadowing", source) == 0, "two hands denied");
+            player.getInventory().clearContent();
             rules.set("commandSpectator", "true");
             rules.set("commandRuleSearch", "true");
             rules.set("commandXpTransfer", "true");
@@ -157,8 +167,9 @@ final class CompatFakeOrgTest {
             check(commands.execute("xpTransfer CFReceiver CFOrg points 7", source) == 7 && CarpetOrgExperience.read(player).intValueExact() == 58, "reverse XP");
             receiver.createPlayer = java.util.UUID.randomUUID();
             check(commands.execute("xpTransfer CFReceiver CFOrg all", source) == 0 && CarpetOrgExperience.read(receiver).intValueExact() == 43, "XP ownership");
-            Bukkit.getLogger().info("[FAKE] PASS Org translated search, spectator origin, XP transfer, insufficient funds and ownership");
+            Bukkit.getLogger().info("[FAKE] PASS Org item shadowing, translated search, spectator origin, XP transfer, insufficient funds and ownership");
         } finally {
+            rules.set("commandItemShadowing", "ops");
             rules.set("commandSpectator", "ops");
             rules.set("commandRuleSearch", "ops");
             rules.set("commandXpTransfer", "ops");

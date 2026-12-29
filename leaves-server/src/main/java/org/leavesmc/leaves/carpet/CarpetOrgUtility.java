@@ -40,6 +40,9 @@ public final class CarpetOrgUtility {
     private record Suicide(ServerPlayer player, DamageSource damage) {}
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("itemshadowing")
+            .requires(source -> CarpetCommandPermissions.canUse(source, GeneralCompatConfig.commandItemShadowing))
+            .executes(context -> shadow(context.getSource())));
         dispatcher.register(Commands.literal("killMe")
                 .requires(source -> CarpetCommandPermissions.canUse(source, GeneralCompatConfig.commandKillMe))
                 .executes(context -> {
@@ -87,6 +90,34 @@ public final class CarpetOrgUtility {
                                 teleportDimension(context.getSource(), null, Vec3Argument.getVec3(context, "location")))))
                         .then(Commands.literal("entity").then(Commands.argument("entity", EntityArgument.entity()).executes(context ->
                                 teleportEntity(context.getSource(), EntityArgument.getEntity(context, "entity")))))));
+    }
+
+    private static int shadow(CommandSourceStack source) throws CommandSyntaxException {
+        var player = source.getPlayerOrException();
+        if (!CarpetOrgCommands.controls(source, player) || player.isRemoved() || player.isDeadOrDying()) return 0;
+        var main = player.getMainHandItem();
+        var off = player.getOffhandItem();
+        if (main.isEmpty() == off.isEmpty()) {
+            source.sendFailure(Component.literal("Exactly one hand must hold an item"));
+            return 0;
+        }
+        // Leaves owns both hands on the same thread. The exact object must be shared, while
+        // ordinary copies and vanilla stack codecs retain their normal detached semantics.
+        var hand = main.isEmpty() ? net.minecraft.world.InteractionHand.MAIN_HAND : net.minecraft.world.InteractionHand.OFF_HAND;
+        var shared = main.isEmpty() ? off : main;
+        player.setItemInHand(hand, shared);
+        if (player.getItemInHand(hand) != shared) {
+            player.setItemInHand(hand, net.minecraft.world.item.ItemStack.EMPTY);
+            source.sendFailure(Component.literal("Could not share both hands"));
+            return 0;
+        }
+        player.getInventory().setChanged();
+        player.containerMenu.broadcastChanges();
+        source.getServer().getPlayerList().broadcastSystemMessage(Component.empty().append(player.getDisplayName())
+            .append(" created an item shadow of ").append(shared.getDisplayName()), false);
+        com.mojang.logging.LogUtils.getLogger().info("{} shared {} at {} {}", player.getScoreboardName(),
+            shared.getItemName().getString(), player.level().dimension().identifier(), player.blockPosition().toShortString());
+        return 1;
     }
 
     private static int killSelf(CommandSourceStack source, ServerPlayer player) {

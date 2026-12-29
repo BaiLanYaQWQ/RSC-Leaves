@@ -79,5 +79,6 @@
   "recordServerCommand": "按设置记录玩家或所有来源执行的命令。",
   "commandLocations": "管理世界共享地标、备注和异维度对应坐标。",
   "commandNavigate": "导航至实体、地标、方块、重生点或死亡地点，并同步客户端导航标记。",
-  "maxLinesPerPage": "调整地标、查找和邮件结果每页的行数。"
+  "maxLinesPerPage": "调整地标、查找和邮件结果每页的行数。",
+  "commandItemShadowing": "使用 itemshadowing 将单手持有的物品与空手共享，数量及组件实时联动。"
 }

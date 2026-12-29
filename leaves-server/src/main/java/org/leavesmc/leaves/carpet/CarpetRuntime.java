@@ -23,6 +23,7 @@ public final class CarpetRuntime {
         CarpetFakeCommands.register(dispatcher, context);
         CarpetCreeperCommand.register(dispatcher, context);
         CarpetOrgCommands.register(dispatcher, context);
+        org.leavesmc.leaves.carpet.ams.CarpetPortalCommand.register(dispatcher);
         org.leavesmc.leaves.carpet.tis.TisUtilityCommands.register(dispatcher, context);
     }
 
@@ -46,6 +47,7 @@ public final class CarpetRuntime {
         org.leavesmc.leaves.carpet.api.LeavesCarpetApi.shutdown();
         CarpetPerimeterInfoCommand.reset();
         CarpetCreeperCommand.reset();
+        org.leavesmc.leaves.carpet.ams.CarpetPortalCommand.reset();
         org.leavesmc.leaves.carpet.tis.TisUtilityCommands.reset();
         CarpetMobAI.resetTrackers();
         CarpetCounterCommand.reset();

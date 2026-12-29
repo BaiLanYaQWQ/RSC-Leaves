@@ -152,6 +152,10 @@ public class TISCMProtocol implements LeavesProtocol {
         return true;
     }
 
+    public static boolean hasClient(ServerPlayer player) {
+        return GeneralCompatConfig.tiscmNetworkProtocol && CLIENT_SUPPORTED_PACKETS.containsKey(player);
+    }
+
     public static boolean supports(ServerPlayer player, S2CPacket packet) {
         if (!GeneralCompatConfig.tiscmNetworkProtocol) return false;
         if (packet.handshake) {

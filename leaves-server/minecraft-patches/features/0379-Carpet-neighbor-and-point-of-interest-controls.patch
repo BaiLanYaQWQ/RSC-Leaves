@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] TIS POI and immediate and queued neighbor update controls
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index a54b7eb87036fa715e8aef2e6292c742526cf055..502ede7cc5e0ebf961896db60ee5ac5f11fe181c 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -2779,6 +2779,9 @@
+ 
+     @Override
+     public void updatePOIOnBlockStateChange(final BlockPos pos, final BlockState oldState, final BlockState newState) {
++        if (!org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.poiUpdates) {
++            return;
++        }
+         Optional<Holder<PoiType>> oldType = PoiTypes.forState(oldState);
+         Optional<Holder<PoiType>> newType = PoiTypes.forState(newState);
+         if (!Objects.equals(oldType, newType)) {
+diff --git a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java b/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
+index d776af85001494b8fe148fae8be13aa21645882b..10c68b6d75f29b0749340855fe4c71ed5bd7cba9 100644
+--- a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
++++ b/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
+@@ -79,6 +79,7 @@
+     }
+ 
+     private void addAndRun(final BlockPos pos, final CollectingNeighborUpdater.NeighborUpdates update) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.totallyNoBlockUpdate) return;
+         boolean runningAlready = this.count > 0;
+         int maximum = this.carpetUpdateLimit();
+         boolean tooManyUpdates = maximum >= 0 && this.count >= maximum;
+diff --git a/net/minecraft/world/level/redstone/InstantNeighborUpdater.java b/net/minecraft/world/level/redstone/InstantNeighborUpdater.java
+index ee8c768107d0139b5cc4a483a59307f43b80de24..e64589860030a667e6273e161a31ff5013a7ead3 100644
+--- a/net/minecraft/world/level/redstone/InstantNeighborUpdater.java
++++ b/net/minecraft/world/level/redstone/InstantNeighborUpdater.java
+@@ -23,11 +23,13 @@
+         final @Block.UpdateFlags int updateFlags,
+         final int updateLimit
+     ) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.totallyNoBlockUpdate) return;
+         NeighborUpdater.executeShapeUpdate(this.level, direction, pos, neighborPos, neighborState, updateFlags, updateLimit - 1);
+     }
+ 
+     @Override
+     public void neighborChanged(final BlockPos pos, final Block changedBlock, final @Nullable Orientation orientation) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.totallyNoBlockUpdate) return;
+         BlockState state = this.level.getBlockState(pos);
+         this.neighborChanged(state, pos, changedBlock, orientation, false);
+     }
+@@ -36,6 +38,7 @@
+     public void neighborChanged(
+         final BlockState state, final BlockPos pos, final Block changedBlock, final @Nullable Orientation orientation, final boolean movedByPiston
+     ) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.totallyNoBlockUpdate) return;
+         NeighborUpdater.executeUpdate(this.level, state, pos, changedBlock, orientation, movedByPiston);
+     }
+ }

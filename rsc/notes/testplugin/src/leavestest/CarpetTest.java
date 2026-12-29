@@ -75,7 +75,7 @@ public final class CarpetTest implements Listener {
         }
         check(CarpetCompatCommand.run(Bukkit.getConsoleSender(), "list", CarpetRuleChangeEvent.Cause.COMMAND,
             line -> {}) == 495, "list");
-        check(names.stream().filter(CarpetRuleRegistry::implemented).count() == 375, "implemented rule count");
+        check(names.stream().filter(CarpetRuleRegistry::implemented).count() == 398, "implemented rule count");
         check(CarpetCompatCommand.run(Bukkit.getConsoleSender(), "list implemented", CarpetRuleChangeEvent.Cause.COMMAND,
             line -> {}) == names.stream().filter(CarpetRuleRegistry::implemented).count(), "implemented filter");
         var buffer = new FriendlyByteBuf(Unpooled.buffer());

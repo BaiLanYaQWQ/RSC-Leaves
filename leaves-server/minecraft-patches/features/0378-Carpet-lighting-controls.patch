@@ -1,0 +1,236 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] TIS light submission, deferred updates and synchronization on Moonrise
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+
+diff --git a/ca/spottedleaf/moonrise/patches/starlight/light/StarLightInterface.java b/ca/spottedleaf/moonrise/patches/starlight/light/StarLightInterface.java
+index f8af14fc7aa13556a8efd590641715444cc39e32..742fd0d0f02e61a21b5f4874ca676091dbe23e31 100644
+--- a/ca/spottedleaf/moonrise/patches/starlight/light/StarLightInterface.java
++++ b/ca/spottedleaf/moonrise/patches/starlight/light/StarLightInterface.java
+@@ -746,6 +746,35 @@
+     public static final class ServerLightQueue extends LightQueue {
+ 
+         private final ConcurrentChainedLong2ReferenceHashTable<ServerChunkTasks> chunkTasks = new ConcurrentChainedLong2ReferenceHashTable<>();
++        private final java.util.Set<ServerChunkTasks> carpetPending = java.util.concurrent.ConcurrentHashMap.newKeySet();
++        private final java.util.Set<ServerChunkTasks> carpetDeferred = java.util.concurrent.ConcurrentHashMap.newKeySet();
++        private volatile boolean carpetClosing;
++
++        public boolean carpetPaused() {
++            String mode = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.lightUpdates;
++            return !this.carpetClosing && ("suppressed".equals(mode) || "off".equals(mode));
++        }
++
++        public void carpetResume(final boolean closing) {
++            if (closing) this.carpetClosing = true;
++            if (this.carpetDeferred.isEmpty() || this.carpetPaused()) return;
++            for (ServerChunkTasks task : this.carpetDeferred.toArray(ServerChunkTasks[]::new)) task.schedule();
++        }
++
++        // A finite snapshot prevents updates queued during the wait from keeping the server blocked.
++        public java.util.function.BooleanSupplier carpetSnapshotPendingTasks() {
++            ServerChunkTasks[] tasks = this.carpetPending.toArray(ServerChunkTasks[]::new);
++            return new java.util.function.BooleanSupplier() {
++                private int firstPending;
++
++                @Override
++                public boolean getAsBoolean() {
++                    while (this.firstPending < tasks.length && !carpetPending.contains(tasks[this.firstPending])) ++this.firstPending;
++                    return this.firstPending == tasks.length;
++                }
++            };
++        }
++
+         private final java.util.concurrent.atomic.AtomicLong carpetEnqueuedTasks = new java.util.concurrent.atomic.AtomicLong();
+         private final java.util.concurrent.atomic.AtomicLong carpetExecutedTasks = new java.util.concurrent.atomic.AtomicLong();
+         private final java.util.concurrent.atomic.AtomicLong carpetQueueSize = new java.util.concurrent.atomic.AtomicLong();
+@@ -795,6 +824,10 @@
+ 
+         @Override
+         public ServerChunkTasks queueBlockChange(final BlockPos pos) {
++            String lightUpdates = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.lightUpdates;
++            if ("ignored".equals(lightUpdates) || "off".equals(lightUpdates)) {
++                return null;
++            }
+             final ServerChunkTasks ret = this.chunkTasks.compute(CoordinateUtils.getChunkKey(pos), (final long keyInMap, ServerChunkTasks valueInMap) -> {
+                 if (valueInMap == null) {
+                     valueInMap = new ServerChunkTasks(
+@@ -812,6 +845,9 @@
+ 
+         @Override
+         public ServerChunkTasks queueSectionChange(final SectionPos pos, final boolean newEmptyValue) {
++            if ("off".equals(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.lightUpdates)) {
++                return null;
++            }
+             final ServerChunkTasks ret = this.chunkTasks.compute(CoordinateUtils.getChunkKey(pos), (final long keyInMap, ServerChunkTasks valueInMap) -> {
+                 if (valueInMap == null) {
+                     valueInMap = new ServerChunkTasks(
+@@ -837,6 +873,7 @@
+                     );
+                 }
+ 
++                valueInMap.carpetGeneration = true;
+                 valueInMap.addLightTask(lightTask);
+ 
+                 return valueInMap;
+@@ -849,6 +886,9 @@
+ 
+         @Override
+         public ServerChunkTasks queueChunkSkylightEdgeCheck(final SectionPos pos, final ShortCollection sections) {
++            if ("off".equals(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.lightUpdates)) {
++                return null;
++            }
+             final ServerChunkTasks ret = this.chunkTasks.compute(CoordinateUtils.getChunkKey(pos), (final long keyInMap, ServerChunkTasks valueInMap) -> {
+                 if (valueInMap == null) {
+                     valueInMap = new ServerChunkTasks(
+@@ -868,6 +908,9 @@
+ 
+         @Override
+         public ServerChunkTasks queueChunkBlocklightEdgeCheck(final SectionPos pos, final ShortCollection sections) {
++            if ("off".equals(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.lightUpdates)) {
++                return null;
++            }
+             final ServerChunkTasks ret = this.chunkTasks.compute(CoordinateUtils.getChunkKey(pos), (final long keyInMap, ServerChunkTasks valueInMap) -> {
+                 if (valueInMap == null) {
+                     valueInMap = new ServerChunkTasks(
+@@ -888,6 +931,7 @@
+         public static final class ServerChunkTasks extends ChunkTasks {
+ 
+             private final AtomicBoolean ticketAdded = new AtomicBoolean();
++            private volatile boolean carpetGeneration;
+             private final PrioritisedExecutor.PrioritisedTask task;
+ 
+             public ServerChunkTasks(final long chunkCoordinate, final StarLightInterface lightEngine,
+@@ -902,6 +946,7 @@
+                         CoordinateUtils.getChunkX(chunkCoordinate), CoordinateUtils.getChunkZ(chunkCoordinate),
+                         ((ChunkSystemChunkStatus)ChunkStatus.LIGHT).moonrise$getWriteRadius(), this, priority
+                 );
++                queue.carpetPending.add(this);
+                 queue.carpetEnqueuedTasks.incrementAndGet();
+                 queue.carpetQueueSize.incrementAndGet();
+             }
+@@ -911,13 +956,24 @@
+             }
+ 
+             public void schedule() {
+-                this.task.queue();
++                ServerLightQueue owner = (ServerLightQueue)this.queue;
++                if (!this.carpetGeneration && owner.carpetPaused()) {
++                    owner.carpetDeferred.add(this);
++                    // A resume or generation request racing with this insertion must not strand the ticket.
++                    if (!this.carpetGeneration && owner.carpetPaused() && owner.carpetPending.contains(this)) return;
++                }
++                owner.carpetDeferred.remove(this);
++                if (owner.carpetPending.contains(this)) this.task.queue();
+             }
+ 
+             public boolean cancel() {
+-                boolean cancelled = this.task.cancel();
+-                if (cancelled) ((ServerLightQueue)this.queue).carpetQueueSize.decrementAndGet();
+-                return cancelled;
++                if (!this.task.cancel()) return false;
++                ServerLightQueue owner = (ServerLightQueue)this.queue;
++                owner.chunkTasks.remove(this.chunkCoordinate, this);
++                owner.carpetDeferred.remove(this);
++                owner.carpetPending.remove(this);
++                owner.carpetQueueSize.decrementAndGet();
++                return true;
+             }
+ 
+             public Priority getPriority() {
+@@ -938,11 +994,16 @@
+ 
+             @Override
+             public void run() {
+-                ((ServerLightQueue)this.queue).chunkTasks.remove(this.chunkCoordinate, this);
+-                ((ServerLightQueue)this.queue).carpetExecutedTasks.incrementAndGet();
+-                ((ServerLightQueue)this.queue).carpetQueueSize.decrementAndGet();
+-
+-                this.runTasks();
++                ServerLightQueue owner = (ServerLightQueue)this.queue;
++                owner.chunkTasks.remove(this.chunkCoordinate, this);
++                owner.carpetExecutedTasks.incrementAndGet();
++                owner.carpetQueueSize.decrementAndGet();
++                try {
++                    this.runTasks();
++                } finally {
++                    owner.carpetPending.remove(this);
++                    owner.carpetDeferred.remove(this);
++                }
+             }
+         }
+     }
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index af23e69bfbc6e8a2d1c465ac4ce0a81ef17e4510..27fcdc74a3c375544ee7830a3e28728714318e9f 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1002,6 +1002,7 @@
+         this.shutdownThread = Thread.currentThread(); // Paper - Improved watchdog support
+         org.spigotmc.WatchdogThread.doStop(); // Paper - Improved watchdog support
+         // CraftBukkit end
++        for (ServerLevel level : this.getAllLevels()) level.getChunkSource().getLightEngine().carpetDrainDeferred();
+         this.tickRateManager.carpetSetDeeplyFrozen(false);
+         this.packetProcessor.close();
+         if (this.metricsRecorder.isRecording()) {
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index 4bf474179b217375ca628894d834eac2669d2fbe..550cf02e04e758698a8e4ea8691945b19114de68 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -472,6 +472,7 @@
+     }
+ 
+     public void close(boolean save) throws IOException {
++        this.lightEngine.carpetDrainDeferred();
+         // Paper - rewrite chunk system
+         // CraftBukkit end
+         this.savedDataStorage.close();
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 39adc991a56940c7a2d412c3adf61aa408ba484d..a54b7eb87036fa715e8aef2e6292c742526cf055 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -824,6 +824,7 @@
+ 
+     public void tick(final BooleanSupplier haveTime) {
+         this.carpetRefreshNeighborUpdater();
++        this.getChunkSource().getLightEngine().carpetWaitForPendingTasks();
+         try (var carpetMicroPhase = org.leavesmc.leaves.carpet.tis.TisMicroTiming.phase(this, "world_border", null)) {
+         ProfilerFiller profiler = Profiler.get();
+         this.handlingTick = true;
+diff --git a/net/minecraft/server/level/ThreadedLevelLightEngine.java b/net/minecraft/server/level/ThreadedLevelLightEngine.java
+index 948a8a2b38d8ba3a2ea61cb2c85c3039bb938f2d..59b1113482d0f8c4860612dd0166bdd0877e69a4 100644
+--- a/net/minecraft/server/level/ThreadedLevelLightEngine.java
++++ b/net/minecraft/server/level/ThreadedLevelLightEngine.java
+@@ -178,6 +178,32 @@
+     public void close() {
+     }
+ 
++    public void carpetDrainDeferred() {
++        var queue = this.starlight$getLightEngine().getServerLightQueue();
++        if (queue != null) queue.carpetResume(true);
++    }
++
++    public void carpetWaitForPendingTasks() {
++        var queue = this.starlight$getLightEngine().getServerLightQueue();
++        if (queue == null) return;
++        queue.carpetResume(false);
++        if (!org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.synchronizedLightThread || queue.carpetPaused()) return;
++        var complete = queue.carpetSnapshotPendingTasks();
++        if (complete.getAsBoolean()) return;
++
++        var world = (ServerLevel)this.starlight$getLightEngine().getWorld();
++        var profiler = net.minecraft.util.profiling.Profiler.get();
++        profiler.push("Lighting synchronization");
++        try {
++            // Process dependent chunk tasks while waiting. Do not wait on new lighting work.
++            world.getChunkSource().mainThreadProcessor.managedBlock(() -> complete.getAsBoolean()
++                || !org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.synchronizedLightThread || queue.carpetPaused()
++                || Thread.currentThread().isInterrupted() || world.getServer().hasStopped());
++        } finally {
++            profiler.pop();
++        }
++    }
++
+     @Override
+     public int runLightUpdates() {
+         throw (UnsupportedOperationException)Util.pauseInIde(new UnsupportedOperationException("Ran automatically on a different thread!"));

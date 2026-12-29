@@ -64,5 +64,17 @@
   "shulkerBoxCCEReintroduced": "恢复潜影盒比较器信号读取时的直接容器类型转换，兼容 Leaves 原有 CCE 选项。",
   "CCEUpdateSuppression": "命名潜影盒可用作比较器更新抑制器。true 匹配“更新抑制器”或 updateSuppression，也可设为自定义名称。",
   "commandManipulate": "控制 /manipulate 调试命令的权限，可执行方块事件、修改实体和容器、检查或修改区块。erase 会清空区块内容，默认禁用整条命令。",
-  "manipulateBlockLimit": "限制 /manipulate block 每次选择的方块总数，按包含两端的长方体体积计算，较大任务自动分批执行。"
+  "manipulateBlockLimit": "限制 /manipulate block 每次选择的方块总数，按包含两端的长方体体积计算，较大任务自动分批执行。",
+  "antiSpamDisabled": "暂停积累聊天、命令及创造模式丢弃物品的刷屏计数，保留 Paper 的其他数据包限制。",
+  "chatMessageLengthLimitUnlocked": "将聊天和命令长度上限放宽到 32000 字符。超长聊天向未协商 TISCM 的客户端使用经过过滤的兼容消息。",
+  "yeetOutOfOrderChatKick": "安静地丢弃时序错误的聊天消息并保持连接，保留服务器对签名、会话和消息顺序的校验。",
+  "clientSettingsLostOnRespawnFix": "重生时恢复客户端最近发送的语言、视距、皮肤部件、惯用手和聊天等选项，不重复触发插件的设置变更事件。",
+  "creativeHitRemoveEntity": "创造模式攻击直接清除非玩家实体。持剑、站在地面且未疾跑时也清除横扫范围内的实体。",
+  "debugNbtQueryNoPermission": "允许非管理员通过调试快捷键查询当前世界的实体及已加载方块实体 NBT。",
+  "deobfuscateCrashReportStackTrace": "在崩溃报告中使用 26.3 的可读类名和方法名重建异常链、首部及分类堆栈帧。",
+  "optimizedTNTHighPriority": "开启 optimizedTNT 时让专用 TNT 爆炸计算器也使用 Carpet 射线和压力设置，仍调用其抗性和方块判定。",
+  "lightUpdates": "on 正常更新，ignored 忽略单方块照明请求，suppressed 暂存更新，off 停止接收并暂停处理。必要的区块生成照明仍可执行。",
+  "synchronizedLightThread": "每个世界刻开始时等待先前提交的光照任务，同时处理所依赖的区块任务。不能与 suppressed 或 off 同时开启。",
+  "poiUpdates": "控制方块状态变化是否增删村民工作站、床和传送门等兴趣点记录。",
+  "totallyNoBlockUpdate": "禁用队列式和即时邻居更新器的方块更新与状态更新。"
 }

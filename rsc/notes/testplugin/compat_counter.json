@@ -68,5 +68,15 @@
   "craftableElytra": "使用幻翼膜、木棍、鞍和线合成鞘翅。",
   "betterCraftablePolishedBlackStoneButton": "允许用一个深板岩合成磨制黑石按钮。",
   "craftableCarvedPumpkin": "用剪刀和南瓜无序合成雕刻南瓜，返还剪刀并结算耐久。",
-  "rottenFleshBurnedIntoLeather": "允许在熔炉中将腐肉烧制为皮革，每次烧制耗时 50 游戏刻。"
+  "rottenFleshBurnedIntoLeather": "允许在熔炉中将腐肉烧制为皮革，每次烧制耗时 50 游戏刻。",
+  "netherPortalMaxSize": "设置下界传送门内部的最大宽度和高度，也用于传送时查找门内的相对位置。",
+  "violentNetherPortalCreation": "允许强制开启下界传送门。replaceable 仅覆盖可替换方块，all 覆盖边框以外的其他方块，false 保持原版。",
+  "endPortalOpenedSoundDisabled": "关闭末地传送门激活时的全局音效。",
+  "endPortalChunkLoadDisabled": "经末地传送门跨维度后不再额外创建传送门区块加载票。",
+  "cryingObsidianNetherPortal": "允许使用哭泣的黑曜石搭建下界传送门边框。",
+  "customizedNetherPortal": "允许移除单个下界传送门方块，自定义门洞形状，阻止相邻更新破坏剩余门面。",
+  "onlyPlayerCanCreateNetherPortal": "实体穿越下界传送门时只有玩家可以生成新出口，不影响已有出口。",
+  "itemEntityCreateNetherPortalDisabled": "掉落物不能在目标维度创建下界传送门，仍可通过已有出口。",
+  "commandPlayerNoNetherPortalTeleport": "控制 /playerNoNetherPortalTeleport 权限，支持全局及按玩家禁止下界传送门传送。",
+  "sandDupingFix": "阻止已传送的下落方块在原世界继续结算，避免跨末地传送门重复落地。"
 }

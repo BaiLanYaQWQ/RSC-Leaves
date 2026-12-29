@@ -236,7 +236,7 @@ if mode=='menu':
  chat('carpet', '/carpet list creative', '[已接入]', '/carpet list implemented', '语言 (language)')
  chat('carpet list', '/carpet list 2', '495')
  names=sorted(re.findall(r'^\| `(\w+)` .*?\| (?:已接入|Leaves 共享) \|$', Path('notes/Carpet规则索引.md').read_text(),re.M))
- assert len(names)==375
+ assert len(names)==398
  pages=(len(names)+7)//8
  for p in range(1,pages+1):
   r=chat('carpet list implemented '+str(p),'返回分类',f'{p}/{pages}',f'已接入 ({len(names)})',*names[(p-1)*8:p*8])

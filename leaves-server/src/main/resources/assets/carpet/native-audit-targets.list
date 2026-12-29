@@ -2,6 +2,8 @@
 ca.spottedleaf.moonrise.patches.chunk_system.level.entity.EntityLookup
 ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager
 ca.spottedleaf.moonrise.patches.starlight.light.StarLightInterface
+net.minecraft.CrashReport
+net.minecraft.CrashReportCategory
 net.minecraft.commands.Commands
 net.minecraft.commands.arguments.selector.EntitySelector
 net.minecraft.core.Direction
@@ -12,6 +14,10 @@ net.minecraft.network.CompressionEncoder
 net.minecraft.network.Connection
 net.minecraft.network.PacketEncoder
 net.minecraft.network.PacketProcessor
+net.minecraft.network.chat.SignedMessageBody
+net.minecraft.network.protocol.game.ServerboundChatCommandPacket
+net.minecraft.network.protocol.game.ServerboundChatCommandSignedPacket
+net.minecraft.network.protocol.game.ServerboundChatPacket
 net.minecraft.network.protocol.game.ServerboundSetStructureBlockPacket
 net.minecraft.server.MinecraftServer
 net.minecraft.server.ServerFunctionManager
@@ -38,12 +44,15 @@ net.minecraft.server.level.ServerEntity
 net.minecraft.server.level.ServerLevel
 net.minecraft.server.level.ServerPlayer
 net.minecraft.server.level.ServerPlayerGameMode
+net.minecraft.server.level.ThreadedLevelLightEngine
 net.minecraft.server.network.ServerCommandSuggestionsProvider
+net.minecraft.server.network.ServerCommonPacketListenerImpl
 net.minecraft.server.network.ServerGamePacketListenerImpl
 net.minecraft.server.players.PlayerList
 net.minecraft.util.SimpleBitStorage
 net.minecraft.util.ZeroBitStorage
 net.minecraft.world.Containers
+net.minecraft.world.damagesource.CombatTracker
 net.minecraft.world.effect.InfestedMobEffect
 net.minecraft.world.effect.OozingMobEffect
 net.minecraft.world.entity.AgeableMob
@@ -121,6 +130,7 @@ net.minecraft.world.item.BlockItem
 net.minecraft.world.item.BoatItem
 net.minecraft.world.item.BucketItem
 net.minecraft.world.item.EndCrystalItem
+net.minecraft.world.item.EnderEyeItem
 net.minecraft.world.item.FireworkRocketItem
 net.minecraft.world.item.Item
 net.minecraft.world.item.ItemCooldowns
@@ -164,6 +174,7 @@ net.minecraft.world.level.block.DiodeBlock
 net.minecraft.world.level.block.DispenserBlock
 net.minecraft.world.level.block.DragonEggBlock
 net.minecraft.world.level.block.DropperBlock
+net.minecraft.world.level.block.EndPortalBlock
 net.minecraft.world.level.block.EnderChestBlock
 net.minecraft.world.level.block.FarmlandBlock
 net.minecraft.world.level.block.GrowingPlantHeadBlock
@@ -171,6 +182,7 @@ net.minecraft.world.level.block.HopperBlock
 net.minecraft.world.level.block.InfestedBlock
 net.minecraft.world.level.block.LeverBlock
 net.minecraft.world.level.block.LiquidBlock
+net.minecraft.world.level.block.NetherPortalBlock
 net.minecraft.world.level.block.ObserverBlock
 net.minecraft.world.level.block.PointedDripstoneBlock
 net.minecraft.world.level.block.PoweredRailBlock
@@ -210,9 +222,11 @@ net.minecraft.world.level.levelgen.PhantomSpawner
 net.minecraft.world.level.levelgen.feature.EndSpikeFeature
 net.minecraft.world.level.levelgen.feature.HugeFungusFeature
 net.minecraft.world.level.material.FlowingFluid
+net.minecraft.world.level.portal.PortalShape
 net.minecraft.world.level.redstone.CollectingNeighborUpdater
 net.minecraft.world.level.redstone.DefaultRedstoneWireEvaluator
 net.minecraft.world.level.redstone.ExperimentalRedstoneWireEvaluator
+net.minecraft.world.level.redstone.InstantNeighborUpdater
 net.minecraft.world.level.redstone.NeighborUpdater
 net.minecraft.world.ticks.LevelTicks
 org.leavesmc.leaves.carpet.CarpetBlockColors
@@ -251,8 +265,16 @@ org.leavesmc.leaves.carpet.CarpetMobDrops
 org.leavesmc.leaves.carpet.CarpetMobcaps
 org.leavesmc.leaves.carpet.CarpetOptimizedTnt
 org.leavesmc.leaves.carpet.CarpetOrgCommands
+org.leavesmc.leaves.carpet.CarpetOrgExperience
 org.leavesmc.leaves.carpet.CarpetOrgGameplay
+org.leavesmc.leaves.carpet.CarpetOrgLocations
+org.leavesmc.leaves.carpet.CarpetOrgNavigation
+org.leavesmc.leaves.carpet.CarpetOrgNavigationProtocol
+org.leavesmc.leaves.carpet.CarpetOrgPages
+org.leavesmc.leaves.carpet.CarpetOrgPermissions
 org.leavesmc.leaves.carpet.CarpetOrgShulker
+org.leavesmc.leaves.carpet.CarpetOrgUtility
+org.leavesmc.leaves.carpet.CarpetOrgWaypointStore
 org.leavesmc.leaves.carpet.CarpetPacketCounter
 org.leavesmc.leaves.carpet.CarpetPathfindingLogger
 org.leavesmc.leaves.carpet.CarpetPerimeterDiagnostics
@@ -283,6 +305,7 @@ org.leavesmc.leaves.carpet.CarpetWoolTool
 org.leavesmc.leaves.carpet.CarriedBlockEntityPlacement
 org.leavesmc.leaves.carpet.LagFreeSpawningHelper
 org.leavesmc.leaves.carpet.ams.AmsRecipeLifecycle
+org.leavesmc.leaves.carpet.ams.CarpetPortalCommand
 org.leavesmc.leaves.carpet.api.CarpetApiTasks
 org.leavesmc.leaves.carpet.api.LeavesCarpetApi
 org.leavesmc.leaves.carpet.api.ScarpetExtensions
@@ -351,9 +374,11 @@ org.leavesmc.leaves.carpet.script.value.NumericValue
 org.leavesmc.leaves.carpet.script.value.StringValue
 org.leavesmc.leaves.carpet.script.value.UndefValue
 org.leavesmc.leaves.carpet.script.value.Value
+org.leavesmc.leaves.carpet.tis.TisChatLimits
 org.leavesmc.leaves.carpet.tis.TisChunkRelighter
 org.leavesmc.leaves.carpet.tis.TisDebugSettings
 org.leavesmc.leaves.carpet.tis.TisEntityLifecycleLoggers
+org.leavesmc.leaves.carpet.tis.TisEntityRemoval
 org.leavesmc.leaves.carpet.tis.TisFastEntityMovement
 org.leavesmc.leaves.carpet.tis.TisLifetimeRecorder
 org.leavesmc.leaves.carpet.tis.TisLifetimeTracker
@@ -372,6 +397,7 @@ org.leavesmc.leaves.carpet.tis.TisRefreshCommand
 org.leavesmc.leaves.carpet.tis.TisSamplingLoggers
 org.leavesmc.leaves.carpet.tis.TisSimulationRules
 org.leavesmc.leaves.carpet.tis.TisSpeedTestCommand
+org.leavesmc.leaves.carpet.tis.TisStackTraces
 org.leavesmc.leaves.carpet.tis.TisTickRules
 org.leavesmc.leaves.carpet.tis.TisTranslations
 org.leavesmc.leaves.carpet.tis.TisUtilityCommands
