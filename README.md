@@ -1,17 +1,18 @@
 # RSC-Leaves
 
-这是我给自己的 **RSC 生电服务器** 维护的 Minecraft 26.3 服务端。基于 [Leaves](https://github.com/HyacinthHaru/Leaves/tree/dev/26.3) 和 Paper 26.3 #248，保留现有世界、插件和假人操作习惯，逐步移植 [Lophine](https://github.com/LophineLabs/Lophine/tree/ver/26.3) 的 Carpet 兼容层。服务端可独立运行，无需另装 Lophine。
+这是我给自己的 **RSC 生电服务器** 维护的 Minecraft 26.3 服务端。基于 [Leaves](https://github.com/HyacinthHaru/Leaves/tree/dev/26.3) 和 Paper 26.3 #248，保留 Leaves 的插件和假人操作习惯，移植 [Lophine](https://github.com/LophineLabs/Lophine/tree/ver/26.3) 的 Carpet 兼容层。服务端可独立运行，无需另装 Lophine。
 
 ## 当前进度
 
 | 范围 | 状态 |
 | --- | --- |
 | 可回退版本 | [`carpet-267`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-267) 和原始 [`carpet-156`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-156) 已通过构建、隔离服回归和重启检查 |
-| Carpet 规则 | 已接入 267/494 项实际行为，含 7 项 Leaves 共享设置。游戏内用 `/carpet list implemented` 查看，详情见[规则索引](rsc/notes/Carpet规则索引.md) |
-| 假人和脚本 | 保留 Leaves `/bot`、假人背包动作按钮及权限配置。基线有 `/player`、Scarpet 脚本和权限回归记录 |
-| 正在移植 | 在 `port/carpet-26.3` 分支对照 Lophine 26.3，补齐尚未接入的游戏机制并做实服回归 |
+| Carpet 规则 | 开发分支已接入 480/494 项行为，含 7 项 Leaves 共享设置。游戏内用 `/carpet list implemented` 查看，详情见[规则索引](rsc/notes/Carpet规则索引.md) |
+| 假人 | 保留 Leaves 的 `/bot` 和背包动作按钮。Carpet 使用 `/player`，两套常驻数据分开保存 |
+| Scarpet | 可用完整解释器、应用和异步任务。保留原有的受限脚本模式，启用方法见下文 |
+| 仍在验证 | `port/carpet-26.3` 正在回归 AMS、玩家操作和世界事件。代码接入数量与实测范围分别记录 |
 
-[基线验收结果](rsc/logs/carpet-156-checks.log) · [移植记录](rsc/notes/RSC-Carpet.md) · [验证清单](rsc/notes/carpet-验证清单.md)
+[上次整体验收](rsc/logs/carpet-267-checks.log) · [移植记录](rsc/notes/RSC-Carpet.md) · [验证清单](rsc/notes/carpet-验证清单.md)
 
 ## 构建和安装
 
@@ -43,9 +44,16 @@ mkdir ../rsc-test && (
 settings:
   protocol:
     leaves-carpet-support: true
+    leaves-carpet-full-scarpet: true
 ```
 
-重启后检查 `/carpet`、`/player` 和客户端规则同步。一般规则保存在 `carpet/general.yml`，与 Leaves 共用的规则以 `leaves.yml` 为准。Paper 启动版本检查在新配置中默认关闭。旧服的显式设置会保留，详见[部署说明](rsc/server/部署说明.md)。
+在本服副本里，我按这几步验收后再换核心。
+
+1. 先检查主世界的 `scripts/`，只保留可信脚本。开启完整 Scarpet 后，脚本可以修改世界和执行命令，`scriptsAutoload` 默认开启。要沿用旧版受限模式，把 `leaves-carpet-full-scarpet` 设为 `false` 再启动。
+2. 重启后用管理员账号运行 `/carpet list implemented`、`/player list` 和 `/script run 6*7`，核对脚本结果为 `42`。用装有 Carpet 的客户端重新登录，核对规则值。
+3. 一般规则保存在 `carpet/general.yml`，共用的 7 项以 `leaves.yml` 为准。通过 Carpet 客户端的 `clientCommand` 临时改值时，要跨重启保留就用 `/carpet setDefault <规则名> <值>`。
+
+Paper 的启动版本查询在新配置中默认关闭。已有配置保留原来的选择，开关位置见[部署说明](rsc/server/部署说明.md)。
 
 ## 升级和回滚
 
