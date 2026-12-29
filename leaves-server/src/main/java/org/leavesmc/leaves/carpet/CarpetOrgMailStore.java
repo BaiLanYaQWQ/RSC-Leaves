@@ -3,6 +3,7 @@ package org.leavesmc.leaves.carpet;
 import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.DynamicOps;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
@@ -23,7 +24,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 
@@ -33,6 +36,9 @@ import java.util.UUID;
  */
 final class CarpetOrgMailStore {
     private static final NamespacedKey RECEIPT = new NamespacedKey("leaves", "carpet_mail_receipt");
+    // Only the server tick may mutate these. An open draft must never be listed or reused.
+    private static final Set<Path> OPEN = new HashSet<>();
+    private static boolean transferring;
     private final MinecraftServer server;
     private final Path root;
     private final Path directory;
@@ -111,7 +117,7 @@ final class CarpetOrgMailStore {
     }
 
     static boolean active(CompoundTag parcel) {
-        return parcel != null && !parcel.getListOrEmpty("items").isEmpty();
+        return parcel != null && !parcel.getBooleanOr("_lophine_draft", false) && !parcel.getListOrEmpty("items").isEmpty();
     }
 
     private Path file(int id, String extension) throws IOException {
@@ -137,6 +143,7 @@ final class CarpetOrgMailStore {
         Path tmp = Files.createTempFile(path.getParent(), ".parcel-", ".tmp");
         try {
             NbtIo.write(tag, tmp);
+            if (Files.size(tmp) > (64L << 20)) throw new IOException("Parcel exceeds the storage limit");
             try (var channel = java.nio.channels.FileChannel.open(tmp, java.nio.file.StandardOpenOption.WRITE)) {
                 channel.force(true);
             }
@@ -155,10 +162,12 @@ final class CarpetOrgMailStore {
         if (Files.isSymbolicLink(data)) throw new IOException("Invalid player file");
         if (!Files.exists(data)) return "";
         var player = NbtIo.readCompressed(data, NbtAccounter.create(64L << 20));
+        if (!id.equals(player.read("UUID", UUIDUtil.CODEC).orElse(null))) throw new IOException("Wrong parcel player file");
         return player.getCompoundOrEmpty("BukkitValues").getStringOr(RECEIPT.toString(), "");
     }
 
     private void recover() throws IOException {
+        if (!server.isSameThread() || transferring) throw new IOException("Mail transaction already in progress");
         if (!Files.exists(directory)) return;
         file(1, ".txn");
         try (var files = Files.list(directory)) {
@@ -206,9 +215,52 @@ final class CarpetOrgMailStore {
         if (doc.getIntOr("minecraft_data_version", 0) > SharedConstants.getCurrentVersion().dataVersion().version()) {
             throw new IOException("Parcel saved by a newer version");
         }
-        // Unpublished legacy drafts have no live menu after a server restart.
-        doc.remove("_lophine_draft");
-        return doc;
+        if (!doc.getBooleanOr("_lophine_draft", false) || !server.isSameThread() || OPEN.contains(path)) return doc;
+        // Process restart or a previously interrupted close. Only publish the authoritative
+        // 27 slots. The compact 'items' mirror can be stale and is never a recovery source.
+        String owner = doc.getStringOr("_lophine_draft_owner", "");
+        if (!UUID.fromString(owner).toString().equals(doc.getStringOr("sender_uuid", owner))
+            || !(doc.get("draft_slots") instanceof ListTag slots) || slots.size() != 27
+            || !doc.getListOrEmpty("draft_slots_shadows").isEmpty()) {
+            throw new IOException("Invalid or unsupported parcel draft #" + id);
+        }
+        var ops = server.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+        var stacks = ItemStack.OPTIONAL_CODEC.listOf().parse(ops, slots).getOrThrow();
+        var collector = new CarpetOrgItemStackCollector();
+        stacks.forEach(collector::collect);
+        var merged = new ArrayList<ItemStack>();
+        collector.drain(merged::add);
+        CompoundTag published = withItems(doc, merged, ops);
+        published.putString("sender_uuid", owner);
+        published.remove("_lophine_draft");
+        published.remove("_lophine_draft_owner");
+        published.remove("draft_slots");
+        published.remove("draft_slots_shadows");
+        atomic(path, published);
+        return published;
+    }
+
+    static CompoundTag draft(CompoundTag before, List<ItemStack> slots, DynamicOps<Tag> ops) {
+        if (slots.size() != 27) throw new IllegalArgumentException("Expected 27 parcel slots");
+        CompoundTag after = withItems(before, slots, ops);
+        after.putBoolean("_lophine_draft", true);
+        after.put("draft_slots", ItemStack.OPTIONAL_CODEC.listOf().encodeStart(ops, slots).getOrThrow());
+        return after;
+    }
+
+    int openDraft(CompoundTag empty) throws IOException {
+        int id = reserve();
+        Path path = file(id, ".nbt");
+        atomic(path, empty);
+        OPEN.add(path);
+        return id;
+    }
+
+    boolean publish(int id) throws IOException {
+        // Always release the reservation, including on storage failure. A pending journal
+        // will be settled before any subsequent parcel read.
+        if (!OPEN.remove(directory.resolve(id + ".nbt"))) return false;
+        return active(get(id));
     }
 
     CompoundTag get(int id) throws IOException {
@@ -220,9 +272,11 @@ final class CarpetOrgMailStore {
         recover();
         for (int id = 1; id < Integer.MAX_VALUE; id++) {
             Path path = file(id, ".nbt");
+            if (OPEN.contains(path)) continue;
             if (!Files.exists(path)) return id;
             try {
-                if (!active(parcel(id))) return id;
+                var doc = parcel(id);
+                if (!active(doc) && !doc.getBooleanOr("_lophine_draft", false)) return id;
             } catch (IOException | RuntimeException ignored) {
                 // Never reclaim the number of a malformed or unreadable parcel.
             }
@@ -235,8 +289,19 @@ final class CarpetOrgMailStore {
         if (org.spigotmc.SpigotConfig.disablePlayerDataSaving || !player.getBukkitEntity().isPersistent()) {
             throw new IOException("Persistent player data is required to send and receive parcels");
         }
+        if (transferring) throw new IOException("Mail transaction already in progress");
+        transferring = true;
+        try {
+            commit(player, id, after, apply, rollback);
+        } finally {
+            transferring = false;
+        }
+    }
+
+    private void commit(ServerPlayer player, int id, CompoundTag after, Runnable apply, Runnable rollback) throws IOException {
         String token = UUID.randomUUID().toString();
         Path pending = file(id, ".txn");
+        if (Files.exists(pending)) throw new IOException("Unresolved parcel " + id);
         Path target = file(id, ".nbt");
         var transaction = new CompoundTag();
         transaction.putString("player", player.getStringUUID());
@@ -262,7 +327,7 @@ final class CarpetOrgMailStore {
         try {
             atomic(target, after);
             Files.deleteIfExists(pending);
-        } catch (IOException failure) {
+        } catch (IOException | RuntimeException failure) {
             // The saved receipt owns this parcel. Replaying the pending file is idempotent.
             com.mojang.logging.LogUtils.getLogger().error("Carpet mail {} pending publication", id, failure);
         }

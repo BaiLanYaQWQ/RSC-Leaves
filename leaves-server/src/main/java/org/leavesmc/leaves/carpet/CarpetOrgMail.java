@@ -13,11 +13,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
-import net.minecraft.world.SimpleContainer;
-import net.minecraft.world.SimpleMenuProvider;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ChestMenu;
-import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import org.leavesmc.leaves.bot.ServerBot;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
@@ -35,7 +30,7 @@ import static org.leavesmc.leaves.carpet.CarpetOrgMailStore.*;
 /** The authoritative parcel inventory is the world document, never a client-supplied item. */
 public final class CarpetOrgMail {
     private static final Map<ServerPlayer, Boolean> NOTICED = new WeakHashMap<>();
-    private static final java.util.Set<java.util.UUID> BUSY = new java.util.HashSet<>();
+    static final java.util.Set<java.util.UUID> BUSY = new java.util.HashSet<>();
 
     private CarpetOrgMail() {
     }
@@ -119,17 +114,19 @@ public final class CarpetOrgMail {
         ItemStack hand = sender.getMainHandItem().isEmpty() ? sender.getOffhandItem() : sender.getMainHandItem();
         if (hand.isEmpty()) throw new IllegalArgumentException("Hold the item to send");
         int count = hand.getCount();
-        return send(sender, target, List.of(hand.copy()), () -> hand.setCount(0), () -> hand.setCount(count));
-    }
-
-    private static int send(ServerPlayer sender, NameAndId target, List<ItemStack> stacks, Runnable debit, Runnable rollback) throws IOException {
         var server = sender.level().getServer();
         var store = new CarpetOrgMailStore(server);
         int id = store.reserve();
-        var parcel = document(sender.getScoreboardName(), target.name(), target.id(), stacks,
+        var parcel = document(sender.getScoreboardName(), target.name(), target.id(), List.of(hand.copy()),
             sender.registryAccess().createSerializationContext(NbtOps.INSTANCE));
         parcel.putString("sender_uuid", sender.getStringUUID());
-        store.transfer(sender, id, parcel, debit, rollback);
+        store.transfer(sender, id, parcel, () -> hand.setCount(0), () -> hand.setCount(count));
+        announce(sender, target, id);
+        return id;
+    }
+
+    static void announce(ServerPlayer sender, NameAndId target, int id) {
+        var server = sender.level().getServer();
         try {
             sender.sendSystemMessage(button("Sent parcel " + id + " to " + target.name(), "/mail recall " + id));
             var recipient = server.getPlayerList().getPlayer(target.id());
@@ -137,54 +134,11 @@ public final class CarpetOrgMail {
         } catch (RuntimeException failure) {
             com.mojang.logging.LogUtils.getLogger().warn("Cannot announce committed parcel {}", id, failure);
         }
-        return id;
     }
 
-    public static int multiple(ServerPlayer sender, NameAndId target) {
+    public static int multiple(ServerPlayer sender, NameAndId target) throws IOException {
         validate(sender, target);
-        return sender.openMenu(new SimpleMenuProvider((id, inventory, ignored) -> new Draft(id, sender, target),
-            Component.literal("Mail → " + target.name()))).isPresent() ? 1 : 0;
-    }
-
-    private static final class Draft extends ChestMenu {
-        private final ServerPlayer actor;
-        private final NameAndId recipient;
-        private boolean closed;
-
-        private Draft(int id, ServerPlayer sender, NameAndId target) {
-            super(MenuType.GENERIC_9x3, id, sender.getInventory(), new SimpleContainer(27), 3);
-            actor = sender;
-            recipient = target;
-        }
-
-        @Override
-        public void removed(Player viewer) {
-            super.removed(viewer);
-            if (closed || actor != viewer) return;
-            closed = true;
-            var contents = getContainer();
-            var stacks = new ArrayList<ItemStack>();
-            var seen = new IdentityHashMap<ItemStack, Boolean>();
-            for (int i = 0; i < contents.getContainerSize(); i++) {
-                var stack = contents.getItem(i);
-                if (!stack.isEmpty() && seen.put(stack, true) == null) stacks.add(stack.copy());
-            }
-            if (stacks.isEmpty()) return;
-            boolean locked = BUSY.add(actor.getUUID());
-            try {
-                if (!locked || !actor.isAlive() || actor.isRemoved() || !CarpetCommandPermissions.canUse(actor.createCommandSourceStack(), GeneralCompatConfig.commandMail)) {
-                    throw new IOException("The draft could not be sent");
-                }
-                validate(actor, recipient);
-                send(actor, recipient, stacks, contents::clearContent, () -> {});
-            } catch (IOException | RuntimeException failure) {
-                contents.clearContent();
-                for (var item : stacks) actor.getInventory().placeItemBackInInventory(item, net.minecraft.util.Prediction.SERVER_ONLY);
-                actor.sendSystemMessage(Component.literal("Draft returned: " + failure.getMessage()));
-            } finally {
-                if (locked) BUSY.remove(actor.getUUID());
-            }
-        }
+        return CarpetOrgMailDraft.open(sender, target);
     }
 
     private static boolean matches(ServerPlayer actor, CompoundTag doc, String key, String uuidKey) {
@@ -295,8 +249,10 @@ public final class CarpetOrgMail {
     }
 
     static void observe(ServerPlayer player) {
-        if (player instanceof ServerBot || player.isRemoved() || player.tickCount < 2 || NOTICED.containsKey(player)
-            || "false".equals(GeneralCompatConfig.commandMail)) return;
+        if (player instanceof ServerBot || player.isRemoved() || player.tickCount < 2) return;
+        // Cursor recovery is an inventory obligation, even after an administrator disables mail.
+        if (player.tickCount == 2 || player.tickCount % 20 == 0) CarpetOrgMailDraft.recoverCursor(player);
+        if (NOTICED.containsKey(player) || "false".equals(GeneralCompatConfig.commandMail)) return;
         NOTICED.put(player, true);
         try {
             var store = new CarpetOrgMailStore(player.level().getServer());

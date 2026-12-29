@@ -1,0 +1,19 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 17:10:00 +0800
+Subject: [PATCH] Carpet Org preserve menu drops across transactions
+
+Defer drops only while a Carpet Org menu previews a transactional click.
+
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index c3d955fc278af38716e80a7d4334d6242c9cb99a..86daa5db49b1c6fe80613f997188ea1e9417c301 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -2856,6 +2856,7 @@
+ 
+     @Override
+     public @Nullable ItemEntity drop(final ItemStack itemStack, final boolean thrownFromHand, final Prediction prediction, final boolean callEvent, final java.util.function.@Nullable Consumer<org.bukkit.entity.Item> entityOperation) { // Paper - Extend dropItem API
++        if (org.leavesmc.leaves.carpet.CarpetOrgMenuTransaction.capture(this, itemStack, thrownFromHand, prediction, callEvent, entityOperation)) return null;
+         ItemEntity entity = super.drop(itemStack, thrownFromHand, prediction, callEvent, entityOperation); // Paper - Extend dropItem API
+         ItemStack droppedItemStack = entity != null ? entity.getItem() : ItemStack.EMPTY; // Paper - move up
+         if (thrownFromHand) {
