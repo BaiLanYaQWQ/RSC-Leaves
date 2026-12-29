@@ -1,6 +1,11 @@
 package leavestest;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.QuartPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -250,11 +255,20 @@ final class PhaseTwoTest implements Listener {
     }
     private void saplings() throws Exception {
         var p = new BlockPos(8,190,8); var water = p.east(4);
-        var world = level.getWorld(); var block = world.getBlockAt(8,190,8); var biome = block.getBiome();
+        var world = level.getWorld();
+        var biomes = new java.util.LinkedHashMap<BlockPos, Holder<Biome>>();
+        var desert = level.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.DESERT);
         var area = List.of(p,p.below(),p.above(),water);
         for (var q : area) check(level.getBlockState(q).isAir(), "sapling fixture occupied");
         try {
-            block.setBiome(org.bukkit.block.Biome.DESERT);
+            // BiomeManager selects one of eight nearby quart cells using the world seed.
+            var corner = new BlockPos(QuartPos.fromBlock(p.getX() - 2), QuartPos.fromBlock(p.getY() - 2), QuartPos.fromBlock(p.getZ() - 2));
+            for (var cell : BlockPos.betweenClosed(corner, corner.offset(1, 1, 1))) {
+                var pos = cell.multiply(4);
+                biomes.put(pos, level.getNoiseBiome(cell.getX(), cell.getY(), cell.getZ()));
+                world.setBiome(pos.getX(), pos.getY(), pos.getZ(), desert);
+            }
+            check(level.getBiome(p).is(Biomes.DESERT), "desert fixture biome");
             put(p.below(),Blocks.DIRT); put(p.above(),Blocks.STONE);
             var stage = Blocks.OAK_SAPLING.defaultBlockState().setValue(SaplingBlock.STAGE,1);
             for (int i = 0; i < 4; i++) {
@@ -264,7 +278,10 @@ final class PhaseTwoTest implements Listener {
                 check(level.getBlockState(p).is(i == 3 ? Blocks.DEAD_BUSH : Blocks.OAK_SAPLING), "desert case " + i);
             }
             check(grows == 2, "growth events");
-        } finally { for (var q : area) put(q,Blocks.AIR); block.setBiome(biome); }
+        } finally {
+            for (var q : area) put(q, Blocks.AIR);
+            biomes.forEach((pos, biome) -> world.setBiome(pos.getX(), pos.getY(), pos.getZ(), biome));
+        }
     }
     private static void check(boolean ok,String message) { if (!ok) throw new AssertionError(message); }
 }
