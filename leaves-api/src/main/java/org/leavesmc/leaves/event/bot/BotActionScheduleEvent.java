@@ -15,11 +15,12 @@ public class BotActionScheduleEvent extends BotActionEvent implements Cancellabl
     private final CommandSender sender;
     private boolean cancel = false;
 
-    public BotActionScheduleEvent(@NotNull Bot who, String actionName, UUID actionUUID, CommandSender sender) {
+    public BotActionScheduleEvent(@NotNull Bot who, @NotNull String actionName, @NotNull UUID actionUUID, @Nullable CommandSender sender) {
         super(who, actionName, actionUUID);
         this.sender = sender;
     }
 
+    @NotNull
     public static HandlerList getHandlerList() {
         return handlers;
     }

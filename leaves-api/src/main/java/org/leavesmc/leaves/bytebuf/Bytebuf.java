@@ -3,10 +3,12 @@ package org.leavesmc.leaves.bytebuf;
 import com.google.gson.JsonElement;
 import org.bukkit.Bukkit;
 import org.bukkit.inventory.ItemStack;
+import org.jspecify.annotations.NullMarked;
 
 import java.util.List;
 import java.util.UUID;
 
+@NullMarked
 public interface Bytebuf {
 
     static Bytebuf buf(int size) {

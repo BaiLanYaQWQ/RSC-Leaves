@@ -33,10 +33,12 @@ public class BotLoadEvent extends Event implements Cancellable {
      *
      * @return fakeplayer name
      */
+    @NotNull
     public String getBot() {
         return bot;
     }
 
+    @NotNull
     public UUID getBotUUID() {
         return botUUID;
     }

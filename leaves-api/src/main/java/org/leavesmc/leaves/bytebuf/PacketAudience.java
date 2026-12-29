@@ -6,7 +6,7 @@ import org.jetbrains.annotations.Nullable;
 
 public interface PacketAudience {
 
-    void send(PacketType packetType, Bytebuf bytebuf);
+    void send(@NotNull PacketType packetType, @NotNull Bytebuf bytebuf);
 
     @Nullable Player getPlayer();
 

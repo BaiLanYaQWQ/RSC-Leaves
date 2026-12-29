@@ -15,16 +15,18 @@ public class BotActionStopEvent extends BotActionEvent implements Cancellable {
     private final Reason reason;
     private boolean cancel = false;
 
-    public BotActionStopEvent(@NotNull Bot who, String actionName, UUID actionUUID, Reason stopReason, CommandSender sender) {
+    public BotActionStopEvent(@NotNull Bot who, @NotNull String actionName, @NotNull UUID actionUUID, @NotNull Reason stopReason, @Nullable CommandSender sender) {
         super(who, actionName, actionUUID);
         this.reason = stopReason;
         this.sender = sender;
     }
 
+    @NotNull
     public static HandlerList getHandlerList() {
         return handlers;
     }
 
+    @NotNull
     public Reason getReason() {
         return reason;
     }

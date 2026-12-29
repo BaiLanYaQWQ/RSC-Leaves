@@ -12,10 +12,11 @@ public class BotActionExecuteEvent extends BotActionEvent implements Cancellable
     private static final HandlerList handlers = new HandlerList();
     private Result result = Result.PASS;
 
-    public BotActionExecuteEvent(@NotNull Bot who, String actionName, UUID actionUUID) {
+    public BotActionExecuteEvent(@NotNull Bot who, @NotNull String actionName, @NotNull UUID actionUUID) {
         super(who, actionName, actionUUID);
     }
 
+    @NotNull
     public static HandlerList getHandlerList() {
         return handlers;
     }
@@ -34,6 +35,7 @@ public class BotActionExecuteEvent extends BotActionEvent implements Cancellable
         this.result = Result.HARD_CANCEL;
     }
 
+    @NotNull
     public Result getResult() {
         return this.result;
     }

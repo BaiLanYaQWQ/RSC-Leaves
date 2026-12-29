@@ -15,13 +15,14 @@ public class BotConfigModifyEvent extends BotEvent implements Cancellable {
     private final CommandSender sender;
     private boolean cancel;
 
-    public BotConfigModifyEvent(@NotNull Bot who, String configName, String[] configValue, CommandSender sender) {
+    public BotConfigModifyEvent(@NotNull Bot who, @NotNull String configName, @NotNull String[] configValue, @NotNull CommandSender sender) {
         super(who);
         this.configName = configName;
         this.configValue = configValue;
         this.sender = sender;
     }
 
+    @NotNull
     public static HandlerList getHandlerList() {
         return handlers;
     }

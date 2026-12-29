@@ -1,7 +1,9 @@
 package org.leavesmc.leaves.config;
 
 import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NullMarked;
 
+@NullMarked
 public record LeavesConfigValue(Object value) {
 
     public int getInt() {

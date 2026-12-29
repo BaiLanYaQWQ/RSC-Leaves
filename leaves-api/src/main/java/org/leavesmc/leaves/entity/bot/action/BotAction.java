@@ -1,5 +1,7 @@
 package org.leavesmc.leaves.entity.bot.action;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -51,9 +53,9 @@ public interface BotAction<T> {
     /**
      * Gets the callback to be executed when the action fails.
      *
-     * @return the failure callback
+     * @return the failure callback, or {@code null} if not set
      */
-    Consumer<T> getOnFail();
+    @Nullable Consumer<T> getOnFail();
 
     /**
      * Sets the callback to be executed when the action succeeds.
@@ -65,9 +67,9 @@ public interface BotAction<T> {
     /**
      * Gets the callback to be executed when the action succeeds.
      *
-     * @return the success callback
+     * @return the success callback, or {@code null} if not set
      */
-    Consumer<T> getOnSuccess();
+    @Nullable Consumer<T> getOnSuccess();
 
     /**
      * Sets the callback to be executed when the action is stopped.
@@ -79,7 +81,7 @@ public interface BotAction<T> {
     /**
      * Gets the callback to be executed when the action is stopped.
      *
-     * @return the stop callback
+     * @return the stop callback, or {@code null} if not set
      */
-    Consumer<T> getOnStop();
+    @Nullable Consumer<T> getOnStop();
 }

@@ -21,7 +21,7 @@ public class BotCreateEvent extends Event implements Cancellable {
     private Location createLocation;
     private boolean cancel = false;
 
-    public BotCreateEvent(@NotNull final String who, @NotNull final String skin, @NotNull final Location createLocation, @NotNull CreateReason reason, @Nullable CommandSender creator) {
+    public BotCreateEvent(@NotNull final String who, @Nullable final String skin, @NotNull final Location createLocation, @NotNull CreateReason reason, @Nullable CommandSender creator) {
         this.bot = who;
         this.skin = skin;
         this.createLocation = createLocation;
@@ -39,6 +39,7 @@ public class BotCreateEvent extends Event implements Cancellable {
      *
      * @return fakeplayer name
      */
+    @NotNull
     public String getBot() {
         return bot;
     }

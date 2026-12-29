@@ -34,15 +34,16 @@ public interface BotManager {
      *
      * @return a view of fakeplayers.
      */
-    Collection<Bot> getBots();
+    @NotNull Collection<Bot> getBots();
 
     /**
      * Create a bot action by class.
      *
      * @param type action class
-     * @return a bot action instance if one was found, null otherwise
+     * @return a new bot action
+     * @throws IllegalArgumentException if the action type is not registered
      */
-    <T extends BotAction<T>> T newAction(@NotNull Class<T> type);
+    <T extends BotAction<T>> @NotNull T newAction(@NotNull Class<T> type);
 
-    BotCreator botCreator(@NotNull String rawName, @NotNull Location location);
+    @NotNull BotCreator botCreator(@NotNull String rawName, @NotNull Location location);
 }
