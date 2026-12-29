@@ -76,12 +76,51 @@ def compare(name, reference, local):
     print(f'PASS {name}: {len(keys)} entries')
 
 
+def check_protocol(server, config):
+    source = server / 'src/main/java/fun/bm/lophine/carpet/CarpetProtocalDataBase.java'
+    text = source.read_text(encoding='utf8')
+    registrations = re.findall(r'CarpetRule\.of\("([^"]+)", "([^"]+)", (.+)\)\);', text)
+    require(registrations and len(registrations) == text.count('CarpetRule.of('),
+            f'Unparsed rule registration in {source}')
+    observed = {(manager, name): target for manager, name, target in registrations}
+    require(len(observed) == len(registrations), 'Duplicate upstream manager and rule pair')
+    fixture = json.loads((ROOT / 'rsc/notes/testplugin/wire_rules.json').read_text(encoding='utf8'))
+
+    def pairs(section):
+        entries = [(manager, name) for manager, names in fixture[section].items() for name in names]
+        require(len(entries) == len(set(entries)), f'Duplicate {section} wire identity')
+        return set(entries)
+
+    upstream, extra = pairs('upstream'), pairs('leaves')
+    require(not upstream & extra, 'Duplicate upstream and Leaves wire identities')
+    targets = {entry.field: f'{entry.module}.{entry.field}' for key, entry in config.items()
+               if key != 'carpet.removed'}
+    require(len(targets) == len(config) - 1, 'Duplicate config field')
+    targets.update({
+        'defaultLoggers': 'CarpetLoggerProtocol.serializeConfiguredDefaults(sanitizeDefaultLoggers(GeneralCompatConfig.defaultLoggers))',
+        'pcaSyncProtocol': 'PcaSyncProtocolConfig.enabled',
+        'pcaSyncPlayerEntity': 'PcaSyncProtocolConfig.syncPlayerEntity',
+    })
+    bindings = {key: targets.get(key[1]) for key in upstream}
+    # TIS receives normalized integers. The carpet aliases receive the raw config value.
+    bindings['carpettisaddition', 'tickCommandPermission'] = 'GeneralCompatConfig.normalizedTickCommandPermission()'
+    bindings['carpettisaddition', 'tntFuseDuration'] = 'GeneralCompatConfig.normalizedTntFuseDuration()'
+    compare('upstream manager/rule pairs and config bindings', observed, bindings)
+    require(('pca', 'avoidAnvilTooExpensive') in extra, 'Missing Leaves PCA identity')
+    names = {name for _, name in upstream | extra}
+    expected = targets.keys() | {'avoidAnvilTooExpensive'}
+    require(names == expected, f'Unmatched wire/config names: {sorted(names ^ expected)}')
+    print(f'PASS {len(extra)} additional Leaves identities, {len(names)} distinct names including PCA')
+
+
 def check_reference(upstream):
     server = upstream / 'lophine-server'
     expected = settings(server / 'src/main/java/fun/bm/lophine/carpet/config/modules')
     actual = settings(ROOT / 'leaves-server/src/main/java/org/leavesmc/leaves/carpet/config/modules')
     compare('config paths, modules, types, defaults and restart flags', expected, actual)
     print('    ', dict(Counter(item.module for item in actual.values())))
+    check_protocol(server, actual)
+
     def metadata(module):
         path = module / 'src/main/resources/assets/carpet/rules.json'
         rows = json.loads(path.read_text(encoding='utf8'))
@@ -101,6 +140,20 @@ def check_reference(upstream):
         return {(file.stem, key): value for file in (directory / 'org').glob('*.json')
                 for key, value in json.loads(file.read_text(encoding='utf8')).items()}
 
+    def additions(directory):
+        result = {}
+        for module in ('ams', 'tis'):
+            for path in (directory / module).glob('*.yml'):
+                lines = [line.rstrip() for line in path.read_text(encoding='utf8').splitlines()]
+                # In the upstream English file only, observer is indented under validator.
+                # Leaves uses the same sibling structure as zh_cn and zh_tw.
+                if directory == reference and module == 'ams' and path.stem == 'en_us' and '    observer:' in lines:
+                    start, end = lines.index('    observer:'), lines.index('  carpet_translations:')
+                    lines[start:end] = [line[2:] for line in lines[start:end]]
+                result[path.relative_to(directory)] = lines
+        return result
+
+    compare('AMS and TIS language files', additions(reference), additions(ASSETS))
     actions = translations(ASSETS)
     upstream_actions = translations(reference)
     require({code for code, _ in actions} == {code for code, _ in upstream_actions}, 'Org locales differ')

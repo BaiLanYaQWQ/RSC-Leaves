@@ -122,7 +122,7 @@ def port_number():
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
-    require(1024 < port <= 65535 and port != 25565, 'Unexpected test port')
+    require(1024 < port <= 65535 and port not in (25565, 25566), 'Unexpected test port')
     return port
 
 
@@ -224,12 +224,14 @@ simulation-distance=3
                 if probes:
                     self.wait_for('[USE] 结论: 能吃 ✓  消耗=1')
                     markers = ['[PAPER] PASS', '[API] PASS snapshots', '[PHASE2] PASS', '[PHASE4] PASS',
-                               '[FAKE] PASS', '[COUNTER] PASS atomic configuration', '[LOG] PASS',
-                               '[COUNTER] PASS AMS disposable command writes', '[CARPET] PASS 58 namespaced roots',
+                               '[FAKE] PASS', '[FAKE] PASS Org profiles v0-v5', '[COUNTER] PASS atomic configuration',
+                               '[COUNTER] PASS string farm', '[COUNTER] PASS single and double chest 27/54',
+                               '[FAKE] PASS teleport cancellation', '[LOG] PASS', 'native Ctrl+Q (both values',
+                               '[COUNTER] PASS AMS disposable command writes', '[CARPET] PASS 59 namespaced roots',
                                '[CARPET] PASS 495 entries',
                                ('903' if self.case == 'hidden' else '879') + ' wire identities']
                     if self.case != 'legacy':
-                        markers.append('[SCARPET] PASS')
+                        markers.extend(('[SCARPET] PASS', '[SCARPET-MENU] PASS'))
                     for marker in markers:
                         require(marker in self.check_log(), f'{self.log.name} missing {marker}')
                     print('PASS Paper startup, config, API, rule inventory, fake players and in-world probes', flush=True)
@@ -308,7 +310,7 @@ anticheat:
             self.client('compat_log', TESTER, mode, COMPAT_LOG_GUEST='CarpetOther')
         self.batch('protocol', 'commands', 'gate')
         self.batch('protocol', 'commands', 'scriptwire', name=GUEST)
-        self.batch('scriptfull', 'scriptwire', 'playerhelp')
+        self.batch('scriptfull', 'scriptwire', 'saveclick', 'playerhelp')
         self.client('compat_ams')
         self.client('compat_scarpet_sessions')
         self.client('compat_scarpet_dimensions')
@@ -332,6 +334,13 @@ anticheat:
         if self.case == 'full':
             self.cold_start()
         self.configure()
+        if self.case == 'string':
+            self.write('string-test-only', 'disposable')
+            install_plugin(self.directory, probe('CompatStringFarmTest', 'StringFarmTest'))
+            with self.boot('water', ['-Dcarpet.test.stringFarm=true']):
+                self.wait_for('[STRING] PASS twin waterlogged trapdoors', timeout=60)
+                print(next(line for line in self.check_log().splitlines() if '[STRING] PASS' in line), flush=True)
+            return
         if self.case == 'owner':
             with self.boot('events'):
                 self.client('compat_counter_events')
@@ -370,15 +379,34 @@ __command() -> 'rsc-app-alive';
             self.wait_for('rsc-app-alive')
             self.console('carpet setDefault fakePlayerAutoFish true')
             self.wait_for('fakePlayerAutoFish')
+            # Keep these adjacent to the stop command. Both config stores must have
+            # committed the last edit before the process exits, without a debounce delay.
+            for name in ('ctrlQCraftingFix', 'testRule', 'hopperCounters'):
+                self.console(f'carpet setDefault {name} true')
+        self.check_saved_flags('true')
         info = self.check_log()
         require('RSC_STOPPING ' in info and 'RSC_CLOSED ' in info, 'Missing Scarpet shutdown callbacks')
         with self.boot('restore'):
             self.wait_for('RSC_STARTED {rsc:42}')
-            self.console('carpet fakePlayerAutoFish')
-            self.wait_for('fakePlayerAutoFish = true')
-        print('PASS app data and Carpet rule persistence through cold restart', flush=True)
+            for name in ('fakePlayerAutoFish', 'ctrlQCraftingFix', 'testRule', 'hopperCounters'):
+                self.console(f'carpet {name}')
+                self.wait_for(f'{name} = true')
+            self.batch('ruleflags', name=GUEST)
+            for name in ('ctrlQCraftingFix', 'testRule', 'hopperCounters'):
+                self.console(f'carpet removeDefault {name}')
+        self.check_saved_flags('false')
+        print('PASS app data, immediate stop and cold restart, client sync and reset of both config stores', flush=True)
 
-
+    def check_saved_flags(self, value):
+        rules = carpet_defaults((self.directory / 'carpet/general.yml').read_text(encoding='utf8'))
+        leaves = (self.directory / 'leaves.yml').read_text(encoding='utf8')
+        for name in ('carpet.ctrlQCraftingFix', 'ams.testRule'):
+            require(rules.get(name) == value, f'{name} did not persist as {value}')
+        require(not any(key.endswith('.hopperCounters') for key in rules), 'Shared setting duplicated')
+        # Leaves does not promise any order for sibling keys in this section.
+        block = re.search(r'(?m)^    hopper-counter:\n((?:      [^\n]*\n)+)', leaves)
+        require(block and re.findall(r'(?m)^      enable: (\w+)$', block[1]) == [value],
+                f'hopperCounters did not persist as {value} in leaves.yml')
 
 
 def probe(main_class, name, extra=''):
@@ -493,7 +521,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--jar', type=Path, default=BUNDLE, help='built Leaves bundler jar')
     parser.add_argument('--eula-file', type=Path, required=True, help='existing accepted test server eula.txt')
-    parser.add_argument('--mode', choices=['full', 'legacy', 'hidden', 'owner', 'bots', 'storage', 'clip', 'all'], default='full')
+    parser.add_argument('--mode', choices=['full', 'legacy', 'hidden', 'owner', 'bots', 'string', 'storage', 'clip', 'all'], default='full')
     parser.add_argument('--clip', type=Path, help='built Leavesclip for --mode clip or --mode all')
     parser.add_argument('--mojang-server', type=Path, help='local Mojang 26.3 jar (default: paperweight cache)')
     parser.add_argument('--keep', action='store_true', help='keep the private temporary worlds and all logs on success')
@@ -506,7 +534,7 @@ def main():
     root = Path(tempfile.mkdtemp(prefix='rsc-leaves-check-'))
     print(f'Sandbox {root}', flush=True)
     try:
-        modes = ['full', 'legacy', 'hidden', 'owner', 'bots', 'storage', 'clip'] if args.mode == 'all' else [args.mode]
+        modes = ['full', 'legacy', 'hidden', 'owner', 'bots', 'string', 'storage', 'clip'] if args.mode == 'all' else [args.mode]
         run_logged([sys.executable, '-B', TEST / 'check_languages.py'], root / 'translations.log', cwd=REPO)
         run_logged([sys.executable, '-B', RSC / 'check_reference.py', '--jar', args.jar], root / 'bundle-api.log', cwd=REPO)
         print('PASS bundled plugin API references and language files', flush=True)
