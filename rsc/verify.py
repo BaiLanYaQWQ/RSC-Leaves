@@ -458,11 +458,42 @@ permissions:
         server.wait_for('Suspended Carpet shadow for ')
 
 
+def clip_check(root, args):
+    """Start the deployable artifact with a verified local copy of the vanilla server."""
+    server = Server(root, 'clip', args)
+    server.configure()
+    server.jar = (args.clip or BUNDLE.with_name('leaves-leavesclip-26.3-R0.1-SNAPSHOT.jar')).resolve(strict=True)
+    with zipfile.ZipFile(args.jar) as bundle, zipfile.ZipFile(server.jar) as clip:
+        for member in ('META-INF/versions.list', 'META-INF/libraries.list'):
+            require(clip.read(member) == bundle.read(member), f'Clip and bundler differ in {member}')
+        download, _, filename = clip.read('META-INF/download-context').decode().strip().split('\t')
+        expected, version, jar = clip.read('META-INF/versions.list').decode().strip().split('\t')
+        require(version == '26.3' and jar == '26.3/leaves-26.3.jar' and filename == 'mojang_26.3.jar',
+                'Unexpected artifact metadata')
+    vanilla = args.mojang_server or REPO / 'leaves-server/.gradle/caches/paperweight/taskCache/downloadServerJar.jar'
+    require(hashlib.sha256(vanilla.read_bytes()).hexdigest() == download, 'Mojang server hash differs from Leavesclip')
+    shutil.copyfile(vanilla, server.directory / 'cache' / filename)
+    with server.boot('release'):
+        installed = server.directory / 'versions' / jar
+        require(hashlib.sha256(installed.read_bytes()).hexdigest() == expected, 'Wrong installed server')
+        server.console('carpet fakePlayerAutoFish')
+        server.wait_for('fakePlayerAutoFish = false', 15)
+        server.console("script run logger('RSC_CLIP_RESULT ' + (6*7))")
+        server.wait_for('RSC_CLIP_RESULT 42', 15)
+        server.console('player RscClipProbe spawn')
+        server.wait_for('RscClipProbe spawned', 25)
+        server.console('player RscClipProbe kill')
+        server.batch('protocol', name=GUEST)
+    print('PASS matching Leavesclip, installed server, settings, Scarpet, fake player and guest protocol', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--jar', type=Path, default=BUNDLE, help='built Leaves bundler jar')
     parser.add_argument('--eula-file', type=Path, required=True, help='existing accepted test server eula.txt')
-    parser.add_argument('--mode', choices=['full', 'legacy', 'hidden', 'owner', 'bots', 'storage', 'all'], default='full')
+    parser.add_argument('--mode', choices=['full', 'legacy', 'hidden', 'owner', 'bots', 'storage', 'clip', 'all'], default='full')
+    parser.add_argument('--clip', type=Path, help='built Leavesclip for --mode clip or --mode all')
+    parser.add_argument('--mojang-server', type=Path, help='local Mojang 26.3 jar (default: paperweight cache)')
     parser.add_argument('--keep', action='store_true', help='keep the private temporary worlds and all logs on success')
     args = parser.parse_args()
     args.jar = args.jar.resolve(strict=True)
@@ -473,14 +504,16 @@ def main():
     root = Path(tempfile.mkdtemp(prefix='rsc-leaves-check-'))
     print(f'Sandbox {root}', flush=True)
     try:
-        modes = ['full', 'legacy', 'hidden', 'owner', 'bots', 'storage'] if args.mode == 'all' else [args.mode]
+        modes = ['full', 'legacy', 'hidden', 'owner', 'bots', 'storage', 'clip'] if args.mode == 'all' else [args.mode]
         run_logged([sys.executable, '-B', TEST / 'check_languages.py'], root / 'translations.log', cwd=REPO)
         run_logged([sys.executable, '-B', RSC / 'check_reference.py', '--jar', args.jar], root / 'bundle-api.log', cwd=REPO)
         print('PASS bundled plugin API references and language files', flush=True)
-        if modes != ['owner']:
+        if modes not in (['owner'], ['clip']):
             compile_probes(root, args.jar)
         for case in modes:
-            if case == 'storage':
+            if case == 'clip':
+                clip_check(root, args)
+            elif case == 'storage':
                 storage_checks(root, args)
             elif case == 'bots':
                 bot_checks(root, args)
