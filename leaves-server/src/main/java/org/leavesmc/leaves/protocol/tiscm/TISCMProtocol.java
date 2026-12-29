@@ -17,6 +17,7 @@ import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Contract;
 import org.leavesmc.leaves.protocol.core.LeavesCustomPayload;
 import org.leavesmc.leaves.protocol.core.LeavesProtocol;
+import org.leavesmc.leaves.protocol.core.LeavesProtocolManager;
 import org.leavesmc.leaves.protocol.core.ProtocolHandler;
 import org.leavesmc.leaves.protocol.core.ProtocolUtils;
 import org.slf4j.Logger;
@@ -37,6 +38,18 @@ public class TISCMProtocol implements LeavesProtocol {
     public static void reset() {
         TisSpeedTestCommand.reset();
         CLIENT_SUPPORTED_PACKETS.clear();
+    }
+
+    /** TISCM has its own switch, independent of the Carpet handshake. */
+    public static void ruleChanged() {
+        boolean enabled = GeneralCompatConfig.tiscmNetworkProtocol;
+        if (!enabled) reset();
+        var server = MinecraftServer.getServer();
+        if (server == null || server.getPlayerList() == null) return;
+        var channels = Set.of(TISCMPayload.NETWORK_ID.toString());
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (!player.hasDisconnected()) LeavesProtocolManager.sendChannelUpdate(player, enabled, channels);
+        }
     }
 
     @ProtocolHandler.Ticker(tickerId = "speed_test")

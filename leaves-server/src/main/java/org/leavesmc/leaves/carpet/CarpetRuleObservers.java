@@ -29,8 +29,8 @@ final class CarpetRuleObservers {
         if (previous.containsKey("defaultLoggers")) {
             org.leavesmc.leaves.protocol.CarpetLoggerProtocol.refreshConfiguredDefaults(false);
         }
-        if (previous.containsKey("tiscmNetworkProtocol") && !GeneralCompatConfig.tiscmNetworkProtocol) {
-            org.leavesmc.leaves.protocol.tiscm.TISCMProtocol.reset();
+        if (previous.containsKey("tiscmNetworkProtocol")) {
+            org.leavesmc.leaves.protocol.tiscm.TISCMProtocol.ruleChanged();
         }
         if (previous.containsKey("microTiming")) {
             TisMicroTiming.enabledChanged(source);

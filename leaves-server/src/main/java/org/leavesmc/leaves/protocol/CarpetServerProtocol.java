@@ -192,7 +192,8 @@ public class CarpetServerProtocol implements LeavesProtocol {
         else clients.values().removeIf(session -> !online(session.player));
         if (advertised == enabled) return;
         advertised = enabled;
-        var channels = Set.of(CarpetPayload.HELLO_ID.toString(), RulePayload.RULE_ID.toString());
+        var channels = Set.of(CarpetPayload.HELLO_ID.toString(), RulePayload.RULE_ID.toString(),
+                CarpetOrgFinderProtocol.CHANNEL);
         for (ServerPlayer player : MinecraftServer.getServer().getPlayerList().getPlayers()) {
             if (player.hasDisconnected()) continue;
             LeavesProtocolManager.sendChannelUpdate(player, enabled, channels);

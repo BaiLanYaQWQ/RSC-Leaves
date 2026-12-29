@@ -51,7 +51,7 @@ def channels(client):
             channel = data.read(client['read'](data)).decode()
             if channel in ('minecraft:register', 'minecraft:unregister'):
                 for name in data.read().decode().split('\0'):
-                    if name.startswith(('carpet:', 'carpetamsaddition:')):
+                    if name.startswith(('carpet:', 'carpetamsaddition:', 'carpet-org-addition:', 'tiscm:')):
                         events.append((channel, name))
             elif channel == 'carpet:hello' and b'\x00\x0269' in data.read():
                 events.append(('hello', channel))
@@ -100,21 +100,25 @@ def check_channels():
     client = connect(guest)
     try:
         assert not channels(client)
-        carpet = ('carpet:hello', 'carpet:rule')
+        carpet = ('carpet-org-addition:object_search_task', 'carpet:hello', 'carpet:rule')
         ams = ('carpetamsaddition:network/v1', 'carpetamsaddition:network/v2')
+        tiscm = ('tiscm:network/v1',)
+        switches = {carpet: setting, ams: 'carpet amsNetworkProtocol ', tiscm: 'carpet tiscmNetworkProtocol '}
         for value, ids in (('true', carpet), ('false', carpet), ('true', carpet),
-                           ('true', ams), ('false', ams)):
-            issue((setting if ids == carpet else 'carpet amsNetworkProtocol ') + value)
+                           ('true', ams), ('false', ams), ('true', tiscm),
+                           ('false', carpet), ('true', carpet), ('false', tiscm)):
+            issue(switches[ids] + value)
             events = channels(client)
             message = 'minecraft:register' if value == 'true' else 'minecraft:unregister'
             if value == 'true' and ids == carpet:
                 assert events.pop() == ('hello', 'carpet:hello')
             assert sorted(events) == [(message, channel) for channel in ids], (ids, events)
-        print('PASS enable from disabled login, register before HI, unregister and AMS v1/v2 transitions')
+        print('PASS live Carpet and Finder registration, HI ordering, AMS v1/v2 and independent TISCM transitions')
     finally:
         close(client)
         issue(setting + 'true')
         issue('carpet amsNetworkProtocol false')
+        issue('carpet tiscmNetworkProtocol false')
 
 
 
