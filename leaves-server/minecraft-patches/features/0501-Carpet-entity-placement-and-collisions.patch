@@ -1,0 +1,188 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Carpet entity placement and collisions
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/world/entity/EntityType.java b/net/minecraft/world/entity/EntityType.java
+index d5bf8b6a0a83c8d85e229ba4dcad61ca14df5be5..ec6e7c525757d8c3237a10056aed3cdb57f21b92 100644
+--- a/net/minecraft/world/entity/EntityType.java
++++ b/net/minecraft/world/entity/EntityType.java
+@@ -141,6 +141,15 @@ public class EntityType<T extends Entity> implements EntityTypeTest<Entity, T>,
+         final org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason createSpawnReason
+     ) {
+         // CraftBukkit end
++        return this.carpetSpawnItem(level, itemStack, user, spawnPos, spawnReason, tryMoveDown, movedUp, createSpawnReason, null);
++    }
++
++    // Leaves - Carpet TIS: keep Paper spawn reasons, item NBT checks and both spawn events
++    public @Nullable T carpetSpawnItem(
++        final ServerLevel level, final @Nullable ItemStack itemStack, final @Nullable LivingEntity user,
++        final BlockPos spawnPos, final EntitySpawnReason spawnReason, final boolean tryMoveDown, final boolean movedUp,
++        final org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason createSpawnReason, final @Nullable Vec3 exactPos
++    ) {
+         PostSpawnProcessor<T> postSpawnConfig;
+         if (itemStack != null) {
+             // Paper start - Override spawnReason with createSpawnReason if not Paper.SpawnReason it's used to avoid bad fallback reason behavior
+@@ -155,6 +164,9 @@ public class EntityType<T extends Entity> implements EntityTypeTest<Entity, T>,
+             postSpawnConfig = PostSpawnProcessor.nop();
+         }
+ 
++        if (exactPos != null) {
++            postSpawnConfig = postSpawnConfig.andThen(entity -> entity.snapTo(exactPos, entity.getYRot(), entity.getXRot()));
++        }
+         return this.spawn(level, postSpawnConfig.andThen(entity -> org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawn(entity, "item")),
+             spawnPos, spawnReason, tryMoveDown, movedUp, createSpawnReason); // CraftBukkit
+     }
+diff --git a/net/minecraft/world/item/ArmorStandItem.java b/net/minecraft/world/item/ArmorStandItem.java
+index 9ed039c323cccf163e7b3f39d73fcc7e3b5c663c..67ea74c0365c1f5b0c5d4240601efc5439454633 100644
+--- a/net/minecraft/world/item/ArmorStandItem.java
++++ b/net/minecraft/world/item/ArmorStandItem.java
+@@ -35,9 +35,11 @@ public class ArmorStandItem extends Item {
+         BlockPlaceContext placeContext = new BlockPlaceContext(context);
+         BlockPos blockPos = placeContext.getClickedPos();
+         ItemStack itemStack = context.getItemInHand();
+-        Vec3 pos = Vec3.atBottomCenterOf(blockPos);
++        boolean exact = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.preciseEntityPlacement;
++        Vec3 pos = exact ? context.getClickLocation() : Vec3.atBottomCenterOf(blockPos); // Leaves - Carpet TIS
+         AABB box = EntityTypes.ARMOR_STAND.getDimensions().makeBoundingBox(pos.x(), pos.y(), pos.z());
+-        if (level.noCollision(null, box) && level.getEntities(null, box).isEmpty()) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.entityPlacementIgnoreCollision
++            || level.noCollision(null, box) && level.getEntities(null, box).isEmpty()) { // Leaves - Carpet TIS
+             if (level instanceof ServerLevel serverLevel) {
+                 PostSpawnProcessor<ArmorStand> entityConfig = EntityType.createDefaultStackConfig(serverLevel, itemStack, context.getPlayer());
+                 ArmorStand entity = EntityTypes.ARMOR_STAND.create(serverLevel, entityConfig, blockPos, EntitySpawnReason.SPAWN_ITEM_USE, true, true);
+@@ -46,7 +48,7 @@ public class ArmorStandItem extends Item {
+                 }
+ 
+                 float yRot = Mth.floor((Mth.wrapDegrees(context.getRotation() - 180.0F) + 22.5F) / 45.0F) * 45.0F;
+-                entity.snapTo(entity.getX(), entity.getY(), entity.getZ(), yRot, 0.0F);
++                entity.snapTo(exact ? pos : entity.position(), yRot, 0.0F); // Leaves - Carpet TIS
+                 // CraftBukkit start
+                 if (org.bukkit.craftbukkit.event.CraftEventFactory.callEntityPlaceEvent(context, entity).isCancelled()) {
+                     if (context.getPlayer() != null) context.getPlayer().containerMenu.sendAllDataToRemote(); // Paper - Fix inventory desync
+@@ -54,6 +56,7 @@ public class ArmorStandItem extends Item {
+                 }
+                 // CraftBukkit end
+                 serverLevel.addFreshEntityWithPassengers(entity);
++                if (entity.isRemoved() && (exact || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.entityPlacementIgnoreCollision)) return InteractionResult.FAIL; // Leaves - cancelled spawn
+                 level.playSound(null, entity.getX(), entity.getY(), entity.getZ(), SoundEvents.ARMOR_STAND_PLACE, SoundSource.BLOCKS, 0.75F, 0.8F);
+                 entity.gameEvent(GameEvent.ENTITY_PLACE, context.getPlayer());
+             }
+diff --git a/net/minecraft/world/item/BlockItem.java b/net/minecraft/world/item/BlockItem.java
+index bb46d772ae049fe93d2e4fcca0b952ac478ce03b..bd767b4eec49642bc9b2a6f5d6f851985d5c133b 100644
+--- a/net/minecraft/world/item/BlockItem.java
++++ b/net/minecraft/world/item/BlockItem.java
+@@ -182,7 +182,10 @@ public class BlockItem extends Item {
+         Level world = context.getLevel(); // Paper - Cancel hit for vanished players
+         CollisionContext collisionContext = player == null ? CollisionContext.empty() : CollisionContext.placementContext(player); // Leaves - creative no clip
+         boolean canBuild = (!this.mustSurvive() || stateForPlacement.canSurvive(world, context.getClickedPos()))
+-            && ((org.leavesmc.leaves.LeavesConfig.modify.creativeNoClip && context.getPlayer() != null) ? context.getPlayer().canSpectatingPlace(world, stateForPlacement, context.getClickedPos(), collisionContext) : world.checkEntityCollision(stateForPlacement, player, collisionContext, context.getClickedPos(), true)); // Paper - Cancel hit for vanished players // Leaves - creative no clip
++            && ((org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.blockPlacementIgnoreEntity && player != null && player.isCreative())
++                || (org.leavesmc.leaves.LeavesConfig.modify.creativeNoClip && player != null
++                    ? player.canSpectatingPlace(world, stateForPlacement, context.getClickedPos(), collisionContext)
++                    : world.checkEntityCollision(stateForPlacement, player, collisionContext, context.getClickedPos(), true))); // Leaves - Carpet TIS and creative no clip
+         org.bukkit.entity.Player bukkitPlayer = (context.getPlayer() instanceof ServerPlayer) ? (org.bukkit.entity.Player) context.getPlayer().getBukkitEntity() : null;
+ 
+         org.bukkit.event.block.BlockCanBuildEvent event = new org.bukkit.event.block.BlockCanBuildEvent(
+diff --git a/net/minecraft/world/item/BoatItem.java b/net/minecraft/world/item/BoatItem.java
+index 416feeb88dd0c473e596a8bb217fab52a24d23be..c194f81ff3a29ac48aa20f250dc790498d10c317 100644
+--- a/net/minecraft/world/item/BoatItem.java
++++ b/net/minecraft/world/item/BoatItem.java
+@@ -40,7 +40,8 @@ public class BoatItem extends Item {
+         List<Entity> entities = level.getEntities(
+             player, player.getBoundingBox().expandTowards(viewVector.scale(5.0)).inflate(1.0), EntitySelector.CAN_BE_PICKED
+         );
+-        if (!entities.isEmpty()) {
++        boolean ignoreCollision = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.entityPlacementIgnoreCollision;
++        if (!ignoreCollision && !entities.isEmpty()) { // Leaves - Carpet TIS
+             Vec3 from = player.getEyePosition();
+ 
+             for (Entity entity : entities) {
+@@ -65,7 +66,7 @@ public class BoatItem extends Item {
+             }
+ 
+             boat.setYRot(player.getYRot());
+-            if (!level.noCollision(boat, boat.getBoundingBox())) {
++            if (!ignoreCollision && !level.noCollision(boat, boat.getBoundingBox())) { // Leaves - Carpet TIS
+                 return InteractionResult.FAIL;
+             }
+ 
+diff --git a/net/minecraft/world/item/EndCrystalItem.java b/net/minecraft/world/item/EndCrystalItem.java
+index 2f4a31064978903e7d147bbf63e7e5a2f760b126..5e07605aa6b23d02e3aec77eee1310812d908ed8 100644
+--- a/net/minecraft/world/item/EndCrystalItem.java
++++ b/net/minecraft/world/item/EndCrystalItem.java
+@@ -29,7 +29,8 @@ public class EndCrystalItem extends Item {
+         }
+ 
+         BlockPos above = pos.above();
+-        if (!level.isEmptyBlock(above)) {
++        boolean ignoreCollision = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.entityPlacementIgnoreCollision;
++        if (!ignoreCollision && !level.isEmptyBlock(above)) { // Leaves - Carpet TIS
+             return InteractionResult.FAIL;
+         }
+ 
+@@ -37,12 +38,14 @@ public class EndCrystalItem extends Item {
+         double y = above.getY();
+         double z = above.getZ();
+         List<Entity> entities = level.getEntities(null, new AABB(x, y, z, x + 1.0, y + 2.0, z + 1.0));
+-        if (!entities.isEmpty()) {
++        if (!ignoreCollision && !entities.isEmpty()) { // Leaves - Carpet TIS
+             return InteractionResult.FAIL;
+         }
+ 
+         if (level instanceof ServerLevel serverLevel) {
+             EndCrystal crystal = new EndCrystal(level, x + 0.5, y, z + 0.5);
++            boolean exact = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.preciseEntityPlacement;
++            if (exact) crystal.snapTo(context.getClickLocation(), crystal.getYRot(), crystal.getXRot()); // Leaves - Carpet TIS
+             crystal.setShowBottom(false);
+             // CraftBukkit start
+             if (org.bukkit.craftbukkit.event.CraftEventFactory.callEntityPlaceEvent(context, crystal).isCancelled()) {
+@@ -50,7 +53,7 @@ public class EndCrystalItem extends Item {
+                 return InteractionResult.FAIL;
+             }
+             // CraftBukkit end
+-            level.addFreshEntity(crystal);
++            if (!level.addFreshEntity(crystal) && (exact || ignoreCollision)) return InteractionResult.FAIL; // Leaves - cancelled spawn
+             level.gameEvent(context.getPlayer(), GameEvent.ENTITY_PLACE, above);
+             EnderDragonFight fight = serverLevel.getDragonFight();
+             if (fight != null) {
+diff --git a/net/minecraft/world/item/SpawnEggItem.java b/net/minecraft/world/item/SpawnEggItem.java
+index a5dfdce02f522ebb070cab27d3fcfb6abf845d50..7bcd069e627694621ae40920fa0e56f03e925676 100644
+--- a/net/minecraft/world/item/SpawnEggItem.java
++++ b/net/minecraft/world/item/SpawnEggItem.java
+@@ -83,7 +83,8 @@ public class SpawnEggItem extends Item {
+                 }
+ 
+                 return spawnMob(
+-                    type, context.getPlayer(), itemStack, serverLevel, spawnPos, true, !Objects.equals(pos, spawnPos) && clickedFace == Direction.UP
++                    type, context.getPlayer(), itemStack, serverLevel, spawnPos, true, !Objects.equals(pos, spawnPos) && clickedFace == Direction.UP,
++                    org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.preciseEntityPlacement ? context.getClickLocation() : null
+                 );
+             }
+         }
+@@ -96,9 +97,11 @@ public class SpawnEggItem extends Item {
+         final ServerLevel level,
+         final BlockPos spawnPos,
+         final boolean tryMoveDown,
+-        final boolean movedUp
++        final boolean movedUp,
++        final @Nullable Vec3 exactPos
+     ) {
+-        if (type.spawn(level, itemStack, user, spawnPos, EntitySpawnReason.SPAWN_ITEM_USE, tryMoveDown, movedUp) != null) {
++        if (type.carpetSpawnItem(level, itemStack, user, spawnPos, EntitySpawnReason.SPAWN_ITEM_USE, tryMoveDown, movedUp,
++            org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.SPAWNER_EGG, exactPos) != null) { // Leaves - Carpet TIS
+             itemStack.consume(1, user);
+             level.gameEvent(user, GameEvent.ENTITY_PLACE, spawnPos);
+             return InteractionResult.SUCCESS;
+@@ -127,7 +130,8 @@ public class SpawnEggItem extends Item {
+             }
+ 
+             if (level.mayInteract(player, pos) && player.mayUseItemAt(pos, hitResult.getDirection(), itemStack)) {
+-                InteractionResult result = spawnMob(type, player, itemStack, serverLevel, pos, false, false);
++                InteractionResult result = spawnMob(type, player, itemStack, serverLevel, pos, false, false,
++                    org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.preciseEntityPlacement ? hitResult.getLocation() : null);
+                 if (result == InteractionResult.SUCCESS) {
+                     player.awardStat(Stats.ITEM_USED.get(this));
+                 }

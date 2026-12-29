@@ -22,6 +22,7 @@ public final class CarpetRuntime {
         CarpetDrawCommand.register(dispatcher, context);
         CarpetFakeCommands.register(dispatcher, context);
         CarpetCreeperCommand.register(dispatcher, context);
+        CarpetOrgCommands.register(dispatcher, context);
         org.leavesmc.leaves.carpet.tis.TisUtilityCommands.register(dispatcher, context);
     }
 

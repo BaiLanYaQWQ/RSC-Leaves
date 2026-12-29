@@ -48,10 +48,23 @@ index 608118a7388c834924bb0309f02e7f32fa764884..5a88981fe37e39429ab00f0bbdb50a54
              this.setOrderedToSit(true);
              this.level().broadcastEntityEvent(this, EntityEvent.TAMING_SUCCEEDED);
 diff --git a/net/minecraft/world/entity/animal/parrot/Parrot.java b/net/minecraft/world/entity/animal/parrot/Parrot.java
-index 58bb6b8fa561033f0083cd405cedb75826cfc5d9..313d803df71d608427c7ef693ade5deaadf1fa61 100644
+index 58bb6b8fa561033f0083cd405cedb75826cfc5d9..1afa1c44e1276fc122c537bb0661a0021476a5b3 100644
 --- a/net/minecraft/world/entity/animal/parrot/Parrot.java
 +++ b/net/minecraft/world/entity/animal/parrot/Parrot.java
-@@ -164,6 +164,18 @@ public class Parrot extends ShoulderRidingEntity {
+@@ -155,15 +155,30 @@ public class Parrot extends ShoulderRidingEntity {
+         return super.finalizeSpawn(level, difficulty, spawnReason, groupData);
+     }
+ 
++    private boolean carpetLoadingAge;
++
+     @Override
+     protected boolean canBeABaby() {
+-        return false;
++        // Leaves - let bred parrots grow and persist their age if the rule is later disabled
++        return carpetBreedingEnabled() || this.age != 0 || this.carpetLoadingAge;
+     }
+ 
+     @Override
      protected void registerGoals() {
          this.goalSelector.addGoal(0, new TamableAnimal.TamableAnimalPanicGoal(1.25));
          this.goalSelector.addGoal(0, new FloatGoal(this));
@@ -70,7 +83,7 @@ index 58bb6b8fa561033f0083cd405cedb75826cfc5d9..313d803df71d608427c7ef693ade5dea
          this.goalSelector.addGoal(1, new LookAtPlayerGoal(this, Player.class, 8.0F));
          this.goalSelector.addGoal(2, new SitWhenOrderedToGoal(this));
          this.goalSelector.addGoal(2, new FollowOwnerGoal(this, 1.0, 5.0F, 1.0F));
-@@ -270,7 +282,8 @@ public class Parrot extends ShoulderRidingEntity {
+@@ -270,7 +285,8 @@ public class Parrot extends ShoulderRidingEntity {
              }
  
              if (!this.level().isClientSide()) {
@@ -80,7 +93,7 @@ index 58bb6b8fa561033f0083cd405cedb75826cfc5d9..313d803df71d608427c7ef693ade5dea
                      this.tame(player);
                      this.level().broadcastEntityEvent(this, EntityEvent.TAMING_SUCCEEDED);
                  } else {
-@@ -280,6 +293,7 @@ public class Parrot extends ShoulderRidingEntity {
+@@ -280,6 +296,7 @@ public class Parrot extends ShoulderRidingEntity {
  
              return InteractionResult.SUCCESS;
          } else if (!itemStack.is(ItemTags.PARROT_POISONOUS_FOOD)) {
@@ -88,7 +101,7 @@ index 58bb6b8fa561033f0083cd405cedb75826cfc5d9..313d803df71d608427c7ef693ade5dea
              if (!this.isFlying() && this.isTame() && this.isOwnedBy(player)) {
                  if (!this.level().isClientSide()) {
                      this.setOrderedToSit(!this.isOrderedToSit());
-@@ -300,10 +314,19 @@ public class Parrot extends ShoulderRidingEntity {
+@@ -300,10 +317,19 @@ public class Parrot extends ShoulderRidingEntity {
          }
      }
  
@@ -109,7 +122,7 @@ index 58bb6b8fa561033f0083cd405cedb75826cfc5d9..313d803df71d608427c7ef693ade5dea
  
      public static boolean checkParrotSpawnRules(
          final EntityType<Parrot> type, final LevelAccessor level, final EntitySpawnReason spawnReason, final BlockPos pos, final RandomSource random
-@@ -317,12 +340,15 @@ public class Parrot extends ShoulderRidingEntity {
+@@ -317,12 +343,15 @@ public class Parrot extends ShoulderRidingEntity {
  
      @Override
      public boolean canMate(final Animal partner) {
@@ -127,6 +140,20 @@ index 58bb6b8fa561033f0083cd405cedb75826cfc5d9..313d803df71d608427c7ef693ade5dea
      }
  
      @Override
+@@ -453,7 +482,12 @@ public class Parrot extends ShoulderRidingEntity {
+ 
+     @Override
+     protected void readAdditionalSaveData(final ValueInput input) {
+-        super.readAdditionalSaveData(input);
++        this.carpetLoadingAge = input.getIntOr("Age", 0) != 0;
++        try {
++            super.readAdditionalSaveData(input);
++        } finally {
++            this.carpetLoadingAge = false;
++        }
+         this.setVariant(input.read("Variant", Parrot.Variant.LEGACY_CODEC).orElse(Parrot.Variant.DEFAULT));
+     }
+ 
 diff --git a/net/minecraft/world/entity/animal/sheep/Sheep.java b/net/minecraft/world/entity/animal/sheep/Sheep.java
 index 450bdc5fab3b4e2fd9007595b339327adebbca60..6bef835b4257603b4c3b2a8b5d26454e61a7dda9 100644
 --- a/net/minecraft/world/entity/animal/sheep/Sheep.java

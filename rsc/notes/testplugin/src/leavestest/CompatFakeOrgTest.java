@@ -1,0 +1,214 @@
+package leavestest;
+
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.HopperBlockEntity;
+import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.level.storage.TagValueInput;
+import org.bukkit.Bukkit;
+import org.leavesmc.leaves.carpet.CarpetOrgGameplay;
+import org.leavesmc.leaves.carpet.CarpetOrgShulker;
+import org.leavesmc.leaves.util.ItemOverstackUtils;
+
+final class CompatFakeOrgTest {
+    private final PhaseOneTest rules;
+
+    CompatFakeOrgTest(PhaseOneTest rules) { this.rules = rules; }
+
+    void run() throws Exception {
+        var server = MinecraftServer.getServer();
+        var level = server.overworld();
+        var pos = new BlockPos(7, 224, 7);
+        var player = PhaseTwoPlayer.create(level, "CFOrg", pos);
+        try {
+            var source = player.createCommandSourceStack();
+            var commands = server.getCommands().getDispatcher().getRoot();
+            for (boolean enabled : new boolean[] { false, true }) {
+                rules.set("openSeedPermission", enabled);
+                rules.set("openGameRulePermission", enabled);
+                check(commands.getChild("seed").canUse(source) == enabled, "seed " + enabled);
+                check(commands.getChild("gamerule").canUse(source) == enabled, "gamerule " + enabled);
+                rules.set("maxBlockPlaceDistance", enabled ? 9.5D : -1.0D);
+                rules.set("maxBlockPlaceDistanceReferToEntity", enabled);
+                check((player.blockInteractionRange() == 9.5D) == enabled && (player.entityInteractionRange() == 9.5D) == enabled, "reach " + enabled);
+                rules.set("softDeepslate", enabled);
+                rules.set("softObsidian", enabled);
+                rules.set("softOres", enabled);
+                rules.set("softNetherite", enabled);
+                check((Blocks.DEEPSLATE_DIAMOND_ORE.defaultBlockState().getDestroySpeed(level, pos) == Blocks.STONE.defaultDestroyTime()) == enabled, "deepslate " + enabled);
+                check((Blocks.CRYING_OBSIDIAN.defaultBlockState().getDestroySpeed(level, pos) == Blocks.END_STONE.defaultDestroyTime()) == enabled, "obsidian " + enabled);
+                check((Blocks.ANCIENT_DEBRIS.defaultBlockState().getDestroySpeed(level, pos) == Blocks.ANCIENT_DEBRIS.defaultDestroyTime() / 18) == enabled, "debris " + enabled);
+                rules.set("damageEnchantmentCompatible", enabled);
+                rules.set("protectionEnchantmentCompatible", enabled);
+                var registry = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+                var sharpness = registry.getOrThrow(Enchantments.SHARPNESS);
+                check(Enchantment.areCompatible(sharpness, registry.getOrThrow(Enchantments.SMITE)) == enabled
+                    && !Enchantment.areCompatible(sharpness, sharpness), "damage enchantment " + enabled);
+                check(Enchantment.areCompatible(registry.getOrThrow(Enchantments.PROTECTION),
+                    registry.getOrThrow(Enchantments.FIRE_PROTECTION)) == enabled, "protection " + enabled);
+                rules.set("channelingIgnoreConditions", enabled ? "ignore_weather_and_sky" : "false");
+                check(!CarpetOrgGameplay.channelingIgnoresSky() && !CarpetOrgGameplay.channelingIgnoresWeather(), "unscoped weather");
+                ScopedValue.where(CarpetOrgGameplay.CHANNELING_TRIDENT, true).run(() -> {
+                    check(CarpetOrgGameplay.channelingIgnoresSky() == enabled && CarpetOrgGameplay.channelingIgnoresWeather() == enabled, "channeling");
+                });
+            }
+            shulkers(player);
+            items(player);
+            Bukkit.getLogger().info("[FAKE] PASS Org permissions, reach, hardness, enchantment compatibility and scoped channeling");
+        } finally {
+            rules.set("openSeedPermission", false);
+            rules.set("openGameRulePermission", false);
+            rules.set("maxBlockPlaceDistance", -1.0D);
+            rules.set("maxBlockPlaceDistanceReferToEntity", false);
+            PhaseTwoPlayer.remove(player);
+        }
+    }
+
+    private void shulkers(ServerPlayer player) throws Exception {
+        var access = player.registryAccess();
+        var pos = player.blockPosition().immutable();
+        try {
+            rules.set("largeShulkerBox", true);
+            var block = new ShulkerBoxBlockEntity(pos, Blocks.SHULKER_BOX.defaultBlockState());
+            check(block.getContainerSize() == 54 && block.getSlotsForFace(net.minecraft.core.Direction.UP).length == 54, "large box");
+            block.setItem(53, new ItemStack(Items.GOLD_INGOT, 6));
+            var tag = block.saveWithoutMetadata(access);
+            var packed = new ItemStack(Items.SHULKER_BOX);
+            packed.applyComponents(block.collectComponents());
+            rules.set("largeShulkerBox", false);
+            var restored = new ShulkerBoxBlockEntity(pos, Blocks.SHULKER_BOX.defaultBlockState());
+            check(restored.getContainerSize() == 27, "default box");
+            restored.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, access, tag));
+            check(restored.getContainerSize() == 54 && restored.getItem(53).getCount() == 6, "restart block data");
+            var placed = new ShulkerBoxBlockEntity(pos, Blocks.SHULKER_BOX.defaultBlockState());
+            placed.applyComponentsFromItemStack(packed);
+            check(placed.getContainerSize() == 54 && placed.getItem(53).getCount() == 6, "restart item data");
+
+            rules.set("stackableShulkerBoxes", "false");
+            rules.set("shulkerBoxStackable", true);
+            var empty = new ItemStack(Items.SHULKER_BOX);
+            check(empty.getMaxStackSize() == 64 && packed.getMaxStackSize() == 1, "empty only stacking");
+            var single = new SimpleContainer(1);
+            check(HopperBlockEntity.addItem(null, single, empty.copyWithCount(3), null).getCount() == 2
+                && single.getItem(0).getCount() == 1 && AbstractContainerMenu.getRedstoneSignalFromContainer(single) == 15,
+                "ORG hopper and comparator");
+            rules.set("stackableShulkerBoxes", "8");
+            check(empty.getMaxStackSize() == 8 && packed.getMaxStackSize() == 1, "Carpet stacking precedence");
+            var wire = ItemOverstackUtils.encodeMaxStackSize(empty.copy());
+            check(wire.get(DataComponents.MAX_STACK_SIZE) == 8, "wire limit");
+            var decoded = ItemOverstackUtils.decodeMaxStackSize(wire);
+            check(decoded.get(DataComponents.MAX_STACK_SIZE) == 1 && decoded.getMaxStackSize() == 8 && !decoded.has(DataComponents.CUSTOM_DATA), "wire cleanup");
+
+            player.setItemInHand(InteractionHand.MAIN_HAND, packed);
+            rules.set("quickShulker", true);
+            check(CarpetOrgShulker.open(player, packed, null), "quick box");
+            var menu = player.containerMenu;
+            check(menu.getType() == MenuType.GENERIC_9x6 && menu.slots.size() == 90, "large quick menu");
+            menu.clicked(81, 0, ContainerInput.PICKUP, player);
+            check(menu.getCarried().isEmpty() && player.getMainHandItem() == packed, "menu source locked");
+            menu.clicked(53, 0, ContainerInput.QUICK_MOVE, player);
+            player.closeContainer();
+            check(player.getInventory().countItem(Items.GOLD_INGOT) == 6 && packed.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).size() == 0, "high slot transfer");
+            Bukkit.getLogger().info("[FAKE] PASS shulker NBT and component migration, stack rules, hopper, comparator, network limit and protected quick menu");
+        } finally {
+            player.closeContainer();
+            player.getInventory().clearContent();
+            rules.set("largeShulkerBox", false);
+            rules.set("quickShulker", false);
+            rules.set("stackableShulkerBoxes", "false");
+            rules.set("shulkerBoxStackable", false);
+        }
+    }
+
+    private void items(ServerPlayer player) throws Exception {
+        var level = player.level();
+        var inventory = player.getInventory();
+        inventory.clearContent();
+        try {
+            rules.set("forceRestock", true);
+            inventory.setItem(0, new ItemStack(Items.APPLE, 61));
+            inventory.setItem(11, new ItemStack(Items.APPLE, 7));
+            CarpetOrgGameplay.tick(player);
+            check(inventory.getItem(0).getCount() == 64 && inventory.getItem(11).getCount() == 4, "hotbar restock");
+
+            rules.set("noToolBreak", true);
+            var tool = new ItemStack(Items.DIAMOND_PICKAXE);
+            tool.enchant(level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.MENDING), 1);
+            tool.setDamageValue(tool.getMaxDamage() - 1);
+            player.setItemInHand(InteractionHand.MAIN_HAND, tool);
+            check(CarpetOrgGameplay.withTool(player, tool, () -> player.getMainHandItem().isEmpty())
+                && player.getMainHandItem() == tool, "scoped fragile mending tool");
+            rules.set("blockDropsDirectlyEnterInventory", "custom");
+            var drop = new ItemEntity(level, player.getX(), player.getY(), player.getZ(), new ItemStack(Items.IRON_INGOT, 3));
+            check(!CarpetOrgGameplay.collectDrop(player, drop), "disabled personal pickup");
+            player.getBukkitEntity().getPersistentDataContainer().set(new org.bukkit.NamespacedKey("leaves", "carpet_org_blockdropsdirectlyenterinventory"),
+                org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1);
+            check(CarpetOrgGameplay.collectDrop(player, drop) && drop.isRemoved() && inventory.countItem(Items.IRON_INGOT) == 3, "personal drop route");
+
+            rules.set("itemPickupRangeExpand", 4);
+            rules.set("itemPickupRangeExpandPlayerControl", true);
+            var pickup = new ItemEntity(level, player.getX() + 3, player.getY(), player.getZ(), new ItemStack(Items.COPPER_INGOT));
+            check(level.addFreshEntity(pickup), "temporary drop");
+            try {
+                CarpetOrgGameplay.expandPickup(player, player.getBoundingBox());
+                check(!pickup.isRemoved(), "personal pickup control");
+                rules.set("itemPickupRangeExpandPlayerControl", false);
+                CarpetOrgGameplay.expandPickup(player, player.getBoundingBox());
+                check(pickup.isRemoved() && inventory.countItem(Items.COPPER_INGOT) == 1, "expanded pickup");
+            } finally {
+                if (!pickup.isRemoved()) pickup.discard();
+            }
+
+            inventory.clearContent();
+            rules.set("betterTotemOfUndying", "inventory");
+            inventory.setItem(12, new ItemStack(Items.TOTEM_OF_UNDYING));
+            var pending = CarpetOrgGameplay.findInventoryDeathProtection(player);
+            inventory.setItem(12, new ItemStack(Items.DIAMOND));
+            check(pending != null && !pending.consume().getAsBoolean() && inventory.getItem(12).is(Items.DIAMOND), "resurrection change veto");
+            var box = new ItemStack(Items.SHULKER_BOX);
+            box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(new ItemStack(Items.TOTEM_OF_UNDYING), new ItemStack(Items.APPLE))));
+            inventory.setItem(10, box);
+            check(CarpetOrgGameplay.findInventoryDeathProtection(player) == null, "box disabled");
+            rules.set("betterTotemOfUndying", "inventory_with_shulker_box");
+            rules.set("totemOfUndyingInvincibleTime", true);
+            player.setHealth(3);
+            player.setInvulnerableTime(0);
+            player.hurtServer(level, player.damageSources().generic(), 20F);
+            var contents = box.get(DataComponents.CONTAINER);
+            check(player.isAlive() && player.getHealth() == 1 && player.hasEffect(MobEffects.RESISTANCE)
+                && contents != null && contents.itemCopies().allMatch(item -> item.isEmpty() || item.is(Items.APPLE)), "inventory totem");
+            Bukkit.getLogger().info("[FAKE] PASS Org hotbar, fragile tools, pickup preference, drop routing and inventory totem");
+        } finally {
+            rules.set("noToolBreak", false);
+            rules.set("betterTotemOfUndying", "vanilla");
+            rules.set("totemOfUndyingInvincibleTime", false);
+            rules.set("forceRestock", false);
+            rules.set("blockDropsDirectlyEnterInventory", "false");
+            rules.set("itemPickupRangeExpand", 0);
+            rules.set("itemPickupRangeExpandPlayerControl", false);
+            inventory.clearContent();
+        }
+    }
+
+    private static void check(boolean passed, String detail) {
+        if (!passed) throw new AssertionError("Carpet Org " + detail);
+    }
+}

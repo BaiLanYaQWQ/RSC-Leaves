@@ -9,8 +9,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class TestPlugin extends JavaPlugin {
+    private CompatApiTest apiTest;
+
+    @Override
+    public void onDisable() {
+        if (apiTest != null) apiTest.disabled();
+    }
+
     @Override
     public void onEnable() {
+        if (Boolean.getBoolean("carpet.testWire")) {
+            apiTest = new CompatApiTest(this);
+            apiTest.start();
+        }
         Bukkit.getPluginManager().registerEvents(new CarpetTest(), this);
         // LivingEntity.isPushable() requires an entity-ticking chunk even on an empty server.
         var spawn = Boolean.getBoolean("carpet.phase1.test") ? Bukkit.getWorlds().getFirst().getSpawnLocation().getChunk() : null;

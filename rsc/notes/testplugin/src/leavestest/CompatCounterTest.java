@@ -94,6 +94,8 @@ final class CompatCounterTest implements Listener, CommandSource {
             counters(player);
             Bukkit.getLogger().info("[COUNTER] PASS item and merged XP counters, HUD, unlimited drain, no-cost transfer, vetoes and carpet placement");
             new CompatCounterSpawnTest(this).run(player);
+            new CompatCounterBlocksTest(this).run(player);
+            new CompatCounterMobTest(this).run(player);
         } finally {
             HandlerList.unregisterAll(this);
             PhaseTwoPlayer.remove(player);

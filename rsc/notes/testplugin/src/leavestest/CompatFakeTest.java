@@ -97,6 +97,8 @@ final class CompatFakeTest implements Listener {
             new CompatFakePersistenceTest(rules).run();
             new CompatFakeOfflineTest(rules).run();
             new CompatFakeManagerTest(rules).run();
+            new CompatFakeActionTest(rules).run();
+            new CompatFakeOrgTest(rules).run();
             rules.set("commandPlayer", "ops");
             rules.set("fakePlayerPickUpController", "false");
             for (boolean enabled : List.of(false, true)) {

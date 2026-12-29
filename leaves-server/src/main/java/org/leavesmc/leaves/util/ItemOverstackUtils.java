@@ -11,6 +11,7 @@ import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import org.jetbrains.annotations.NotNull;
 import org.leavesmc.leaves.LeavesConfig;
+import org.leavesmc.leaves.carpet.CarpetOrgShulker;
 
 import java.util.List;
 import java.util.Objects;
@@ -61,13 +62,13 @@ public class ItemOverstackUtils {
 
     public static int getRealItemStackMaxCount(ItemStack stack) {
         CompoundTag nbt = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
-        return nbt.getInt("Leaves.RealStackSize").orElse(stack.getMaxStackSize());
+        return nbt.getInt("Leaves.RealStackSize").orElse(stack.getOrDefault(DataComponents.MAX_STACK_SIZE, 1));
     }
 
     public static ItemStack encodeMaxStackSize(ItemStack itemStack) {
         int realMaxStackSize = getRealItemStackMaxCount(itemStack);
         int modifiedMaxStackSize = getNetworkMaxCount(itemStack);
-        if (itemStack.getMaxStackSize() != modifiedMaxStackSize) {
+        if (itemStack.getOrDefault(DataComponents.MAX_STACK_SIZE, 1) != modifiedMaxStackSize) {
             itemStack.set(DataComponents.MAX_STACK_SIZE, modifiedMaxStackSize);
             CompoundTag nbt = itemStack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
             nbt.putInt("Leaves.RealStackSize", realMaxStackSize);
@@ -78,7 +79,7 @@ public class ItemOverstackUtils {
 
     public static ItemStack decodeMaxStackSize(ItemStack itemStack) {
         int realMaxStackSize = getRealItemStackMaxCount(itemStack);
-        if (itemStack.getMaxStackSize() != realMaxStackSize) {
+        if (itemStack.getOrDefault(DataComponents.MAX_STACK_SIZE, 1) != realMaxStackSize) {
             itemStack.set(DataComponents.MAX_STACK_SIZE, realMaxStackSize);
             CompoundTag nbt = itemStack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
             nbt.remove("Leaves.RealStackSize");
@@ -138,10 +139,12 @@ public class ItemOverstackUtils {
                 return false;
             }
 
+            // Carpet stack limits use the native merge path, including Bukkit merge cancellation.
+            if (CarpetOrgShulker.configured() && isEmpty(selfStack)) return false;
             ItemStack otherStack = other.getItem();
             if (selfStack.getItem() == otherStack.getItem()
                 && checkItems(selfStack, otherStack)
-                && selfStack.getCount() != org.leavesmc.leaves.LeavesConfig.modify.shulkerBox.stackableShulkerBoxes) {
+                && selfStack.getCount() < org.leavesmc.leaves.LeavesConfig.modify.shulkerBox.stackableShulkerBoxes) {
                 int amount = Math.min(otherStack.getCount(), org.leavesmc.leaves.LeavesConfig.modify.shulkerBox.stackableShulkerBoxes - selfStack.getCount());
 
                 selfStack.grow(amount);
@@ -165,6 +168,7 @@ public class ItemOverstackUtils {
         public int getMaxServerStackCount(ItemStack stack) {
             if (stack.getItem() instanceof BlockItem bi &&
                 bi.getBlock() instanceof ShulkerBoxBlock && (LeavesConfig.modify.shulkerBox.sameNbtStackable || isEmpty(stack))) {
+                if (CarpetOrgShulker.configured() && isEmpty(stack)) return stack.getMaxStackSize();
                 return LeavesConfig.modify.shulkerBox.stackableShulkerBoxes;
             }
             return -1;

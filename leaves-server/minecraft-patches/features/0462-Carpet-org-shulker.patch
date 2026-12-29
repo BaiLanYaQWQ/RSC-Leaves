@@ -1,0 +1,277 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 13:56:00 +0800
+Subject: [PATCH] Carpet shulker menus, stacking and storage
+
+Adapted from Lophine Carpet Org for Leaves 26.3.
+
+diff --git a/net/minecraft/server/level/ServerPlayerGameMode.java b/net/minecraft/server/level/ServerPlayerGameMode.java
+index dabfc0ddea019c4cb4f5c3c9745207023599bdf4..62c0b16940bee6a9eb8166881ac019be56c72df5 100644
+--- a/net/minecraft/server/level/ServerPlayerGameMode.java
++++ b/net/minecraft/server/level/ServerPlayerGameMode.java
+@@ -531,6 +531,7 @@ public class ServerPlayerGameMode {
+         int oldCount = itemStack.getCount();
+         int oldDamage = itemStack.getDamageValue();
+         final ItemStack stackBeforeUse = itemStack.copy(); // Paper - Store stack before use for interact prediction check
++        if (org.leavesmc.leaves.carpet.CarpetOrgShulker.open(player, itemStack, null)) return InteractionResult.SUCCESS;
+         InteractionResult result = itemStack.use(level, player, hand);
+         ItemStack resultStack;
+         if (result instanceof InteractionResult.Success success) {
+diff --git a/net/minecraft/world/inventory/AbstractContainerMenu.java b/net/minecraft/world/inventory/AbstractContainerMenu.java
+index 3c9c5c09256d4a5f0681011944f61c80969e0a85..a31c73e97925570699db59cef6cfa3d3277efc65 100644
+--- a/net/minecraft/world/inventory/AbstractContainerMenu.java
++++ b/net/minecraft/world/inventory/AbstractContainerMenu.java
+@@ -410,6 +410,10 @@ public abstract class AbstractContainerMenu {
+     private void doClick(final int slotIndex, final int buttonNum, final ContainerInput containerInput, final Player player) {
+         Inventory inventory = player.getInventory();
+         if (!doClickCheck(slotIndex, buttonNum, containerInput, player)) return; // Leaves - doClick check
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.quickShulker && slotIndex >= 0 && slotIndex < this.slots.size()
++            && containerInput == ContainerInput.PICKUP && buttonNum == 1 && this.getCarried().isEmpty()
++            && player instanceof net.minecraft.server.level.ServerPlayer viewer
++            && org.leavesmc.leaves.carpet.CarpetOrgShulker.open(viewer, this.slots.get(slotIndex).getItem(), this.slots.get(slotIndex))) return;
+         if (containerInput == ContainerInput.QUICK_CRAFT) {
+             int expectedStatus = this.quickcraftStatus;
+             this.quickcraftStatus = getQuickcraftHeader(buttonNum);
+@@ -935,12 +939,15 @@ public abstract class AbstractContainerMenu {
+     }
+ 
+     public static int getRedstoneSignalFromContainer(final @Nullable Container container) {
++        if (org.leavesmc.leaves.carpet.CarpetOrgShulker.guard()) {
++            return org.leavesmc.leaves.carpet.CarpetOrgShulker.withoutOrgStacking(() -> getRedstoneSignalFromContainer(container));
++        }
+         if (container == null) {
+             return Redstone.SIGNAL_MIN;
+         }
+ 
+         float totalPercent = 0.0F;
+-        if (org.leavesmc.leaves.LeavesConfig.performance.sleepingBlockEntity && container instanceof org.leavesmc.leaves.lithium.api.inventory.LithiumInventory optimizedInventory) return org.leavesmc.leaves.lithium.common.hopper.InventoryHelper.getLithiumStackList(optimizedInventory).getSignalStrength(container); // Leaves - Lithium Sleeping Block Entity
++        if (!org.leavesmc.leaves.carpet.CarpetOrgShulker.configured() && org.leavesmc.leaves.LeavesConfig.performance.sleepingBlockEntity && container instanceof org.leavesmc.leaves.lithium.api.inventory.LithiumInventory optimizedInventory) return org.leavesmc.leaves.lithium.common.hopper.InventoryHelper.getLithiumStackList(optimizedInventory).getSignalStrength(container); // Leaves - Lithium Sleeping Block Entity
+ 
+         for (int i = 0; i < container.getContainerSize(); i++) {
+             ItemStack itemStack = container.getItem(i);
+diff --git a/net/minecraft/world/inventory/ShulkerBoxMenu.java b/net/minecraft/world/inventory/ShulkerBoxMenu.java
+index cb4c8e1f42511ed91ab0fdffddd45b85da0457d8..ba254a46e0f724caa634c915535a0f9e6ef52e75 100644
+--- a/net/minecraft/world/inventory/ShulkerBoxMenu.java
++++ b/net/minecraft/world/inventory/ShulkerBoxMenu.java
+@@ -30,25 +30,25 @@ public class ShulkerBoxMenu extends AbstractContainerMenu {
+     // CraftBukkit end
+ 
+     public ShulkerBoxMenu(final int containerId, final Inventory inventory) {
+-        this(containerId, inventory, new SimpleContainer(27));
++        this(containerId, inventory, new SimpleContainer(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.largeShulkerBox ? 54 : 27));
+     }
+ 
+     public ShulkerBoxMenu(final int containerId, final Inventory inventory, final Container container) {
+-        super(MenuType.SHULKER_BOX, containerId);
+-        checkContainerSize(container, 27);
++        super(container.getContainerSize() == 54 ? MenuType.GENERIC_9x6 : MenuType.SHULKER_BOX, containerId);
++        checkContainerSize(container, container.getContainerSize() == 54 ? 54 : 27);
+         this.container = container;
+         this.inventory = inventory; // CraftBukkit
+         // container.startOpen(inventory.player); // Paper - don't startOpen until menu actually opens
+-        int rows = 3;
++        int rows = container.getContainerSize() == 54 ? 6 : 3;
+         int columns = 9;
+ 
+-        for (int y = 0; y < 3; y++) {
++        for (int y = 0; y < rows; y++) {
+             for (int x = 0; x < 9; x++) {
+                 this.addSlot(new ShulkerBoxSlot(container, x + y * 9, 8 + x * 18, 18 + y * 18));
+             }
+         }
+ 
+-        this.addStandardInventorySlots(inventory, 8, 84);
++        this.addStandardInventorySlots(inventory, 8, rows == 6 ? 139 : 84);
+     }
+ 
+     @Override
+diff --git a/net/minecraft/world/item/Item.java b/net/minecraft/world/item/Item.java
+index 9e62b7796ab2cb3d8aad5f850018c7e7c771f944..5cbc36c4e6606fd8aa237fcf8d29096803307bd2 100644
+--- a/net/minecraft/world/item/Item.java
++++ b/net/minecraft/world/item/Item.java
+@@ -254,12 +254,14 @@ public class Item implements ItemLike, FeatureElement {
+     }
+ 
+     public boolean overrideStackedOnOther(final ItemStack self, final Slot slot, final ClickAction clickAction, final Player player) {
++        if (org.leavesmc.leaves.carpet.CarpetOrgShulker.stackedOnOther(self, slot, clickAction, player)) return true;
+         return false;
+     }
+ 
+     public boolean overrideOtherStackedOnMe(
+         final ItemStack self, final ItemStack other, final Slot slot, final ClickAction clickAction, final Player player, final SlotAccess carriedItem
+     ) {
++        if (org.leavesmc.leaves.carpet.CarpetOrgShulker.otherStackedOnMe(self, other, slot, clickAction, player, carriedItem)) return true;
+         return false;
+     }
+ 
+diff --git a/net/minecraft/world/item/ItemInstance.java b/net/minecraft/world/item/ItemInstance.java
+index 9ca967093bc4b355ce5cec3f43798bb8bbcd194f..074fff67a6610c66b6eeb36114d6eb3fdd474aa2 100644
+--- a/net/minecraft/world/item/ItemInstance.java
++++ b/net/minecraft/world/item/ItemInstance.java
+@@ -12,6 +12,12 @@ public interface ItemInstance extends TypedInstance<Item>, DataComponentGetter {
+     int count();
+ 
+     default int getMaxStackSize() {
+-        return this.getOrDefault(DataComponents.MAX_STACK_SIZE, 1);
++        int ordinary = this.getOrDefault(DataComponents.MAX_STACK_SIZE, 1);
++        if (this instanceof ItemStack stack && stack.getItem() instanceof BlockItem block
++                && block.getBlock() instanceof net.minecraft.world.level.block.ShulkerBoxBlock
++                && org.leavesmc.leaves.carpet.CarpetOrgShulker.configured()) {
++            return org.leavesmc.leaves.carpet.CarpetOrgShulker.limit(stack, ordinary);
++        }
++        return ordinary;
+     }
+ }
+diff --git a/net/minecraft/world/item/ItemStack.java b/net/minecraft/world/item/ItemStack.java
+index cdfc0f0e7bf0206a02da85591907477d3ce5c00e..2e3a1e079340e44991a43abf8c0454b2beaf0fe1 100644
+--- a/net/minecraft/world/item/ItemStack.java
++++ b/net/minecraft/world/item/ItemStack.java
+@@ -1373,6 +1373,7 @@ public final class ItemStack implements DataComponentHolder, ItemInstance, Chang
+     }
+ 
+     public void limitSize(final int maxStackSize) {
++        if (org.leavesmc.leaves.carpet.CarpetOrgShulker.retainStack(this)) return;
+         if (!this.isEmpty() && this.getCount() > maxStackSize) {
+             this.setCount(maxStackSize);
+         }
+diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+index e4b826bffe1d333537fdfaef14580f3a0060780e..0f0e9559b4b85c27e33521a363634703219977ed 100644
+--- a/net/minecraft/world/level/block/entity/HopperBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+@@ -161,6 +161,10 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+     }
+ 
+     public static void pushItemsTick(final Level level, final BlockPos pos, final BlockState state, final HopperBlockEntity entity) {
++        if (org.leavesmc.leaves.carpet.CarpetOrgShulker.guard()) {
++            org.leavesmc.leaves.carpet.CarpetOrgShulker.withoutOrgStacking(() -> pushItemsTick(level, pos, state, entity));
++            return;
++        }
+         entity.cooldownTime--;
+         entity.tickedGameTime = level.getGameTime();
+         if (!entity.isOnCooldown()) {
+@@ -215,6 +219,9 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+     private static boolean tryMoveItems(
+         final Level level, final BlockPos pos, final BlockState state, final HopperBlockEntity entity, final BooleanSupplier action
+     ) {
++        if (org.leavesmc.leaves.carpet.CarpetOrgShulker.guard()) {
++            return org.leavesmc.leaves.carpet.CarpetOrgShulker.withoutOrgStacking(() -> tryMoveItems(level, pos, state, entity, action));
++        }
+         if (level.isClientSide()) {
+             return false;
+         }
+@@ -504,6 +511,9 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+     // Paper end - Perf: Optimize Hoppers
+ 
+     private static boolean ejectItems(final Level level, final BlockPos blockPos, final HopperBlockEntity self) {
++        if (org.leavesmc.leaves.carpet.CarpetOrgShulker.guard()) {
++            return org.leavesmc.leaves.carpet.CarpetOrgShulker.withoutOrgStacking(() -> ejectItems(level, blockPos, self));
++        }
+         // Leaves start - hopper counter
+         if (org.leavesmc.leaves.util.HopperCounter.isEnabled()) {
+             if (woolHopperCounter(level, blockPos, level.getBlockState(blockPos), HopperBlockEntity.getContainerAt(level, blockPos))) {
+@@ -635,6 +645,9 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+     }
+ 
+     public static boolean suckInItems(final Level level, final Hopper hopper) {
++        if (org.leavesmc.leaves.carpet.CarpetOrgShulker.guard()) {
++            return org.leavesmc.leaves.carpet.CarpetOrgShulker.withoutOrgStacking(() -> suckInItems(level, hopper));
++        }
+         BlockPos blockPos = BlockPos.containing(hopper.getLevelX(), hopper.getLevelY() + 1.0, hopper.getLevelZ());
+         BlockState blockState = level.getBlockState(blockPos);
+         Container container = org.leavesmc.leaves.LeavesConfig.performance.sleepingBlockEntity ? getExtractInventory(level, hopper, blockPos, blockState) : getSourceContainer(level, hopper, blockPos, blockState); // Leaves - Lithium Sleeping Block Entity
+@@ -685,6 +698,9 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+     }
+ 
+     public static boolean addItem(final Container container, final ItemEntity entity) {
++        if (org.leavesmc.leaves.carpet.CarpetOrgShulker.guard()) {
++            return org.leavesmc.leaves.carpet.CarpetOrgShulker.withoutOrgStacking(() -> addItem(container, entity));
++        }
+         if (org.leavesmc.leaves.LeavesConfig.modify.hopperCounter.unlimitedSpeed && org.leavesmc.leaves.util.HopperCounter.isEnabled() && entity.isRemoved()) return false; // Leaves - Wool hopper counter
+         boolean changed = false;
+         // CraftBukkit start
+@@ -698,7 +714,16 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+         // CraftBukkit end
+         } // Paper - Perf: Optimize Hoppers
+         ItemStack copy = entity.getItem().copy();
+-        ItemStack result = addItem(null, container, copy, null);
++        ItemStack result;
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.shulkerBoxStackable && org.leavesmc.leaves.carpet.CarpetOrgShulker.emptyBox(copy) && copy.getCount() > copy.getMaxStackSize()) {
++            ItemStack one = copy.split(copy.getMaxStackSize());
++            ItemStack remainder = addItem(null, container, one, null);
++            copy.grow(remainder.getCount());
++            changed = copy.getCount() != entity.getItem().getCount();
++            result = copy;
++        } else {
++            result = addItem(null, container, copy, null);
++        }
+         if (result.isEmpty()) {
+             changed = true;
+             if (!entity.isRemoved()) org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removed(entity, "hopper");
+@@ -712,6 +737,10 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+     }
+ 
+     public static ItemStack addItem(final @Nullable Container from, final Container container, ItemStack itemStack, final @Nullable Direction direction) {
++        if (org.leavesmc.leaves.carpet.CarpetOrgShulker.guard()) {
++            ItemStack stack = itemStack;
++            return org.leavesmc.leaves.carpet.CarpetOrgShulker.withoutOrgStacking(() -> addItem(from, container, stack, direction));
++        }
+         if (container instanceof WorldlyContainer worldly && direction != null) {
+             int[] slots = worldly.getSlotsForFace(direction);
+ 
+diff --git a/net/minecraft/world/level/block/entity/ShulkerBoxBlockEntity.java b/net/minecraft/world/level/block/entity/ShulkerBoxBlockEntity.java
+index 7f7bd8964940974aadefdf52e58c4957b1e94b98..90fba96c3869f57a1c4b2393bbc0efb46a0b47a9 100644
+--- a/net/minecraft/world/level/block/entity/ShulkerBoxBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/ShulkerBoxBlockEntity.java
+@@ -40,9 +40,10 @@ public class ShulkerBoxBlockEntity extends RandomizableContainerBlockEntity impl
+     public static final int OPENING_TICK_LENGTH = 10;
+     public static final float MAX_LID_HEIGHT = 0.5F;
+     public static final float MAX_LID_ROTATION = 270.0F;
++    private static final int[] LARGE_SLOTS = IntStream.range(0, 54).toArray();
+     private static final int[] SLOTS = IntStream.range(0, 27).toArray();
+     private static final Component DEFAULT_NAME = Component.translatable("container.shulkerBox");
+-    private NonNullList<ItemStack> itemStacks = NonNullList.withSize(27, ItemStack.EMPTY);
++    private NonNullList<ItemStack> itemStacks = NonNullList.withSize(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.largeShulkerBox ? 54 : 27, ItemStack.EMPTY);
+     private int openCount;
+     private ShulkerBoxBlockEntity.AnimationStatus animationStatus = ShulkerBoxBlockEntity.AnimationStatus.CLOSED;
+     private float progress;
+@@ -267,10 +268,29 @@ public class ShulkerBoxBlockEntity extends RandomizableContainerBlockEntity impl
+     }
+ 
+     public void loadFromTag(final ValueInput input) {
+-        this.itemStacks = NonNullList.withSize(this.getContainerSize(), ItemStack.EMPTY);
++        // Read all slots before choosing a capacity. A previous boot may have used large boxes.
++        var loaded = NonNullList.withSize(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.largeShulkerBox ? 54 : 27, ItemStack.EMPTY);
+         if (!this.tryLoadLootTable(input)) {
+-            ContainerHelper.loadAllItems(input, this.itemStacks);
++            for (var item : input.listOrEmpty("Items", net.minecraft.world.ItemStackWithSlot.CODEC)) {
++                if (!item.isValidInContainer(54)) continue;
++                if (item.slot() >= loaded.size()) {
++                    var expanded = NonNullList.withSize(54, ItemStack.EMPTY);
++                    java.util.Collections.copy(expanded, loaded);
++                    loaded = expanded;
++                }
++                loaded.set(item.slot(), item.stack());
++            }
++        }
++        this.setItems(loaded);
++    }
++
++    @Override
++    protected void applyImplicitComponents(final net.minecraft.core.component.DataComponentGetter components) {
++        var contents = components.get(net.minecraft.core.component.DataComponents.CONTAINER);
++        if (this.itemStacks.size() < 54 && contents != null && contents.size() > 27) {
++            this.setItems(NonNullList.withSize(54, ItemStack.EMPTY));
+         }
++        super.applyImplicitComponents(components);
+     }
+ 
+     @Override
+@@ -286,7 +306,7 @@ public class ShulkerBoxBlockEntity extends RandomizableContainerBlockEntity impl
+ 
+     @Override
+     public int[] getSlotsForFace(final Direction direction) {
+-        return SLOTS;
++        return this.getContainerSize() == 54 ? LARGE_SLOTS : SLOTS;
+     }
+ 
+     @Override

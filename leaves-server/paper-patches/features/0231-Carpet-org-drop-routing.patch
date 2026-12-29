@@ -1,0 +1,20 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 13:56:00 +0800
+Subject: [PATCH] Carpet Org drop routing after Bukkit events
+
+Adapted from Lophine Carpet Org for Leaves 26.3.
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java b/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java
+index 745b0bd283e3db60352ecd0bcddbe5556385a0a9..4bb2b7cce7aa4fa3b9a853650fa9f363f9ffa004 100644
+--- a/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java
++++ b/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java
+@@ -555,6 +555,8 @@ public class CraftEventFactory {
+             for (Item bukkit : list) {
+                 if (!bukkit.isValid()) {
+                     Entity item = ((org.bukkit.craftbukkit.entity.CraftItem) bukkit).getHandle();
++                    // Leaves - honor the final, uncancelled plugin drop list before routing Carpet drops.
++                    if (item instanceof ItemEntity drop && org.leavesmc.leaves.carpet.CarpetOrgGameplay.collectDrop(player, drop)) continue;
+                     item.level().addFreshEntity(item);
+                 }
+             }

@@ -1,0 +1,126 @@
+package leavestest;
+
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.Vec3;
+import org.bukkit.Bukkit;
+import org.leavesmc.leaves.bot.ServerBot;
+import org.leavesmc.leaves.event.bot.BotRemoveEvent;
+
+import java.util.List;
+
+final class CompatFakeActionTest {
+    private final PhaseOneTest rules;
+    private final MinecraftServer server = MinecraftServer.getServer();
+    private ServerBot actor;
+
+    CompatFakeActionTest(PhaseOneTest rules) { this.rules = rules; }
+
+    void run() throws Exception {
+        var level = server.overworld();
+        var viewer = PhaseTwoPlayer.create(level, "CFRecipe", new BlockPos(7, 224, 7));
+        try {
+            check(server.getCommands().getDispatcher().execute("player CFWorker spawn at 7 224 7 facing 0 0 in minecraft:overworld in survival",
+                server.createCommandSourceStack().withSuppressedOutput()) == 1, "actor");
+            actor = server.getBotList().getBotByName("CFWorker");
+            rules.set("commandPlayerAction", "false");
+            check(command("craft one oak_log") == 0, "disabled");
+            rules.set("commandPlayerAction", "ops");
+            rules.set("fakePlayerMaxItemOperationCount", 1);
+            rules.set("fakePlayerActionKeepItem", true);
+            actor.getInventory().setItem(10, new ItemStack(Items.OAK_LOG, 4));
+            check(command("craft one oak_log") == 1, "recipe");
+            actor.carpetActions.tick();
+            check(actor.getInventory().getItem(10).getCount() == 3 && countOutput() == 4, "single operation per tick");
+            rules.set("fakePlayerMaxItemOperationCount", 3);
+            actor.carpetActions.tick();
+            check(actor.getInventory().getItem(10).getCount() == 1 && countOutput() == 12, "reserve last ingredient");
+            rules.set("fakePlayerActionKeepItem", false);
+            actor.carpetActions.tick();
+            check(actor.getInventory().getItem(10).isEmpty() && countOutput() == 16, "consume last ingredient");
+            var chest = new SimpleContainer(27);
+            actor.openMenu(new SimpleMenuProvider((id, inventory, ignored) -> ChestMenu.threeRows(id, inventory, chest), Component.literal("test")));
+            actor.getInventory().setItem(10, new ItemStack(Items.APPLE, 5));
+            actor.getInventory().setItem(11, new ItemStack(Items.STONE, 4));
+            check(command("fill apple false true") == 1, "fill command");
+            actor.carpetActions.tick();
+            check(chest.getItem(0).getCount() == 5 && actor.getInventory().getItem(10).isEmpty()
+                && actor.getInventory().getItem(11).getCount() == 4, "filtered container transfer");
+            check(command("empty apple") == 1, "empty command");
+            actor.carpetActions.tick();
+            check(chest.isEmpty() && actor.containerMenu == actor.inventoryMenu, "empty container");
+            for (var text : List.of("craft four minecraft:oak_planks", "craft nine iron_ingot",
+                    "craft inventory oak_log air air air", "trade 1", "trade 2 void_trade",
+                    "rename iron_sword \"Name 1\"", "enchanting iron_sword sharpness",
+                    "stonecutting item stone 1", "sorting stone or apple at 8 224 8 9 224 9",
+                    "librarian 8 224 8 specific mending max 30", "librarian 8 224 8 any low",
+                    "fishing", "stop")) {
+                check(command(text) == 1 && command("info") == 1, "action " + text);
+                String saved = actor.carpetActions.save();
+                actor.carpetActions.stop();
+                actor.carpetActions.load(saved);
+                check(actor.carpetActions.save().equals(saved), "persistent " + text);
+            }
+            actor.createPlayer = viewer.getUUID();
+            rules.set("quickSettingFakePlayerCraft", "sneaking");
+            rules.set("commandPlayerAction", "true");
+            rules.set("openFakePlayerInventory", false);
+            rules.set("openPlayerInventory", "false");
+            viewer.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.CRAFTING_TABLE));
+            viewer.interactOn(actor, InteractionHand.MAIN_HAND, Vec3.ZERO);
+            check(viewer.containerMenu == viewer.inventoryMenu, "quick recipe requires sneak");
+            viewer.setShiftKeyDown(true);
+            check(viewer.interactOn(actor, InteractionHand.MAIN_HAND, Vec3.ZERO) == InteractionResult.SUCCESS
+                && viewer.containerMenu instanceof CraftingMenu, "quick recipe");
+            var menu = viewer.containerMenu;
+            menu.getSlot(1).set(new ItemStack(Items.OAK_LOG));
+            menu.clicked(0, 0, ContainerInput.PICKUP, viewer);
+            check(menu.getCarried().isEmpty() && menu.getSlot(1).hasItem(), "recipe result protected");
+            viewer.closeContainer();
+            check(actor.carpetActions.get().kind().equals("craft_inventory")
+                && viewer.getInventory().getNonEquipmentItems().stream().anyMatch(stack -> stack.is(Items.OAK_LOG)), "close returns ingredients");
+            Bukkit.getLogger().info("[FAKE] PASS action permissions, craft output, reserve, limits, menu transfers, recipes and persisted action grammar");
+        } finally {
+            viewer.closeContainer();
+            PhaseTwoPlayer.remove(viewer);
+            if (actor != null) {
+                actor.closeContainer();
+                actor.getInventory().clearContent();
+                server.getBotList().removeBot(actor, BotRemoveEvent.RemoveReason.INTERNAL, null, false, false);
+                level.getEntitiesOfClass(ItemEntity.class, actor.getBoundingBox().inflate(2),
+                    drop -> drop.getItem().is(Items.OAK_PLANKS) || drop.getItem().is(Items.APPLE)).forEach(ItemEntity::discard);
+            }
+            rules.set("commandPlayerAction", "ops");
+            rules.set("quickSettingFakePlayerCraft", "false");
+        }
+    }
+
+    private int countOutput() {
+        return actor.level().getEntitiesOfClass(ItemEntity.class, actor.getBoundingBox().inflate(2),
+            item -> item.getItem().is(Items.OAK_PLANKS)).stream().mapToInt(item -> item.getItem().getCount()).sum();
+    }
+
+    private int command(String text) throws Exception {
+        try {
+            return server.getCommands().getDispatcher().execute("playerAction CFWorker " + text, server.createCommandSourceStack().withSuppressedOutput());
+        } catch (CommandSyntaxException rejected) {
+            return 0;
+        }
+    }
+
+    private static void check(boolean ok, String detail) {
+        if (!ok) throw new AssertionError("Carpet Org action " + detail);
+    }
+}
