@@ -114,7 +114,8 @@ public final class CarpetRuleChanges {
                 if (save) CarpetConfigLifecycle.save(binding, value);
                 if (apply) {
                     binding.apply(value);
-                    CarpetRuleObservers.changed(Map.of(name, old), cause);
+                    CarpetRuleObservers.changed(Map.of(name, old), cause,
+                        source instanceof net.minecraft.commands.CommandSourceStack stack ? stack : null);
                 }
             }
         }

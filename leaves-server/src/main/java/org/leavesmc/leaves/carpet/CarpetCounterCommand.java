@@ -103,7 +103,7 @@ public final class CarpetCounterCommand {
         return 0;
     }
 
-    // XP orbs do not trigger Lithium's item tracker. Wake already sleeping hoppers on rule changes.
+    // Inventory rules can change without a neighbor or item update. Discard both cached inventories before waking.
     public static void refresh() {
         if (!LeavesConfig.performance.sleepingBlockEntity) return;
         MinecraftServer server = MinecraftServer.getServer();
@@ -114,7 +114,7 @@ public final class CarpetCounterCommand {
                 var chunk = chunks.get(keys.nextLong());
                 if (chunk == null) continue;
                 for (var block : chunk.getBlockEntities().values()) {
-                    if (block instanceof HopperBlockEntity hopper && !hopper.isRemoved()) hopper.wakeUpNow();
+                    if (block instanceof HopperBlockEntity hopper && !hopper.isRemoved()) hopper.carpetInventoryRulesChanged();
                 }
             }
         }

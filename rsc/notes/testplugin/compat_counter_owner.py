@@ -3,6 +3,7 @@
 Run from a verification workspace with .verify/owner-test-only containing
 'disposable', language=en_us and explicit offline ops RuleOwner (4), RuleDeputy (2).
 Whitelist RuleGuest without granting operator rights. Start from the default ops rule.
+Use --observers to additionally test micro timing feedback and localized chest notices.
 """
 import json
 import re
@@ -14,6 +15,7 @@ from pathlib import Path
 from carpet_wire import read_tag
 
 port = int(sys.argv[1])
+observers = "--observers" in sys.argv[2:]
 world = Path('.verify')
 rule = 'carpetCommandPermissionLevel'
 ace = 'commandScriptACE'
@@ -44,6 +46,7 @@ class Client:
         self.mc = runpy.run_path(str(Path(__file__).with_name('batch2wire.py')))
         self.ids = self.mc['ids']
         self.request = 0
+        self.messages = []
         self.send('hello', {'420': 'owner-probe'})
         tags = self.packet('Rules')
         assert any(item['Rule'] == rule and item['Value'] == 'ops' for item in tags.values())
@@ -66,6 +69,8 @@ class Client:
                 raise RuntimeError(data.read(400))
             if packet == self.ids['CLIENTBOUND_KEEP_ALIVE']:
                 self.mc['send'](self.ids['SERVERBOUND_KEEP_ALIVE'], data.read())
+            if observers and packet == self.ids['CLIENTBOUND_SYSTEM_CHAT']:
+                self.messages.append(data.read())
             if packet != self.ids['CLIENTBOUND_CUSTOM_PAYLOAD'] or data.read(self.mc['read'](data)) != b'carpet:hello':
                 continue
             parsed = read_tag(data.read())
@@ -92,6 +97,36 @@ class Client:
     def close(self):
         self.mc['raw'].close()
         self.mc['conn'].close()
+
+
+def verify_observers(owner, deputy, guest):
+    expected = {'microTiming': 'false', 'microTimingTarget': 'marker_only', 'largeEnderChest': 'false'}
+    for key, value in {**expected, 'instantBlockUpdaterReintroduced': 'false', 'amsTranslationMode': 'client'}.items():
+        owner.query(value, value, key)
+    for player, locale in ((owner, 'en_us'), (deputy, 'zh_cn'), (guest, 'zh_tw')):
+        player.mc['send'](player.ids['SERVERBOUND_CLIENT_INFORMATION'], player.mc['client_info'](locale))
+        player.command(rule, player is not guest)
+        player.messages.clear()
+    try:
+        for key, new, text in (('microTiming', 'true', b'queued neighbor updates'),
+                               ('microTimingTarget', 'all', b'other than marker_only')):
+            owner.command(key + ' ' + new)
+            owner.command(key + ' ' + new)
+            owner.query(new, expected[key], key)
+            assert sum(text in msg for msg in owner.messages) == 1, (key, owner.messages)
+        owner.command('largeEnderChest true')
+        owner.command('largeEnderChest true')
+        owner.command('largeEnderChest false')
+        for player, text in ((owner, 're-entering the game'), (deputy, '重新进入游戏后生效'), (guest, '重新進入遊戲後生效')):
+            player.command(rule, player is not guest)
+            assert sum(text.encode() in msg for msg in player.messages) == 1, (player.name, player.messages)
+            if player is not owner:
+                assert not any(b'queued neighbor updates' in msg or b'other than marker_only' in msg for msg in player.messages)
+    finally:
+        for key, value in expected.items():
+            owner.command(key + ' ' + value)
+            owner.query(value, value, key)
+    print('PASS actor-only micro timing hints and one localized chest notice per player on enable')
 
 
 clients = []
@@ -151,6 +186,8 @@ try:
     owner.query('4', '4')
     owner.mc['chat']('carpet removeDefault ' + rule, rule)
     owner.query('ops', 'ops')
+    if observers:
+        verify_observers(owner, deputy, guest)
     owner.mc['chat']('carpet ' + rule + ' 4', rule)
     owner.query('4', '4')
     print('PASS owner-only normal command, temporary clientCommand, both defaults, carpet:rule, delegated sources and level 2/guest rejection')

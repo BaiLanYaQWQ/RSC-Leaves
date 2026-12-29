@@ -1,8 +1,13 @@
 package org.leavesmc.leaves.carpet;
 
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
 import org.bukkit.Bukkit;
+import org.jspecify.annotations.Nullable;
+import org.leavesmc.leaves.carpet.ams.AmsTranslations;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
+import org.leavesmc.leaves.carpet.tis.TisMicroTiming;
 import org.leavesmc.leaves.event.carpet.CarpetRuleChangeEvent;
 import org.leavesmc.leaves.protocol.CarpetServerProtocol;
 
@@ -14,6 +19,10 @@ final class CarpetRuleObservers {
     private CarpetRuleObservers() {}
 
     static void changed(Map<String, Object> previous, CarpetRuleChangeEvent.Cause cause) {
+        changed(previous, cause, null);
+    }
+
+    static void changed(Map<String, Object> previous, CarpetRuleChangeEvent.Cause cause, @Nullable CommandSourceStack source) {
         if (previous.isEmpty()) return;
         var updates = new java.util.HashSet<>(previous.keySet());
         if (previous.containsKey("tickCommandCarpetfied")) updates.add("tickCommandPermission");
@@ -23,14 +32,28 @@ final class CarpetRuleObservers {
         if (previous.containsKey("tiscmNetworkProtocol") && !GeneralCompatConfig.tiscmNetworkProtocol) {
             org.leavesmc.leaves.protocol.tiscm.TISCMProtocol.reset();
         }
-        if (previous.containsKey("microTiming")) org.leavesmc.leaves.carpet.tis.TisMicroTiming.ruleChanged();
+        if (previous.containsKey("microTiming")) {
+            TisMicroTiming.enabledChanged(source);
+        } else if (previous.containsKey("microTimingTarget") || previous.containsKey("microTimingDyeMarker")) {
+            TisMicroTiming.ruleChanged();
+        }
+        if (previous.containsKey("microTimingTarget")) TisMicroTiming.targetChanged(source);
+        if (previous.containsKey("largeEnderChest") && GeneralCompatConfig.largeEnderChest) {
+            var server = MinecraftServer.getServer();
+            String key = "observer.largeEnderChest.switch_tip";
+            server.sendSystemMessage(AmsTranslations.server(key).withStyle(ChatFormatting.GREEN));
+            for (var player : server.getPlayerList().getPlayers()) {
+                if (!player.isRemoved()) player.sendSystemMessage(AmsTranslations.message(player.createCommandSourceStack(), key).withStyle(ChatFormatting.GREEN));
+            }
+        }
         if (previous.containsKey("commandTrackAI") && GeneralCompatConfig.commandTrackAI.equals("false")) {
             CarpetMobAI.resetTrackers();
         }
         if (previous.containsKey("stackableDiscounts")) {
             org.leavesmc.leaves.util.VillagerInfiniteDiscountHelper.carpet(GeneralCompatConfig.stackableDiscounts);
         }
-        if (previous.containsKey("largeBarrel") || previous.containsKey("hopperXpCounters") || previous.containsKey("hopperCounters")
+        if (previous.containsKey("largeBarrel") || previous.containsKey("shulkerBoxStackable") || previous.containsKey("stackableShulkerBoxes")
+                || previous.containsKey("hopperXpCounters") || previous.containsKey("hopperCounters")
                 || previous.containsKey("hopperCountersUnlimitedSpeed") || previous.containsKey("hopperNoItemCost")
                 || previous.containsKey("hopperSuctionDisabled")) CarpetCounterCommand.refresh();
         if (previous.containsKey("amsNetworkProtocol") && cause != CarpetRuleChangeEvent.Cause.RELOAD) {

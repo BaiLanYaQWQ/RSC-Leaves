@@ -2,6 +2,8 @@ package org.leavesmc.leaves.carpet;
 
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.leavesmc.leaves.carpet.tis.TisDebugSettings;
+import org.leavesmc.leaves.carpet.tis.TisMicroTimingMarkers;
 import org.leavesmc.leaves.event.carpet.CarpetRuleChangeEvent.Cause;
 import org.leavesmc.leaves.protocol.CarpetServerProtocol;
 
@@ -148,6 +150,15 @@ public final class CarpetConfigLifecycle {
         values.forEach((name, value) -> {
             var binding = get(name);
             if (!startup && binding.restart()) return;
+            // These are actions, not modes. Keep the file intact and the previous live selection.
+            if (name.equals("microTimingDyeMarker") && "clear".equals(value)) {
+                if (!startup) TisMicroTimingMarkers.clear();
+                return;
+            }
+            if (name.equals("ultraSecretSetting") && "mixin_audit".equals(value)) {
+                TisDebugSettings.validateUltra("mixin_audit", (String) binding.value(), null);
+                return;
+            }
             // The AMS load observer resets dependent live rules without discarding saved choices.
             if (org.leavesmc.leaves.protocol.AmsNetworkProtocol.blocksNetworkRuleChange(name, value,
                     binding.defaultValue(), Boolean.TRUE.equals(values.get("amsNetworkProtocol")), true)) {
