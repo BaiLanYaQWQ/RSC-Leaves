@@ -1,14 +1,17 @@
 package leavestest;
 
 import io.papermc.paper.event.block.BlockPreDispenseEvent;
+import java.nio.file.Files;
 import java.util.List;
 import net.minecraft.advancements.predicates.ItemPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.CompoundContainer;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
@@ -20,12 +23,16 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.DispenserBlockEntity;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
@@ -83,6 +90,9 @@ final class CompatCounterBarrelTest implements Listener {
         try {
             level.spigotConfig.hopperAmount = 1;
             player.snapTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 3.5, 180, 32);
+            chests(player);
+            clear();
+            opens = 0;
             barrels(player);
             clear();
             cloudsAndEvents();
@@ -167,6 +177,100 @@ final class CompatCounterBarrelTest implements Listener {
             "rotated barrel invalidates pair");
         player.closeContainer();
         rules.set("largeBarrel", false);
+    }
+
+    private void chests(ServerPlayer player) throws Exception {
+        var chest = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.NORTH);
+        level.setBlock(pos, chest, FLAGS);
+        check(player.openMenu(chest.getMenuProvider(level, pos)).isPresent()
+                && player.containerMenu instanceof ChestMenu single && single.getContainer().getContainerSize() == 27,
+            "vanilla single chest");
+        player.closeContainer();
+        level.setBlock(pos, chest.setValue(ChestBlock.TYPE, ChestType.LEFT), FLAGS);
+        level.setBlock(pos.east(), chest.setValue(ChestBlock.TYPE, ChestType.RIGHT), FLAGS);
+        for (boolean enabled : List.of(false, true)) {
+            rules.set("largeBarrel", enabled);
+            for (var at : List.of(pos, pos.east())) {
+                check(player.openMenu(level.getBlockState(at).getMenuProvider(level, at)).isPresent()
+                        && player.containerMenu instanceof ChestMenu pair && pair.getRowCount() == 6
+                        && pair.getContainer().getContainerSize() == 54
+                        && pair.getBukkitView().getTopInventory() instanceof DoubleChestInventory view && view.getSize() == 54,
+                    "vanilla double chest from " + at + ", largeBarrel=" + enabled);
+                player.closeContainer();
+            }
+        }
+        rules.set("largeBarrel", false);
+        clear();
+        enderChests();
+        Bukkit.getLogger().info("[COUNTER] PASS single and double chest 27/54, playerdata ender chest 27/54/54/54/27 and slot 53");
+    }
+
+    private void enderChests() throws Exception {
+        level.setBlock(pos, Blocks.ENDER_CHEST.defaultBlockState(), FLAGS);
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
+        rules.set("largeEnderChest", false);
+        var probe = PhaseTwoPlayer.create(level, "EnderProbe", pos);
+        var io = level.getServer().getPlayerList().playerIo;
+        var file = io.getPlayerDir().toPath().resolve(probe.getStringUUID() + ".dat");
+        var backup = file.resolveSibling(file.getFileName() + "_old");
+        boolean unused = Files.notExists(file) && Files.notExists(backup);
+        try {
+            check(unused, "unused player fixture UUID");
+            var profile = probe.getGameProfile();
+            check(probe.getEnderChestInventory().getContainerSize() == 27, "initial ender capacity");
+            rules.set("largeEnderChest", true);
+            check(probe.getEnderChestInventory().getContainerSize() == 27, "existing ender chest must wait for rejoin");
+            probe.getEnderChestInventory().setItem(26, new ItemStack(Items.GOLD_INGOT, 7));
+            io.save(probe);
+            PhaseTwoPlayer.remove(probe);
+            probe = null;
+            var expanded = PhaseTwoPlayer.create(level, "EnderMenuProbe", pos);
+            try {
+                level.getBlockState(pos).useWithoutItem(level, expanded, hit);
+                check(expanded.containerMenu instanceof ChestMenu menu && menu.getRowCount() == 6
+                    && menu.getContainer() == expanded.getEnderChestInventory() && menu.getSlot(53).container == menu.getContainer(),
+                    "expanded ender chest block menu");
+            } finally {
+                expanded.closeContainer();
+                PhaseTwoPlayer.remove(expanded);
+            }
+            // Recreate the same non-bot profile for every login using the compressed player data on disk.
+            for (int step = 0; step < 4; step++) {
+                var restored = new ServerPlayer(level.getServer(), level, profile, ClientInformation.createDefault());
+                try {
+                    int initial = step == 0 ? 54 : 27;
+                    check(restored.getBukkitEntity().getEnderChest().getSize() == initial, "pre-load ender size " + step);
+                    var tag = level.getServer().getPlayerList().loadPlayerData(restored.nameAndId()).orElseThrow();
+                    restored.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), tag));
+                    var inventory = restored.getEnderChestInventory();
+                    var bukkit = restored.getBukkitEntity().getEnderChest();
+                    int size = step == 3 ? 27 : 54;
+                    check(inventory.getContainerSize() == size && bukkit.getSize() == size
+                            && inventory.getItem(26).is(Items.GOLD_INGOT) && inventory.getItem(26).getCount() == 7,
+                        "ender data and Bukkit view after load " + step);
+                    if (step == 0) {
+                        inventory.setItem(53, new ItemStack(Items.EMERALD, 11));
+                        rules.set("largeEnderChest", false);
+                    }
+                    if (size == 54) {
+                        check(inventory.getItem(53).is(Items.EMERALD) && inventory.getItem(53).getCount() == 11
+                                && bukkit.getItem(53) != null && bukkit.getItem(53).getAmount() == 11,
+                            "occupied ender slot 53 after load " + step);
+                    }
+                    if (step == 2) inventory.setItem(53, ItemStack.EMPTY);
+                    if (step < 3) io.save(restored);
+                } finally {
+                    PhaseTwoPlayer.remove(restored);
+                }
+            }
+        } finally {
+            PhaseTwoPlayer.remove(probe);
+            rules.set("largeEnderChest", false);
+            if (unused) {
+                Files.deleteIfExists(file);
+                Files.deleteIfExists(backup);
+            }
+        }
     }
 
     private void cloudsAndEvents() throws Exception {

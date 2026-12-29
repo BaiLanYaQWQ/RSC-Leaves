@@ -12,6 +12,7 @@ final class CompatScarpetTest {
     private CompatScarpetTest() {}
 
     static void run() {
+        CompatScarpetMenuTest.run();
         MinecraftServer server = MinecraftServer.getServer();
         var root = server.getCommands().getDispatcher().getRoot().getChild("script");
         for (String command : new String[]{"run", "load", "load_app", "invoke", "event", "in", "scan", "fill"}) {
