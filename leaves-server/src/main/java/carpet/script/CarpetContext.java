@@ -16,20 +16,29 @@ public class CarpetContext extends Context {
     @Deprecated(forRemoval = true)
     public CommandSourceStack s;
     private final BlockPos origin;
+    // An event may execute as a different player from the one who loaded the app.
+    final CommandSourceStack errorSource;
 
     public CarpetContext(CarpetScriptHost host, CommandSourceStack source) {
         this(host, source, BlockPos.ZERO);
     }
 
     public CarpetContext(ScriptHost host, CommandSourceStack source, BlockPos origin) {
-        super(host);
+        this(host, source, origin, host == null ? null : host.errorSnooper,
+                host instanceof CarpetScriptHost app ? app.responsibleSource : null);
+    }
+
+    private CarpetContext(ScriptHost host, CommandSourceStack source, BlockPos origin, ScriptHost.ErrorSnooper errorRecipient,
+                           CommandSourceStack errorSource) {
+        super(host, errorRecipient);
         s = source;
         this.origin = origin;
+        this.errorSource = errorSource;
     }
 
     @Override
     public CarpetContext duplicate() {
-        return new CarpetContext(this.host, this.s, this.origin);
+        return new CarpetContext(this.host, this.s, this.origin, getErrorSnooper(), errorSource);
     }
 
     @Override

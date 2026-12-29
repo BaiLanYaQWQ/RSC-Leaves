@@ -397,7 +397,7 @@ public abstract class ScriptHost {
         host.root = this.root;
     }
 
-    public synchronized void handleExpressionException(String msg, ExpressionException exc) {
+    public void handleExpressionException(String msg, ExpressionException exc) {
         System.out.println(msg + ": " + exc);
     }
 

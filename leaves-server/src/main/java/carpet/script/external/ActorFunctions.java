@@ -38,6 +38,12 @@ public final class ActorFunctions {
         return result == null ? null : result.deepcopy();
     }
 
+    // Invalid or missing locators can still resolve a player, inventory or world through
+    // the function itself. Keep those fallback paths on the same thread as valid calls.
+    private static Value fallback(TriFunction<Context, Context.Type, List<Value>, Value> function, Context context, Context.Type type, List<Value> captured) {
+        return ScarpetRuntime.atGlobal(((CarpetContext) context).server(), () -> detached(function, context, type, captured));
+    }
+
     private static CarpetContext blockContext(CarpetContext context, BlockValue block) {
         if (!(block.getWorld() instanceof net.minecraft.server.level.ServerLevel world) || world == context.level())
             return context;
@@ -69,9 +75,9 @@ public final class ActorFunctions {
         return (context, type, args) -> {
             CarpetContext cc = (CarpetContext) context;
             List<Value> captured = snapshotArguments(args);
-            if (captured.size() <= offset) return function.apply(context, type, captured);
+            if (captured.size() <= offset) return fallback(function, context, type, captured);
             BlockValue block = BlockArgument.findIn(cc, captured, offset, acceptString).block;
-            if (block.getPos() == null) return function.apply(context, type, captured);
+            if (block.getPos() == null) return fallback(function, context, type, captured);
             CarpetContext located = blockContext(cc, block);
             return ScarpetRuntime.atBlock(located.level(), block.getPos(), () -> detached(function, located, type, captured));
         };
@@ -81,7 +87,7 @@ public final class ActorFunctions {
         return (context, type, args) -> {
             CarpetContext cc = (CarpetContext) context;
             List<Value> captured = snapshotArguments(args);
-            if (captured.size() <= offset) return function.apply(context, type, captured);
+            if (captured.size() <= offset) return fallback(function, context, type, captured);
             Vector3Argument vector = Vector3Argument.findIn(captured, offset, false, true);
             Supplier<Value> operation = () -> detached(function, context, type, captured);
             return ScarpetRuntime.atBlock(cc.level(), BlockPos.containing(vector.vec), () -> vector.entity == null ? operation.get() : Vector3Argument.withCapturedEntityPosition(vector.entity, vector.vec, operation));
@@ -96,7 +102,7 @@ public final class ActorFunctions {
         return (context, type, args) -> {
             CarpetContext cc = (CarpetContext) context;
             List<Value> captured = snapshotArguments(args);
-            if (captured.size() <= offset) return ScarpetRuntime.await(function.apply(context, type, captured));
+            if (captured.size() <= offset) return ScarpetRuntime.await(ScarpetRuntime.atGlobal(cc.server(), () -> function.apply(context, type, captured)));
             Vector3Argument vector = Vector3Argument.findIn(captured, offset, false, true);
             var actual = ScarpetRuntime.atBlockFuture(cc.level(), BlockPos.containing(vector.vec), () -> vector.entity == null
                             ? function.apply(context, type, captured)
@@ -126,9 +132,9 @@ public final class ActorFunctions {
     public static TriFunction<Context, Context.Type, List<Value>, Value> player(int offset, TriFunction<Context, Context.Type, List<Value>, Value> function) {
         return (context, type, args) -> {
             List<Value> captured = snapshotArguments(args);
-            if (captured.size() <= offset) return function.apply(context, type, captured);
+            if (captured.size() <= offset) return fallback(function, context, type, captured);
             ServerPlayer player = EntityValue.getPlayerByValue(((CarpetContext) context).server(), captured.get(offset));
-            if (player == null) return function.apply(context, type, captured);
+            if (player == null) return fallback(function, context, type, captured);
             captured.set(offset, new EntityValue(player));
             return ScarpetRuntime.atEntity(player, () -> detached(function, context, type, captured));
         };
@@ -139,7 +145,7 @@ public final class ActorFunctions {
             CarpetContext cc = (CarpetContext) context;
             List<Value> captured = snapshotArguments(args);
             int locatorOffset = !captured.isEmpty() && captured.getFirst().isNull() ? 1 : 0;
-            if (captured.size() <= locatorOffset) return function.apply(context, type, captured);
+            if (captured.size() <= locatorOffset) return fallback(function, context, type, captured);
             Value first = captured.get(locatorOffset);
             if (first instanceof EntityValue value)
                 return ScarpetRuntime.atEntity(value.getEntity(), () -> detached(function, context, type, captured));
@@ -161,7 +167,7 @@ public final class ActorFunctions {
                         if (ender) captured.add(locatorOffset, StringValue.of("enderchest"));
                     }
                 }
-                if (owner == null) return function.apply(context, type, captured);
+                if (owner == null) return fallback(function, context, type, captured);
                 return ScarpetRuntime.atEntity(owner, () -> detached(function, context, type, captured));
             }
             BlockPos position;

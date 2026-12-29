@@ -130,15 +130,15 @@ public class CarpetScriptHost extends ScriptHost {
                 host.storeSource = storeSource;
                 host.root = ex.scriptRunCommand(host, BlockPos.containing(source.getPosition())).getRight();
             } catch (CarpetExpressionException e) {
-                host.handleErrorWithStack("Error while evaluating expression", e);
+                host.handleErrorWithStack(source, "Error while evaluating expression", e);
                 throw new LoadException();
             } catch (
                     ArithmeticException ae) // is this branch ever reached? Seems like arithmetic exceptions are converted to CEEs earlier
             {
-                host.handleErrorWithStack("Math doesn't compute", ae);
+                host.handleErrorWithStack(source, "Math doesn't compute", ae);
                 throw new LoadException();
             } catch (StackOverflowError soe) {
-                host.handleErrorWithStack("Your thoughts are too deep", soe);
+                host.handleErrorWithStack(source, "Your thoughts are too deep", soe);
             } finally {
                 host.storeSource = null;
             }
@@ -1070,6 +1070,10 @@ public class CarpetScriptHost extends ScriptHost {
     }
 
     public void handleErrorWithStack(String intro, Throwable exception) {
+        handleErrorWithStack(responsibleSource, intro, exception);
+    }
+
+    public void handleErrorWithStack(CommandSourceStack responsibleSource, String intro, Throwable exception) {
         if (responsibleSource != null) {
             if (exception instanceof final CarpetExpressionException cee) {
                 cee.printStack(responsibleSource);
@@ -1082,8 +1086,9 @@ public class CarpetScriptHost extends ScriptHost {
     }
 
     @Override
-    public synchronized void handleExpressionException(String message, ExpressionException exc) {
-        handleErrorWithStack(message, new CarpetExpressionException(exc.getMessage(), exc.stack));
+    public void handleExpressionException(String message, ExpressionException exc) {
+        var recipient = exc.context instanceof CarpetContext context ? context.errorSource : responsibleSource;
+        handleErrorWithStack(recipient, message, new CarpetExpressionException(exc.getMessage(), exc.stack));
     }
 
     /**

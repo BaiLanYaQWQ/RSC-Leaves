@@ -462,11 +462,11 @@ public class ScriptCommand {
             token.run();
             return intres;
         } catch (CarpetExpressionException e) {
-            host.handleErrorWithStack("Error while evaluating expression", e);
+            host.handleErrorWithStack(source, "Error while evaluating expression", e);
         } catch (ArithmeticException ae) {
-            host.handleErrorWithStack("Math doesn't compute", ae);
+            host.handleErrorWithStack(source, "Math doesn't compute", ae);
         } catch (StackOverflowError soe) {
-            host.handleErrorWithStack("Your thoughts are too deep", soe);
+            host.handleErrorWithStack(source, "Your thoughts are too deep", soe);
         }
         return 0;
         //host.resetErrorSnooper();  // lets say no need to reset the snooper in case something happens on the way
@@ -626,7 +626,7 @@ public class ScriptCommand {
                 }
             }
         } catch (CarpetExpressionException exc) {
-            host.handleErrorWithStack("Error while processing command", exc);
+            host.handleErrorWithStack(source, "Error while processing command", exc);
             return 0;
         } finally {
             skipUpdates.set(previous);
@@ -664,7 +664,7 @@ public class ScriptCommand {
                     volume.set(index);
                 }
             } catch (CarpetExpressionException e) {
-                host.handleErrorWithStack("Exception while filling the area", e);
+                host.handleErrorWithStack(source, "Exception while filling the area", e);
                 return 0;
             } catch (ArithmeticException ignored) {
             }

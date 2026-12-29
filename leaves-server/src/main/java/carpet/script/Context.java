@@ -36,7 +36,16 @@ public class Context {
 
     private ThreadValue threadContext = null;
 
+    // An operation can yield at a world read. A later caller may have switched the
+    // global app's error recipient by the time this frame resumes.
+    private final ScriptHost.ErrorSnooper errorRecipient;
+
     public Context(ScriptHost host) {
+        this(host, host == null ? null : host.errorSnooper);
+    }
+
+    protected Context(ScriptHost host, ScriptHost.ErrorSnooper errorRecipient) {
+        this.errorRecipient = errorRecipient;
         this.host = host;
         this.executionEpoch = host == null ? 0L : host.executionEpoch();
     }
@@ -99,11 +108,11 @@ public class Context {
     }
 
     public Context duplicate() {
-        return new Context(this.host);
+        return new Context(this.host, this.errorRecipient);
     }
 
     public ScriptHost.ErrorSnooper getErrorSnooper() {
-        return host.errorSnooper;
+        return errorRecipient;
     }
 
     public ScriptServer scriptServer() {
@@ -119,7 +128,7 @@ public class Context {
 
         public ContextForErrorReporting(Context parent) {
             super(null);
-            optmizerEerrorSnooper = parent.host.errorSnooper;
+            optmizerEerrorSnooper = parent.getErrorSnooper();
         }
 
         @Override

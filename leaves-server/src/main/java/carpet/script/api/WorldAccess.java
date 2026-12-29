@@ -188,12 +188,6 @@ public class WorldAccess {
         return (float) num;
     }
 
-    private static void theBooYah(ServerLevel level) {
-        synchronized (level) {
-            level.getChunkSource().getGeneratorState().ensureStructuresGenerated();
-        }
-    }
-
     public static void apply(Expression expression) {
         expression.addContextFunction("block", -1, ActorFunctions.block(0, true, (c, t, lv) ->
         {
@@ -225,8 +219,6 @@ public class WorldAccess {
             }
             BlockArgument locator = BlockArgument.findIn(cc, lv, 0, false);
             BlockPos pos = locator.block.getPos();
-            PoiManager store = cc.level().getPoiManager();
-            Registry<PoiType> poiReg = cc.registry(Registries.POINT_OF_INTEREST_TYPE);
             if (lv.size() == locator.offset) {
                 return carpet.script.external.ScarpetPoiQueries.point(cc.level(), pos);
             }
@@ -240,8 +232,9 @@ public class WorldAccess {
             if (locator.offset + 1 < lv.size()) {
                 String poiType = lv.get(locator.offset + 1).getString().toLowerCase(Locale.ROOT);
                 if (!"any".equals(poiType)) {
-                    PoiType type = poiReg.getOptional(InputValidator.identifierOf(poiType))
-                            .orElseThrow(() -> new ThrowStatement(poiType, Throwables.UNKNOWN_POI));
+                    PoiType type = carpet.script.external.ScarpetRuntime.atGlobal(cc.server(), () ->
+                            cc.registry(Registries.POINT_OF_INTEREST_TYPE).getOptional(InputValidator.identifierOf(poiType))
+                                    .orElseThrow(() -> new ThrowStatement(poiType, Throwables.UNKNOWN_POI)));
                     condition = tt -> tt.value() == type;
                 }
                 if (locator.offset + 2 < lv.size()) {
@@ -805,7 +798,7 @@ public class WorldAccess {
             return property == null ? Value.NULL : ValueConversions.fromProperty(state, property);
         }));
 
-        expression.addContextFunction("block_list", -1, (c, t, lv) ->
+        expression.addContextFunction("block_list", -1, ActorFunctions.global((c, t, lv) ->
         {
             CarpetContext cc = (CarpetContext) c;
             Registry<Block> blocks = cc.registry(Registries.BLOCK);
@@ -815,9 +808,9 @@ public class WorldAccess {
             Identifier tag = InputValidator.identifierOf(lv.get(0).getString());
             Optional<HolderSet.Named<Block>> tagset = blocks.get(TagKey.create(Registries.BLOCK, tag));
             return tagset.isEmpty() ? Value.NULL : ListValue.wrap(tagset.get().stream().map(b -> ValueConversions.of(blocks.getKey(b.value()))));
-        });
+        }));
 
-        expression.addContextFunction("block_tags", -1, (c, t, lv) ->
+        expression.addContextFunction("block_tags", -1, ActorFunctions.global((c, t, lv) ->
         {
             CarpetContext cc = (CarpetContext) c;
             Registry<Block> blocks = cc.registry(Registries.BLOCK);
@@ -832,9 +825,9 @@ public class WorldAccess {
             String tag = lv.get(blockLocator.offset).getString();
             Optional<HolderSet.Named<Block>> tagSet = blocks.get(TagKey.create(Registries.BLOCK, InputValidator.identifierOf(tag)));
             return tagSet.isEmpty() ? Value.NULL : BooleanValue.of(blockLocator.block.getBlockState().is(tagSet.get()));
-        });
+        }));
 
-        expression.addContextFunction("biome", -1, (c, t, lv) -> {
+        expression.addContextFunction("biome", -1, ActorFunctions.global((c, t, lv) -> {
             CarpetContext cc = (CarpetContext) c;
             ServerLevel world = cc.level();
             if (lv.isEmpty()) {
@@ -886,7 +879,7 @@ public class WorldAccess {
                     throw new ThrowStatement(locator.replacement, Throwables.UNKNOWN_BIOME);
                 }
             } else {
-                biome = carpet.script.external.ScarpetRuntime.atBlock(world, locator.block.getPos(), () -> world.getBiome(locator.block.getPos()).value());
+                biome = world.getBiome(locator.block.getPos()).value();
             }
             // in locatebiome
             if (locator.offset == lv.size()) {
@@ -899,7 +892,7 @@ public class WorldAccess {
                 throw new InternalExpressionException("Unknown biome feature: " + biomeFeature);
             }
             return featureProvider.apply(world, biome);
-        });
+        }));
 
         expression.addContextFunction("set_biome", -1, ActorFunctions.block(0, true, (c, t, lv) ->
         {
@@ -975,15 +968,14 @@ public class WorldAccess {
                     new NumericValue(16L * ChunkPos.getZ(l)))));
         }));
 
-        expression.addContextFunction("structure_eligibility", -1, (c, t, lv) ->
+        expression.addContextFunction("structure_eligibility", -1, ActorFunctions.global((c, t, lv) ->
         {// TODO rename structureName to class
             CarpetContext cc = (CarpetContext) c;
             BlockArgument locator = BlockArgument.findIn(cc, lv, 0);
 
             ServerLevel world = cc.level();
 
-            // well, because
-            theBooYah(world);
+            world.getChunkSource().getGeneratorState().ensureStructuresGenerated();
 
             BlockPos pos = locator.block.getPos();
             List<Structure> structure = new ArrayList<>();
@@ -1038,7 +1030,7 @@ public class WorldAccess {
                 ret.put(key, !needSize ? Value.NULL : ValueConversions.of(start, cc.registryAccess()));
             }
             return MapValue.wrap(ret);
-        });
+        }));
 
         expression.addContextFunction("structures", -1, ActorFunctions.block(0, true, (c, t, lv) -> {
             CarpetContext cc = (CarpetContext) c;
@@ -1067,7 +1059,7 @@ public class WorldAccess {
             return ValueConversions.of(structures.get(reg.getValue(InputValidator.identifierOf(structureName))), cc.registryAccess());
         }));
 
-        expression.addContextFunction("set_structure", -1, (c, t, lv) ->
+        expression.addContextFunction("set_structure", -1, ActorFunctions.global((c, t, lv) ->
         {
             CarpetContext cc = (CarpetContext) c;
             BlockArgument locator = BlockArgument.findIn(cc, lv, 0);
@@ -1107,7 +1099,7 @@ public class WorldAccess {
                         return true;
                     });
             return removed ? Value.TRUE : Value.NULL;
-        });
+        }));
 
         // todo maybe enable chunk blending?
         expression.addContextFunction("reset_chunk", -1, (c, t, lv) ->

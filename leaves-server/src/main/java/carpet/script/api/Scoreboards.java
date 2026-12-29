@@ -514,47 +514,23 @@ public class Scoreboards {
                     bossBar.setName(FormattedTextValue.getTextByValue(propertyValue));
                     return Value.TRUE;
                 }
-                case "add_player" -> {
+                case "add_player", "players" -> {
+                    boolean replace = property.equals("players");
                     if (propertyValue == null) {
-                        throw new InternalExpressionException("Bossbar property " + property + " can't be queried, add a third parameter");
-                    }
-                    if (propertyValue instanceof final ListValue list) {
-                        list.getItems().forEach(v -> {
-                            ServerPlayer player = EntityValue.getPlayerByValue(server, propertyValue);
-                            if (player != null) {
-                                bossBar.addPlayer(player);
-                            }
-                        });
-                        return Value.TRUE;
-                    }
-                    ServerPlayer player = EntityValue.getPlayerByValue(server, propertyValue);
-                    if (player != null) {
-                        bossBar.addPlayer(player);
-                        return Value.TRUE;
-                    }
-                    return Value.FALSE;
-                }
-                case "players" -> {
-                    if (propertyValue == null) {
+                        if (!replace) throw new InternalExpressionException("Bossbar property " + property + " can't be queried, add a third parameter");
                         return ListValue.wrap(bossBar.getPlayers().stream().map(EntityValue::new));
                     }
-                    if (propertyValue instanceof final ListValue list) {
-                        bossBar.removeAllPlayers();
-                        list.getItems().forEach(v -> {
-                            ServerPlayer p = EntityValue.getPlayerByValue(server, v);
-                            if (p != null) {
-                                bossBar.addPlayer(p);
-                            }
-                        });
-                        return Value.TRUE;
+                    // Resolve every name before changing membership. An invalid argument must not
+                    // leave the previous audience partially removed.
+                    List<Value> values = propertyValue instanceof ListValue list ? list.getItems() : List.of(propertyValue);
+                    List<ServerPlayer> players = new ArrayList<>();
+                    for (Value value : values) {
+                        ServerPlayer player = EntityValue.getPlayerByValue(server, value);
+                        if (player != null && !player.isRemoved()) players.add(player);
                     }
-                    ServerPlayer p = EntityValue.getPlayerByValue(server, propertyValue);
-                    bossBar.removeAllPlayers();
-                    if (p != null) {
-                        bossBar.addPlayer(p);
-                        return Value.TRUE;
-                    }
-                    return Value.FALSE;
+                    if (replace) bossBar.removeAllPlayers();
+                    players.forEach(bossBar::addPlayer);
+                    return BooleanValue.of(propertyValue instanceof ListValue || !players.isEmpty());
                 }
                 case "style" -> {
                     if (propertyValue == null) {
@@ -585,6 +561,7 @@ public class Scoreboards {
                     return Value.TRUE;
                 }
                 case "remove" -> {
+                    bossBar.removeAllPlayers();
                     bossBarManager.remove(bossBar);
                     return Value.TRUE;
                 }

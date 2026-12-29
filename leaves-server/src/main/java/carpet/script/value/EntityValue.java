@@ -6,6 +6,7 @@ import carpet.script.EntityEventsGroup;
 import carpet.script.argument.Vector3Argument;
 import carpet.script.exception.InternalExpressionException;
 import carpet.script.external.Carpet;
+import carpet.script.external.ScarpetRuntime;
 import carpet.script.external.Vanilla;
 import carpet.script.utils.EntityTools;
 import carpet.script.utils.InputValidator;
@@ -81,9 +82,11 @@ import static carpet.script.value.NBTSerializableValue.nameFromRegistryId;
 // TODO: decide whether copy(entity) should duplicate entity in the world.
 public class EntityValue extends Value {
     private volatile Entity entity;
+    private final @Nullable UUID playerId;
 
     public EntityValue(Entity e) {
         entity = e;
+        playerId = e instanceof ServerPlayer ? e.getUUID() : null;
     }
 
     public static Value of(@Nullable Entity e) {
@@ -107,13 +110,14 @@ public class EntityValue extends Value {
     }
 
     public Entity getEntity() {
-        Entity current = entity;
-        if (current instanceof ServerPlayer) {
-            // Read the player from the server identity index.
-            ServerPlayer active = MinecraftServer.getServer().getPlayerList().getPlayer(current.getUUID());
-            if (active != null && active != current) entity = current = active;
-        }
-        return current;
+        if (playerId == null) return entity;
+        MinecraftServer server = MinecraftServer.getServer();
+        // The UUID maps for real players and bots are both owned by the server thread.
+        return ScarpetRuntime.atGlobal(server, () -> {
+            ServerPlayer active = server.getPlayerList().getPlayer(playerId);
+            if (active != null) entity = active;
+            return entity;
+        });
     }
 
     public static ServerPlayer getPlayerByValue(MinecraftServer server, Value value) {
@@ -151,7 +155,8 @@ public class EntityValue extends Value {
     @Override
     public boolean equals(Object v) {
         if (v instanceof EntityValue ev) {
-            return getEntity().getId() == ev.getEntity().getId();
+            if (playerId != null || ev.playerId != null) return Objects.equals(playerId, ev.playerId);
+            return entity.getId() == ev.entity.getId();
         }
         return super.equals(v);
     }
@@ -180,12 +185,17 @@ public class EntityValue extends Value {
 
     @Override
     public int hashCode() {
-        return getEntity().hashCode();
+        // Hashing a script map key cannot suspend its caller, and player keys must survive respawns.
+        return playerId != null ? playerId.hashCode() : entity.hashCode();
     }
 
     public static final EntityTypeTest<Entity, ?> ANY = EntityTypeTest.forClass(Entity.class);
 
     public static EntityClassDescriptor getEntityDescriptor(String who, MinecraftServer server) {
+        return ScarpetRuntime.atGlobal(server, () -> descriptorOnServer(who, server));
+    }
+
+    private static EntityClassDescriptor descriptorOnServer(String who, MinecraftServer server) {
         EntityClassDescriptor eDesc = EntityClassDescriptor.byName.get(who);
         if (eDesc == null) {
             boolean positive = true;
@@ -346,10 +356,11 @@ public class EntityValue extends Value {
             throw new InternalExpressionException("Unknown entity feature: " + what);
         }
         try {
+            Value captured = arg == null ? null : arg.deepcopy();
             Entity owned = getEntity();
-            if (what.equals("trace")) return carpet.script.external.ScarpetTrace.live(owned, arg);
-            if (what.equals("aim_target")) return carpet.script.external.ScarpetTrace.aim(owned, arg);
-            return carpet.script.external.ScarpetRetiredActors.access(owned, () -> featureAccessors.get(what).apply(owned, arg));
+            if (what.equals("trace")) return carpet.script.external.ScarpetTrace.live(owned, captured);
+            if (what.equals("aim_target")) return carpet.script.external.ScarpetTrace.aim(owned, captured);
+            return carpet.script.external.ScarpetRetiredActors.access(owned, () -> featureAccessors.get(what).apply(owned, captured));
         } catch (NullPointerException npe) {
             throw new InternalExpressionException("Cannot fetch '" + what + "' with these arguments");
         }
@@ -759,10 +770,11 @@ public class EntityValue extends Value {
             throw new InternalExpressionException("Unknown entity action: " + what);
         }
         try {
+            Value captured = toWhat == null ? null : toWhat.deepcopy();
             Entity owned = getEntity();
-            if (!carpet.script.external.EntityActors.relationship(owned, what, toWhat, featureModifiers.get(what)))
+            if (!carpet.script.external.EntityActors.relationship(owned, what, captured, featureModifiers.get(what)))
                 carpet.script.external.ScarpetRetiredActors.access(owned, () -> {
-                    featureModifiers.get(what).accept(owned, toWhat);
+                    featureModifiers.get(what).accept(owned, captured);
                     return null;
                 });
         } catch (NullPointerException npe) {
@@ -1528,6 +1540,12 @@ public class EntityValue extends Value {
     public static EntityValue snapshotForRetiredEvent(Entity entity) {
         carpet.script.external.ScarpetRetiredActors.capture(entity);
         return new EntityValue(entity) {
+            @Override
+            public Entity getEntity() {
+                // Removal callbacks describe the retired object, even after this player reconnects.
+                return entity;
+            }
+
             @Override
             public String getString() {
                 Entity current = getEntity();

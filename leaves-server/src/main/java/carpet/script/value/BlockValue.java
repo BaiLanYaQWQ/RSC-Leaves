@@ -4,12 +4,13 @@ import carpet.script.CarpetContext;
 import carpet.script.exception.InternalExpressionException;
 import carpet.script.exception.ThrowStatement;
 import carpet.script.exception.Throwables;
+import carpet.script.external.ScarpetRuntime;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.*;
 import net.minecraft.core.Direction.Axis;
-import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
@@ -23,7 +24,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
-import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
@@ -37,10 +37,10 @@ import java.util.stream.Collectors;
 import static carpet.script.value.NBTSerializableValue.nameFromResource;
 
 public class BlockValue extends Value {
-    private BlockState blockState;
+    private volatile BlockState blockState;
     private final BlockPos pos;
     private final ServerLevel world;
-    private CompoundTag data;
+    private volatile CompoundTag data;
 
     // we only care for null values a few times, most of the time we would assume its all present
     public static final BlockValue NONE = new BlockValue(Blocks.AIR.defaultBlockState(), null, BlockPos.ZERO, null);
@@ -50,30 +50,23 @@ public class BlockValue extends Value {
         return new BlockValue(null, c.level(), pos);
     }
 
-    private static final Map<String, BlockValue> bvCache = new java.util.concurrent.ConcurrentHashMap<>();
+    // Cache the parsed literal only. A cached world or guest-mutable tag must never leak
+    // into another dimension or survive a world unload through this static map.
+    private static final Map<String, BlockStateParser.BlockResult> bvCache = new java.util.concurrent.ConcurrentHashMap<>();
 
     public static BlockValue fromString(String str, ServerLevel level) {
         try {
-            BlockValue bv = bvCache.get(str); // [SCARY SHIT] persistent caches over server reloads
-            if (bv != null) {
-                return bv;
+            BlockStateParser.BlockResult parsed = bvCache.get(str);
+            if (parsed == null) {
+                parsed = BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK, new StringReader(str), true);
+                if (bvCache.size() > 10000) bvCache.clear();
+                bvCache.put(str, parsed);
             }
-            BlockStateParser.BlockResult foo = BlockStateParser.parseForBlock(level.registryAccess().lookupOrThrow(Registries.BLOCK), new StringReader(str), true);
-            if (foo.blockState() != null) {
-                CompoundTag bd = foo.nbt();
-                if (bd == null) {
-                    bd = new CompoundTag();
-                }
-                bv = new BlockValue(foo.blockState(), level, null, bd);
-                if (bvCache.size() > 10000) {
-                    bvCache.clear();
-                }
-                bvCache.put(str, bv);
-                return bv;
-            }
-        } catch (CommandSyntaxException ignored) {
+            CompoundTag data = parsed.nbt() == null ? new CompoundTag() : parsed.nbt().copy();
+            return new BlockValue(parsed.blockState(), level, null, data);
+        } catch (CommandSyntaxException invalid) {
+            throw new ThrowStatement(str, Throwables.UNKNOWN_BLOCK);
         }
-        throw new ThrowStatement(str, Throwables.UNKNOWN_BLOCK);
     }
 
     public static BlockPos locateBlockPos(CarpetContext c, int xpos, int ypos, int zpos) {
@@ -86,17 +79,17 @@ public class BlockValue extends Value {
             return blockState;
         }
         if (pos != null) {
-            blockState = carpet.script.external.ScarpetRuntime.atBlock(world, pos, () -> world.getBlockState(pos));
-            return blockState;
+            return ScarpetRuntime.atBlock(world, pos, () -> {
+                if (blockState == null) blockState = world.getBlockState(pos);
+                return blockState;
+            });
         }
         throw new InternalExpressionException("Attempted to fetch block state without world or stored block state");
     }
 
     public static BlockEntity getBlockEntity(Level level, BlockPos pos) {
         if (level instanceof final ServerLevel serverLevel) {
-            return serverLevel.getServer().isSameThread()
-                    ? serverLevel.getBlockEntity(pos)
-                    : serverLevel.getChunkAt(pos).getBlockEntity(pos, LevelChunk.EntityCreationType.IMMEDIATE);
+            return ScarpetRuntime.atBlock(serverLevel, pos, () -> serverLevel.getBlockEntity(pos));
         }
         return null;
     }
@@ -104,7 +97,7 @@ public class BlockValue extends Value {
 
     public CompoundTag getData() {
         if (this.data != null || this.pos == null || this.world == null) return this.getDataOwned();
-        return carpet.script.external.ScarpetRuntime.atBlock(this.world, this.pos, this::getDataOwned);
+        return ScarpetRuntime.atBlock(this.world, this.pos, this::getDataOwned);
     }
 
     private CompoundTag getDataOwned() {
@@ -169,8 +162,7 @@ public class BlockValue extends Value {
 
     @Override
     public String getString() {
-        Registry<Block> blockRegistry = world == null ? net.minecraft.core.registries.BuiltInRegistries.BLOCK : world.registryAccess().lookupOrThrow(Registries.BLOCK);
-        return nameFromResource(blockRegistry.getKey(getBlockState().getBlock()));
+        return nameFromResource(BuiltInRegistries.BLOCK.getKey(getBlockState().getBlock()));
     }
 
     @Override
@@ -195,7 +187,7 @@ public class BlockValue extends Value {
 
     @Override
     public int hashCode() {
-        return pos != null
+        return pos != null && world != null
                 ? GlobalPos.of(world.dimension(), pos).hashCode()
                 : ("b" + getString()).hashCode();
     }
@@ -217,7 +209,7 @@ public class BlockValue extends Value {
         CompoundTag tag = new CompoundTag();
         CompoundTag state = new CompoundTag();
         BlockState s = getBlockState();
-        state.put("Name", StringTag.valueOf(world.registryAccess().lookupOrThrow(Registries.BLOCK).getKey(s.getBlock()).toString()));
+        state.put("Name", StringTag.valueOf(BuiltInRegistries.BLOCK.getKey(s.getBlock()).toString()));
         Collection<Property<?>> properties = s.getProperties();
         if (!properties.isEmpty()) {
             CompoundTag props = new CompoundTag();
@@ -229,7 +221,7 @@ public class BlockValue extends Value {
         tag.put("BlockState", state);
         CompoundTag dataTag = getData();
         if (dataTag != null) {
-            tag.put("TileEntityData", dataTag);
+            tag.put("TileEntityData", dataTag.copy());
         }
         return tag;
     }

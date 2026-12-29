@@ -65,9 +65,10 @@ public class ExpressionException extends StacklessRuntimeException implements Re
         return errMsg;
     }
 
-    static synchronized String makeMessage(Context c, Expression e, Token t, String message) throws ExpressionException {
-        if (c.getErrorSnooper() != null) {
-            List<String> alternative = c.getErrorSnooper().apply(e, t, c, message);
+    static String makeMessage(Context c, Expression e, Token t, String message) throws ExpressionException {
+        var recipient = c == null ? null : c.getErrorSnooper();
+        if (recipient != null) {
+            List<String> alternative = recipient.apply(e, t, c, message);
             if (alternative != null) {
                 return String.join("\n", alternative);
             }
