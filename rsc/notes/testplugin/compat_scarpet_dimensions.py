@@ -1,0 +1,146 @@
+"""Verify a single Carpet handshake survives the Nether, End and Overworld round trip."""
+from pathlib import Path
+import runpy
+import struct
+import sys
+import time
+
+from carpet_wire import check_rules, read_tag
+
+
+port = int(sys.argv[1])
+fixture = Path('.verify')
+properties = fixture / 'server.properties'
+if (not 1024 < port <= 65535 or port == 25565 or fixture.is_symlink() or properties.is_symlink()
+        or not properties.is_file() or not (fixture / 'world/scripts').is_dir()):
+    raise SystemExit('use the disposable loopback test workspace')
+settings = set(properties.read_text(encoding='utf8').splitlines())
+if not {'server-ip=127.0.0.1', f'server-port={port}', 'white-list=true', 'level-name=world'} <= settings:
+    raise SystemExit('port and world must match the isolated loopback fixture')
+
+guest = 'CarpetOther'
+
+
+def connect(name):
+    sys.argv[1:] = [str(port), name, '_compat_helpers']
+    return runpy.run_path(str(Path(__file__).with_name('batch2wire.py')))
+
+
+def disconnect(client):
+    client['raw'].close()
+    client['conn'].close()
+
+
+def payload(client, data):
+    def compound(fields):
+        return b''.join((b'\x08' + utf(k) + utf(v) if isinstance(v, str)
+                         else b'\x0a' + utf(k) + compound(v)) for k, v in fields.items()) + b'\x00'
+
+    utf = client['utf']
+    client['send'](client['ids']['SERVERBOUND_CUSTOM_PAYLOAD'],
+                   client['string']('carpet:hello') + b'\x0a' + compound(data))
+
+
+def packets(client):
+    ids, send, read = client['ids'], client['send'], client['read']
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        key, data = client['recv']()
+        if key == ids['CLIENTBOUND_DISCONNECT']:
+            raise AssertionError(data.read(250))
+        if key == ids['CLIENTBOUND_KEEP_ALIVE']:
+            send(ids['SERVERBOUND_KEEP_ALIVE'], data.read())
+        elif key == ids['CLIENTBOUND_PING']:
+            send(ids['SERVERBOUND_PONG'], data.read())
+        elif key == ids['CLIENTBOUND_CHUNK_BATCH_FINISHED']:
+            send(ids['SERVERBOUND_CHUNK_BATCH_RECEIVED'], struct.pack('>f', 8))
+        elif key == ids['CLIENTBOUND_PLAYER_POSITION']:
+            tid = read(data)
+            xyz = data.read(24)
+            data.read(24)
+            send(ids['SERVERBOUND_ACCEPT_TELEPORTATION'], client['vi'](tid) + xyz + data.read(8))
+            send(ids['SERVERBOUND_PLAYER_LOADED'])
+            yield 'position', tid
+        elif key == ids['CLIENTBOUND_RESPAWN']:
+            read(data)  # Dimension type registry ID
+            yield 'dimension', data.read(read(data)).decode()
+        elif key == ids['CLIENTBOUND_CUSTOM_PAYLOAD']:
+            channel = data.read(read(data)).decode()
+            if channel == 'carpet:hello':
+                yield 'carpet', data.read()
+            elif channel in ('minecraft:register', 'minecraft:unregister'):
+                for name in data.read().decode().split('\0'):
+                    if name.startswith('carpet:'):
+                        yield channel, name
+    raise AssertionError('timeout waiting for the dimension transition or Carpet reply')
+
+
+def check(client, operator):
+    def issue(command):
+        time.sleep(.16)
+        operator['send'](operator['ids']['SERVERBOUND_CHAT_COMMAND'], operator['string'](command))
+
+    registered = []
+    for kind, data in packets(client):
+        if kind == 'minecraft:register':
+            registered.append(data)
+        elif kind == 'carpet':
+            assert '69' in read_tag(data)
+            break
+    assert sorted(registered) == ['carpet:hello', 'carpet:rule'], registered
+    payload(client, {'420': 'loopback-dimensions'})
+    for kind, data in packets(client):
+        if kind == 'carpet':
+            check_rules(data)
+            break
+
+    start = ' '.join(map(str, struct.unpack('>ddd', client['xyz']) + struct.unpack('>ff', client['rot'])))
+    home = f'execute in minecraft:overworld run teleport {guest} {start}'
+    # A spectator stays safe over ungenerated terrain and the End void.
+    operator['chat'](f'execute in minecraft:overworld if entity @a[name={guest},gamemode=survival,distance=0..] '
+                     'run tellraw @s "travel-ready"',
+                     'travel-ready')
+    back = False
+    try:
+        issue(f'gamemode spectator {guest}')
+        for world in ('the_nether', 'the_end', 'overworld'):
+            destination = 'minecraft:' + world
+            issue(home if world == 'overworld' else f'execute in {destination} run teleport {guest} 20 74 20')
+            respawned = False
+            for kind, data in packets(client):
+                if kind == 'dimension':
+                    assert data == destination, (data, destination)
+                    respawned = True
+                elif kind == 'position' and respawned:
+                    break
+                elif kind != 'position':
+                    raise AssertionError((destination, 'unexpected channel change', kind, data[:110]))
+            back = world == 'overworld'
+            request_id = 'dimension-' + world
+            payload(client, {'clientCommand': {'id': request_id, 'command': 'carpet list'}})
+            for kind, data in packets(client):
+                if kind == 'position':
+                    continue
+                assert kind == 'carpet', (world, kind, data)
+                reply = read_tag(data)['clientCommand']
+                assert reply['id'] == request_id and reply['return'] == 0, (destination, reply)
+                assert 'Missing permission' in reply.get('error', ''), (destination, reply)
+                break
+    finally:
+        if not back:
+            issue(home)
+        issue(f'gamemode survival {guest}')
+        operator['chat'](f'execute in minecraft:overworld if entity @a[name={guest},gamemode=survival,distance=0..] '
+                         'run tellraw @s "travel-home"', 'travel-home')
+    print('PASS one Carpet session and three guest permission checks across Nether, End and Overworld')
+
+
+op = connect('CarpetTester')
+try:
+    player = connect(guest)
+    try:
+        check(player, op)
+    finally:
+        disconnect(player)
+finally:
+    disconnect(op)
