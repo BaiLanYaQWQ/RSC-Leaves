@@ -1,6 +1,6 @@
 # RSC-Leaves 自用服工作区
 
-我用这套核心维护自己的 RSC 生电服。当前基于 Leaves 26.3（`61984ac`）和 Paper 26.3 #248，使用 JDK 25。源码和配置示例保存在私有仓库 [BaiLanYaQWQ/RSC-Leaves](https://github.com/BaiLanYaQWQ/RSC-Leaves)。仓库根目录对应本机的 `source/`。
+我用这套核心维护自己的 RSC 生电服。当前基于 Leaves 26.3（`61984ac`）和 Paper 26.3 #248，使用 JDK 25。源码和配置示例保存在仓库 [BaiLanYaQWQ/RSC-Leaves](https://github.com/BaiLanYaQWQ/RSC-Leaves)。仓库根目录对应本机的 `source/`。
 
 ## 当前进度
 
