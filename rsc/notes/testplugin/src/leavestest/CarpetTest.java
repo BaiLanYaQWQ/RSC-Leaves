@@ -72,6 +72,14 @@ public final class CarpetTest implements Listener {
             check(!io.papermc.paper.configuration.GlobalConfiguration.get().updateChecker.enabled, "startup update checker enabled");
             Bukkit.getLogger().info("[PAPER] PASS startup version check disabled by configuration without a JVM override");
         }
+        String conflict = System.getProperty("carpet.test.aliasConflict");
+        if (conflict != null) {
+            var root = net.minecraft.server.MinecraftServer.getServer().getCommands().getDispatcher().getRoot();
+            var settings = org.leavesmc.leaves.carpet.CarpetOrgCommandSettings.availableName("playerAction");
+            check(root.getChild("playerAction") != null && settings.equals("playerAction"), "alias fallback");
+            check(root.getChild(conflict) != null && root.getChild("rsc_unique_alias") == null, "reject entire alias group");
+            Bukkit.getLogger().info("[ORG] PASS collision with " + conflict + " preserved original command roots");
+        }
         var names = CarpetRuleRegistry.names();
         check(names.size() == 495 && names.containsAll(Set.of("removed", "pushLimit", "creativeNoClip",
             "commandPlayer", "hopperCountersUnlimitedSpeed", "largeShulkerBox", "commandFinder")), "registry");

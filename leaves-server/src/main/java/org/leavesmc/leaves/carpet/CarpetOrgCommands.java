@@ -56,7 +56,6 @@ public final class CarpetOrgCommands {
                                         .then(Commands.argument("value", BoolArgumentType.bool())
                                                 .executes(context -> apply(context.getSource(), player(context, "player"),
                                                         StringArgumentType.getString(context, "rule"), BoolArgumentType.getBool(context, "value"))))))));
-        CarpetOrgCommandSettings.apply(dispatcher);
     }
 
     static void tick(ServerPlayer player) {
