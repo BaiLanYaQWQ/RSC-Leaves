@@ -82,22 +82,30 @@ index af742081f06bb8ce2d588b527df1f9ec17e6b528..f92d5961d5924d43fe9d91d9dacd9f0d
          this.awardStat(Stats.JUMP);
          if (this.isSprinting()) {
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index 6a554757fc46d3ed611d299d91dc520123b2b4b5..7ff53f07b921b54e1de74f04830c4ede05b1df75 100644
+index 6a554757fc46d3ed611d299d91dc520123b2b4b5..81160ae2660a87fef310f67b437adecc4c4ff607 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-@@ -541,6 +541,11 @@ public class ServerGamePacketListenerImpl
+@@ -537,10 +537,19 @@ public class ServerGamePacketListenerImpl
+             // Technically the player input and the flag is desynced, but this is previous behavior.. so should be fine?
+             if (!event.isCancelled() && this.hasClientLoaded()) {
+                 // Only set the shift key status if the shift input has changed and the event has not been cancelled
++                boolean wasSneaking = this.player.isShiftKeyDown();
+                 this.player.setShiftKeyDown(packet.input().shift());
++                if (wasSneaking != this.player.isShiftKeyDown() && carpet.script.external.ScarpetNativeEvents.enabled()) {
++                    (this.player.isShiftKeyDown() ? carpet.script.CarpetEventServer.Event.PLAYER_STARTS_SNEAKING
++                            : carpet.script.CarpetEventServer.Event.PLAYER_STOPS_SNEAKING).onPlayerEvent(this.player);
++                }
              }
          }
          // Paper end - PlayerToggleSneakEvent
 +        if (carpet.script.external.ScarpetNativeEvents.enabled()) {
 +            net.minecraft.world.entity.player.Input carpetInput = packet.input();
-+            if (this.player.isShiftKeyDown() != carpetInput.shift()) (carpetInput.shift() ? carpet.script.CarpetEventServer.Event.PLAYER_STARTS_SNEAKING : carpet.script.CarpetEventServer.Event.PLAYER_STOPS_SNEAKING).onPlayerEvent(this.player);
 +            if (this.player.getVehicle() != null && (carpetInput.jump() || carpetInput.shift() || carpetInput.forward() || carpetInput.backward() || carpetInput.left() || carpetInput.right())) carpet.script.CarpetEventServer.Event.PLAYER_RIDES.onMountControls(this.player, carpetInput.left() == carpetInput.right() ? 0 : carpetInput.left() ? -1 : 1, carpetInput.forward() == carpetInput.backward() ? 0 : carpetInput.forward() ? 1 : -1, carpetInput.jump(), carpetInput.shift());
 +        }
          this.player.setLastClientInput(packet.input());
          if (this.hasClientLoaded()) {
              this.player.resetLastActionTime();
-@@ -2107,7 +2112,11 @@ public class ServerGamePacketListenerImpl
+@@ -2107,7 +2116,11 @@ public class ServerGamePacketListenerImpl
  
                      return;
                  case RELEASE_USE_ITEM:
@@ -109,7 +117,7 @@ index 6a554757fc46d3ed611d299d91dc520123b2b4b5..7ff53f07b921b54e1de74f04830c4ede
                      if (io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.updateEquipmentOnPlayerActions) this.player.detectEquipmentUpdates(); // Paper - Force update attributes.
                      return;
                  case START_DESTROY_BLOCK:
-@@ -2433,6 +2442,7 @@ public class ServerGamePacketListenerImpl
+@@ -2433,6 +2446,7 @@ public class ServerGamePacketListenerImpl
                  this.player.stopUsingItem();
              }
  
@@ -117,7 +125,7 @@ index 6a554757fc46d3ed611d299d91dc520123b2b4b5..7ff53f07b921b54e1de74f04830c4ede
              this.player.getInventory().setSelectedSlot(packet.getSlot());
              this.player.resetLastActionTime();
              if (io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.updateEquipmentOnPlayerActions) this.player.detectEquipmentUpdates(); // Paper - Force update attributes.
-@@ -2857,12 +2867,15 @@ public class ServerGamePacketListenerImpl
+@@ -2857,12 +2871,15 @@ public class ServerGamePacketListenerImpl
              this.player.resetLastActionTime();
              switch (packet.getAction()) {
                  case START_SPRINTING:
@@ -133,7 +141,7 @@ index 6a554757fc46d3ed611d299d91dc520123b2b4b5..7ff53f07b921b54e1de74f04830c4ede
                      if (this.player.isSleeping()) {
                          this.player.stopSleepInBed(false, true);
                          this.awaitingPositionFromClient = this.player.position();
-@@ -2887,7 +2900,7 @@ public class ServerGamePacketListenerImpl
+@@ -2887,7 +2904,7 @@ public class ServerGamePacketListenerImpl
                      }
                      break;
                  case START_FALL_FLYING:

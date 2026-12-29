@@ -5,8 +5,12 @@ For logs, choose a whitelisted non-OP who has not joined this process, for examp
     python3 notes/testplugin/compat_log.py PORT CarpetTester logs
     python3 notes/testplugin/compat_log.py PORT CarpetTester tick
     python3 notes/testplugin/compat_log.py PORT CarpetTester tis
+With enableHiddenFunction=true before startup, run path to verify registration and unsubscribe packets.
+Set COMPAT_LOG_PATH_BOT=PathProbe for a full run including a temporary bot on unobstructed flat ground.
+    python3 notes/testplugin/compat_log.py PORT CarpetTester path
 """
 import io
+import math
 import os
 import re
 import runpy
@@ -18,7 +22,7 @@ from pathlib import Path
 
 port, name, mode = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 assert port != 25565 and (name == "CarpetTester" or mode == "defaults")
-assert mode in ("logs", "tick", "tis", "defaults")
+assert mode in ("logs", "tick", "tis", "defaults", "path")
 sys.argv[3] = "_compat_helpers"
 mc = runpy.run_path(str(Path(__file__).with_name("batch2wire.py")))
 sys.argv[3] = mode
@@ -41,6 +45,8 @@ def packets(seconds=8):
             yield "tab", data.read()
         elif key == ids["CLIENTBOUND_CUSTOM_PAYLOAD"]:
             channel = data.read(read(data))
+            if channel == b"carpet-org-addition:fake_player_pathfinder":
+                yield "path", data.read()
             if channel == b"tiscm:network/v1":
                 yield data.read(read(data)).decode(), data.read()
 
@@ -122,6 +128,61 @@ def test_logs():
         issue("log clear")
         rule("defaultLoggers", "none")
     print("PASS HUD, guest defaults and denial, entity loggers and lifetime counts")
+
+
+def path_packet(expected):
+    messages = bytearray()
+    for key, data in packets():
+        if key == "chat":
+            messages += data
+        elif key == "path":
+            entity, count = struct.unpack_from(">ii", data)
+            assert 0 <= count and len(data) == 8 + count * 24, (entity, count, len(data))
+            points = list(struct.iter_unpack(">ddd", data[8:]))
+            assert all(math.isfinite(c) for p in points for c in p)
+            if expected == "route" and entity > 0 and count >= 2:
+                assert points[0] != points[-1] and any(p[0] > points[0][0] for p in points[1:]), points
+                print("PASS path", entity, count, points[0], points[-1])
+                return entity
+            if expected == entity and count == 0:
+                print("PASS stop clears path", entity)
+                return
+            if expected == "clear" and entity == -1 and not count:
+                print("PASS clear all paths", entity, count)
+                return
+    raise AssertionError((expected, messages[:660]))
+
+
+def test_path():
+    logger = "fakePlayerPathfinding"
+    bot = os.environ.get("COMPAT_LOG_PATH_BOT")
+    created = False
+    if bot:
+        assert re.fullmatch(r"[A-Za-z0-9]{3,16}", bot) and bot.lower() != name.lower()
+        assert bot.encode() not in check("player list")
+    complete("/log ", [logger])
+    check("log " + logger + " clear", "Unsubscribed from " + logger)
+    try:
+        check("log " + logger, "subscribed to " + logger)
+        if bot:
+            check("player " + bot + " spawn", bot)
+            created = True
+            check("player list", bot)
+            issue("execute at " + bot + " run playerAction " + bot + " goto block ~6 ~ ~")
+            entity = path_packet("route")
+            issue("playerAction " + bot + " stop")
+            path_packet(entity)
+        issue("log " + logger + " clear")
+        path_packet("clear")
+        check("log " + logger, "subscribed to " + logger)
+        issue("log " + logger)
+        path_packet("clear")
+    finally:
+        if created:
+            check("player " + bot + " kill")
+            assert bot.encode() not in check("player list")
+        check("log " + logger + " clear", "Unsubscribed from " + logger)
+    print("PASS hidden fake player path logger registration, subscription, explicit clear and toggle off")
 
 
 def test_tick():
@@ -242,6 +303,8 @@ if mode == "defaults":
     print("PASS new guest HUD and denial")
 elif mode == "logs":
     test_logs()
+elif mode == "path":
+    test_path()
 elif mode == "tick":
     test_tick()
 else:

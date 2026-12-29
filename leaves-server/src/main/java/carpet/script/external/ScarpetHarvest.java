@@ -46,7 +46,7 @@ public final class ScarpetHarvest {
                     return null;
                 if ((block == Blocks.BEDROCK || block == Blocks.BARRIER) && player.gameMode.isSurvival())
                     return CompletableFuture.completedFuture(false);
-                return CompletableFuture.completedFuture(player.gameMode.destroyBlock(where));
+                return ScarpetNativeContinuations.destroyBlockAsync(player.gameMode, where);
             });
             if (destroyed == null) continue;
             boolean success = ScarpetRuntime.await(destroyed);

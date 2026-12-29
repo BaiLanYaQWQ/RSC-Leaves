@@ -3,7 +3,7 @@ Run at the workspace root after applying the source patches. Does not require a 
     python3 -B -u notes/testplugin/compat_log_possession.py PORT
 To also exercise a whitelisted CarpetGuest, temporary commandPossession toggles and disconnects,
 use COMPAT_POSSESSION_EXTENDED=1 with the default commandPossession ops setting. Set COMPAT_POSSESSION_ALIAS=1
-with the extended flow to cover the /player <name> attach shortcut.
+with default commandPlayer ops and the extended flow for /player <name> attach and sender checks.
 """
 import hashlib
 import os
@@ -16,6 +16,7 @@ from pathlib import Path
 
 port = int(sys.argv[1])
 assert port != 25565
+alias = bool(os.environ.get("COMPAT_POSSESSION_ALIAS"))
 account, bot = "CarpetTester", os.environ.get("COMPAT_POSSESSION_BOT", "AttachProbe")
 assert bot.isascii() and bot.isalnum() and len(bot) <= 16 and bot != account
 sys.argv = [sys.argv[0], str(port), account, "_compat_helpers"]
@@ -134,21 +135,33 @@ def guest_denied():
     finally:
         sys.argv[2] = previous
     try:
-        other["send"](ids["SERVERBOUND_CHAT_COMMAND"], string("possession attach " + bot))
-        until = time.monotonic() + 8
-        while time.monotonic() < until:
-            key, packet = other["recv"]()
-            if key == ids["CLIENTBOUND_KEEP_ALIVE"]:
-                other["send"](ids["SERVERBOUND_KEEP_ALIVE"], packet.read())
-            elif key == ids["CLIENTBOUND_SYSTEM_CHAT"] and b"fake" in packet.read():
-                print("PASS non-owner guest denied despite commandPossession true")
-                return
-            elif key in (ids["CLIENTBOUND_DISCONNECT"], ids["CLIENTBOUND_START_CONFIGURATION"]):
-                raise AssertionError(("unexpected guest response", key, packet.read(300)))
-        raise AssertionError("guest error not received")
+        commands = ["possession attach " + bot]
+        if alias:
+            commands.append("player " + bot + " attach")
+            check("carpet commandPlayer true", "commandPlayer")
+        for command in commands:
+            other["send"](ids["SERVERBOUND_CHAT_COMMAND"], string(command))
+            until = time.monotonic() + 8
+            while time.monotonic() < until:
+                key, packet = other["recv"]()
+                if key == ids["CLIENTBOUND_KEEP_ALIVE"]:
+                    other["send"](ids["SERVERBOUND_KEEP_ALIVE"], packet.read())
+                elif key == ids["CLIENTBOUND_SYSTEM_CHAT"] and b"fake" in packet.read():
+                    print("PASS non-owner guest denied", command)
+                    break
+                elif key in (ids["CLIENTBOUND_DISCONNECT"], ids["CLIENTBOUND_START_CONFIGURATION"]):
+                    raise AssertionError(("unexpected guest response", key, packet.read(300)))
+            else:
+                raise AssertionError("guest error not received")
+        if alias:
+            for command in commands + ["possession detach"]:
+                check("execute as " + guest + " run " + command, "commands.generic.permission")
+            print("PASS sender checks on attach, alias and detach")
     finally:
         other["raw"].close()
         other["conn"].close()
+        if alias:
+            check("carpet commandPlayer ops", "commandPlayer")
 
 
 def reconnect():
@@ -218,7 +231,7 @@ def run():
             guest_denied()
             send(ids["SERVERBOUND_CLIENT_INFORMATION"], mc["client_info"]("zh_cn"))
             check("possession detach", "你当前没有附身到假人")
-            command = "player " + bot + " attach" if os.environ.get("COMPAT_POSSESSION_ALIAS") else "possession attach " + bot
+            command = "execute as @s at @s run player " + bot + " attach" if alias else "possession attach " + bot
             assert switch(command, True, zh=True) == body_id
             attached = True
             assert switch("carpet commandPossession false", False, zh=True) == account_id
@@ -227,7 +240,8 @@ def run():
             check("carpet commandPossession ops", "commandPossession")
             changed = False
             dropped_configuration()
-            assert switch("possession attach " + bot, True) == body_id
+            command = "player " + bot + " attach" if alias else "possession attach " + bot
+            assert switch(command, True) == body_id
             reconnect()
             print("PASS account rejoined after disconnecting during active possession")
         assert switch("possession attach " + bot, True) == body_id
