@@ -3,6 +3,7 @@ package org.leavesmc.leaves.entity.bot.actions;
 import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
+import org.jspecify.annotations.Nullable;
 import org.leavesmc.leaves.bot.agent.actions.ServerLookAction;
 import org.leavesmc.leaves.entity.bot.action.LookAction;
 
@@ -24,13 +25,14 @@ public class CraftLookAction extends CraftBotAction<LookAction, ServerLookAction
     }
 
     @Override
-    public LookAction setTarget(Player player) {
-        serverAction.setTarget(((CraftPlayer) player).getHandle());
+    public LookAction setTarget(@Nullable Player player) {
+        serverAction.setTarget(player == null ? null : ((CraftPlayer) player).getHandle());
         return this;
     }
 
     @Override
-    public Player getTarget() {
-        return serverAction.getTarget().getBukkitEntity();
+    public @Nullable Player getTarget() {
+        var player = serverAction.getTarget();
+        return player == null ? null : player.getBukkitEntity();
     }
 }

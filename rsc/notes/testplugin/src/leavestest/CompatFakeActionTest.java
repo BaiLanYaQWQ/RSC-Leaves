@@ -47,6 +47,19 @@ final class CompatFakeActionTest {
             check(server.getCommands().getDispatcher().execute("player CFWorker spawn at 7 224 7 facing 0 0 in minecraft:overworld in survival",
                 server.createCommandSourceStack().withSuppressedOutput()) == 1, "actor");
             actor = server.getBotList().getBotByName("CFWorker");
+            var look = new org.leavesmc.leaves.bot.agent.actions.ServerLookAction();
+            var api = new org.leavesmc.leaves.entity.bot.actions.CraftLookAction(look);
+            var second = new org.leavesmc.leaves.bot.agent.actions.ServerLookAction();
+            check(look.getPos() != second.getPos(), "isolated look action coordinates");
+            var expected = new org.bukkit.util.Vector(8, 224, 7);
+            api.setPos(expected.clone());
+            check(api.getTarget() == null && api.setTarget(viewer.getBukkitEntity()).getTarget() == viewer.getBukkitEntity(), "track viewer");
+            var saved = look.save(new net.minecraft.nbt.CompoundTag());
+            check(saved.getDoubleOr("x", 0.0) == viewer.getX(), "save tracked location");
+            check(api.setTarget(null).getTarget() == null, "clear look target");
+            look.doTick(actor);
+            look.doTick(actor);
+            check(expected.equals(api.getPos()) && second.getPos().isZero(), "look position survives saving and repeated ticks");
             rules.set("commandPlayerAction", "false");
             check(command("craft one oak_log") == 0, "disabled");
             rules.set("commandPlayerAction", "ops");
