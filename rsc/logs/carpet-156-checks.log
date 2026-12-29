@@ -1,0 +1,56 @@
+server/leaves-26.3-bundler.jar: OK
+server/leaves-26.3.jar: OK
+backups/pre-carpet-156/leaves-26.3-bundler.jar: OK
+backups/pre-carpet-156/leaves-26.3.jar: OK
+source/leaves-server/minecraft-patches/features/0281-Carpet-villager-trades.patch: OK
+source/leaves-server/minecraft-patches/features/0282-Carpet-mob-rules.patch: OK
+source/leaves-server/minecraft-patches/features/0283-Carpet-block-behaviors.patch: OK
+source/leaves-server/minecraft-patches/features/0284-Carpet-explosion-and-item-rules.patch: OK
+source/leaves-server/paper-patches/features/0202-Disable-Paper-startup-version-check-by-default.patch: OK
+run/server.jar: OK
+run/leaves.yml: OK
+run/carpet/general.yml: OK
+run/ops.json: OK
+run/server.properties: OK
+run/start.sh: OK
+.verify/server.jar: OK
+.verify/leaves.yml: OK
+.verify/carpet/general.yml: OK
+.verify/ops.json: OK
+.verify/server.properties: OK
+PASS JDK 25 build, five replayed patches and generated source checks
+PASS en_us 1123 strings, 89 UI keys, 156 active rules
+PASS es_ar 524 strings, 89 UI keys, 156 active rules
+PASS fr_fr 524 strings, 89 UI keys, 156 active rules
+PASS pt_br 524 strings, 89 UI keys, 156 active rules
+PASS zh_cn 1431 strings, 89 UI keys, 156 active rules
+PASS zh_tw 1471 strings, 89 UI keys, 156 active rules
+PASS 19 saved settings read without test plugin
+PASS identical server, extracted jar, test plugin, and restored YAML files on all three server copies
+PASS new and existing configurations, only startup version switch changed in original local servers
+PASS index and registry Counter({'仅存储同步': 338, '已接入': 149, 'Leaves 共享': 7, '占位': 1})
+PASS extracted runtime with packaged translations, environment functions and gameplay classes
+PASS CarpetTester:script
+PASS CarpetTester:scriptworld
+PASS CarpetTester:scriptenvironment
+PASS CarpetTester:scriptentities
+PASS CarpetTester:scriptscores
+PASS CarpetTester:protocol
+PASS CarpetGuest:protocol
+PASS CarpetTester:playerhelp
+PASS UpdateTester:updates
+PASS UpdateTester:pistons
+PASS UpdateTester:redstone
+PASS UpdateTester:containers
+PASS UpdateTester:effects
+PASS CarpetGuest:scriptguest
+PASS CarpetTester:menu
+PASS CarpetTester:languages
+NOTE first plugin-free restart had one Mojang service discovery timeout, reported in resume-services-timeout-server.log. All 19 settings persisted.
+PASS first four phases, bot use and shutdown
+PASS clean four phases, bot use and shutdown
+PASS final four phases, bot use and shutdown
+PASS persist plugin-free startup and shutdown, no repeat of service timeout
+PASS resume plugin-free startup and shutdown, no repeat of service timeout
+PASS deployment and handoff docs
+PASS Paper startup version checks disabled without JVM override. Tests used local offline loopback only.
