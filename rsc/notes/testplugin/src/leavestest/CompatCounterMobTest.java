@@ -142,6 +142,7 @@ final class CompatCounterMobTest implements Listener {
         golem.spawnAtLocation(level, Items.IRON_INGOT);
         rules.set("ironGolemNoDropFlower", true);
         CarpetMobDrops.apply(golem, level);
+        golem.spawnAtLocation(level, new ItemStack(Items.POPPY));
         check(count(golem, Items.POPPY) == 0 && count(golem, Items.IRON_INGOT) == 1, "flower filter");
         rules.set("ironGolemNoDropFlower", false);
 
@@ -159,9 +160,16 @@ final class CompatCounterMobTest implements Listener {
         piglin.setBaby(true);
         CarpetMobDrops.apply(piglin, level);
         check(piglin.deathDropItems.isEmpty(), "baby scrap");
+        piglin.spawnAtLocation(level, new ItemStack(Items.ROTTEN_FLESH));
+        check(count(piglin, Items.NETHERITE_SCRAP) == 0, "no extra drop for babies");
         piglin.setBaby(false);
+        piglin.deathDropItems.clear();
         CarpetMobDrops.apply(piglin, level);
-        check(count(piglin, Items.NETHERITE_SCRAP) == 1, "adult scrap");
+        check(piglin.deathDropItems.isEmpty(), "empty loot table has no scrap roll");
+        piglin.spawnAtLocation(level, new ItemStack(Items.ROTTEN_FLESH));
+        piglin.spawnAtLocation(level, new ItemStack(Items.GOLD_NUGGET));
+        check(count(piglin, Items.NETHERITE_SCRAP) == 1 && count(piglin, Items.GOLD_NUGGET) == 1
+            && count(piglin, Items.ROTTEN_FLESH) == 1, "one scrap roll per adult with ordinary loot");
         rules.set("renewableNetheriteScrap", 0);
 
         rules.set("witchRedstoneDustDropController", 11);

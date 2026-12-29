@@ -8,7 +8,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.entity.monster.Witch;
 import net.minecraft.world.entity.monster.skeleton.WitherSkeleton;
-import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -39,11 +38,6 @@ public final class CarpetMobDrops {
         } else if (mob instanceof Witch) {
             addDust(mob, level, Items.REDSTONE, GeneralCompatConfig.witchRedstoneDustDropController);
             addDust(mob, level, Items.GLOWSTONE_DUST, GeneralCompatConfig.witchGlowstoneDustDropController);
-        } else if (mob instanceof ZombifiedPiglin && !mob.isBaby()) {
-            double chance = GeneralCompatConfig.renewableNetheriteScrap;
-            if (chance > 0.0 && mob.getRandom().nextDouble() < chance) {
-                mob.spawnAtLocation(level, Items.NETHERITE_SCRAP);
-            }
         }
     }
 
