@@ -67,12 +67,12 @@ public final class CarpetSpawnProbe {
         for (MobCategory category : MobCategory.values()) {
             for (var weighted : entries(level, category, pos).unwrap()) {
                 var entry = weighted.value();
-                if (!(entry.type().create(level, EntitySpawnReason.NATURAL) instanceof Mob mob)) continue;
+                if (!(entry.type().create(level, new net.minecraft.world.entity.EntitySpawnRequest(EntitySpawnReason.NATURAL, true)) instanceof Mob mob)) continue;
                 // Never finalize or insert a diagnostic mob. Even a temporary jockey can alter a real mount.
                 var text = Component.literal(category.getName() + ": ").append(entry.type().getDescription())
                     .append(" (" + weighted.weight() + ":" + entry.count().minInclusive() + "-"
                         + entry.count().maxInclusive() + "/" + mob.getMaxSpawnClusterSize() + "), can: ");
-                if (!SpawnPlacements.isSpawnPositionOk(entry.type(), level, pos)) {
+                if (!entry.type().canSpawn(level) || !SpawnPlacements.isSpawnPositionOk(entry.type(), level, pos)) {
                     lines.add(text.append("NO").withStyle(ChatFormatting.GRAY));
                     continue;
                 }

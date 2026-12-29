@@ -1,0 +1,171 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Carpet dragon ritual and head drops
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/world/entity/boss/enderdragon/EnderDragon.java b/net/minecraft/world/entity/boss/enderdragon/EnderDragon.java
+index f852126b179dc0c5dab3dbd22d3bfb8b73a5dba8..01006980c58d62b1530e03c94e58e7957d8a04f7 100644
+--- a/net/minecraft/world/entity/boss/enderdragon/EnderDragon.java
++++ b/net/minecraft/world/entity/boss/enderdragon/EnderDragon.java
+@@ -54,6 +54,7 @@ import org.jspecify.annotations.Nullable;
+ import org.slf4j.Logger;
+ 
+ public class EnderDragon extends Mob implements Enemy {
++    private boolean carpetDropDragonHead;
+     private static final Logger LOGGER = LogUtils.getLogger();
+     public static final EntityDataAccessor<Integer> DATA_PHASE = SynchedEntityData.defineId(EnderDragon.class, EntityDataSerializers.INT);
+     private static final TargetingConditions CRYSTAL_DESTROY_TARGETING = TargetingConditions.forCombat().range(64.0);
+@@ -457,6 +458,11 @@ public class EnderDragon extends Mob implements Enemy {
+                     BlockState state = level.getBlockState(blockPos);
+                     if (!state.isAir() && !state.is(BlockTags.DRAGON_TRANSPARENT)) {
+                         if (level.getGameRules().get(GameRules.MOB_GRIEFING) && !state.is(BlockTags.DRAGON_IMMUNE)) {
++                            // Leaves start - Carpet features
++                            if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.enderDragonNoDestroyBlock) {
++                                continue;
++                            }
++                            // Leaves end - Carpet features
+                             // CraftBukkit start - Add blocks to list rather than destroying them
+                             //flag1 = level.removeBlock(blockPos, false) || flag1;
+                             destroyedBlock = true;
+@@ -550,6 +556,13 @@ public class EnderDragon extends Mob implements Enemy {
+         if (source.getEntity() instanceof Player || source.is(DamageTypeTags.ALWAYS_HURTS_ENDER_DRAGONS)) {
+             float healthBefore = this.getHealth();
+             this.reallyHurt(level, source, damage);
++            // Leaves - Carpet TIS reserves the creeper's skull only after accepted lethal damage.
++            if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.renewableDragonHead
++                && this.phaseManager.getCurrentPhase().getPhase() == EnderDragonPhase.DYING
++                && source.getEntity() instanceof net.minecraft.world.entity.monster.Creeper creeper && !creeper.droppedSkulls) {
++                creeper.droppedSkulls = true;
++                this.carpetDropDragonHead = true;
++            }
+             if (this.phaseManager.getCurrentPhase().isSitting()) {
+                 this.sittingDamageReceived = this.sittingDamageReceived + healthBefore - this.getHealth();
+                 if (this.sittingDamageReceived > 0.25F * this.getMaxHealth()) {
+@@ -666,6 +679,10 @@ public class EnderDragon extends Mob implements Enemy {
+                 this.dragonFight.setDragonKilled(this);
+             }
+ 
++            if (this.carpetDropDragonHead) {
++                this.carpetDropDragonHead = false;
++                this.spawnAtLocation(level, net.minecraft.world.item.Items.DRAGON_HEAD);
++            }
+             this.remove(Entity.RemovalReason.KILLED, org.bukkit.event.entity.EntityRemoveEvent.Cause.DEATH); // CraftBukkit - add Bukkit remove cause
+             this.gameEvent(GameEvent.ENTITY_DIE);
+         }
+diff --git a/net/minecraft/world/entity/monster/Creeper.java b/net/minecraft/world/entity/monster/Creeper.java
+index 1e18373497806ef24fa1f7505e4d97a2cd30ab73..3c13c9b1cbdb9bbcc701c6432e7ba81690b1aec7 100644
+--- a/net/minecraft/world/entity/monster/Creeper.java
++++ b/net/minecraft/world/entity/monster/Creeper.java
+@@ -176,6 +176,15 @@ public class Creeper extends Monster {
+     public boolean killedEntityPreEvent(final ServerLevel level, final LivingEntity entity, final DamageSource source) { // Paper
+         if (this.shouldDropLoot(level) && this.isPowered()
+             && (!this.droppedSkulls || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.superChargedCreeper)) {
++            // Leaves - Carpet Org playerDropHead. Keep the profile and defer the skull budget until the death event commits.
++            if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.playerDropHead
++                && entity instanceof net.minecraft.server.level.ServerPlayer player) {
++                ItemStack head = new ItemStack(Items.PLAYER_HEAD);
++                head.set(net.minecraft.core.component.DataComponents.PROFILE,
++                    net.minecraft.world.item.component.ResolvableProfile.createResolved(player.getGameProfile()));
++                player.spawnAtLocation(level, head);
++                player.postDeathEventTasks.add(() -> this.droppedSkulls = true);
++            }
+             entity.dropFromLootTable(level, source, false, BuiltInLootTables.CHARGED_CREEPER, itemStack -> {
+                 entity.spawnAtLocation(level, itemStack);
+                 entity.postDeathEventTasks.add(() -> this.droppedSkulls = true); // Paper
+diff --git a/net/minecraft/world/level/dimension/end/DragonRespawnStage.java b/net/minecraft/world/level/dimension/end/DragonRespawnStage.java
+index ffa813ad111f05716c658e3a66a9eeb9b70c5e4c..70ab5be5d4091b33207e8a487655f371a576a839 100644
+--- a/net/minecraft/world/level/dimension/end/DragonRespawnStage.java
++++ b/net/minecraft/world/level/dimension/end/DragonRespawnStage.java
+@@ -53,16 +53,19 @@ public enum DragonRespawnStage implements StringRepresentable {
+                             respawnCrystal.setBeamTarget(new BlockPos(spike.getCenterX(), spike.getHeight() + 1, spike.getCenterZ()));
+                         }
+                     } else {
+-                        int radius = 10;
++                        // Leaves - Carpet AMS, protect the spike and the surrounding build before the respawn explosion.
++                        String carpetMode = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.preventEndSpikeRespawn;
++                        if ("true".equalsIgnoreCase(carpetMode)) return;
++                        if (!"keepEndCrystal".equalsIgnoreCase(carpetMode)) {
++                            for (BlockPos pos : BlockPos.betweenClosed(
++                                new BlockPos(spike.getCenterX() - 10, spike.getHeight() - 10, spike.getCenterZ() - 10),
++                                new BlockPos(spike.getCenterX() + 10, spike.getHeight() + 10, spike.getCenterZ() + 10)
++                            )) {
++                                level.removeBlock(pos, false);
++                            }
+ 
+-                        for (BlockPos pos : BlockPos.betweenClosed(
+-                            new BlockPos(spike.getCenterX() - 10, spike.getHeight() - 10, spike.getCenterZ() - 10),
+-                            new BlockPos(spike.getCenterX() + 10, spike.getHeight() + 10, spike.getCenterZ() + 10)
+-                        )) {
+-                            level.removeBlock(pos, false);
++                            level.explode(null, spike.getCenterX() + 0.5F, spike.getHeight(), spike.getCenterZ() + 0.5F, 5.0F, Level.ExplosionInteraction.BLOCK);
+                         }
+-
+-                        level.explode(null, spike.getCenterX() + 0.5F, spike.getHeight(), spike.getCenterZ() + 0.5F, 5.0F, Level.ExplosionInteraction.BLOCK);
+                         EndSpikeFeature feature = new EndSpikeFeature(List.of(spike), true, Optional.of(new BlockPos(0, 128, 0)));
+                         feature.place(
+                             level, level.getChunkSource().getGenerator(), RandomSource.create(), new BlockPos(spike.getCenterX(), 45, spike.getCenterZ())
+diff --git a/net/minecraft/world/level/dimension/end/EnderDragonFight.java b/net/minecraft/world/level/dimension/end/EnderDragonFight.java
+index c2b5f3756c3d16eaf36889798702bfca96992d36..0caabeec53bac84374b668f9b9949e6a80f04f7f 100644
+--- a/net/minecraft/world/level/dimension/end/EnderDragonFight.java
++++ b/net/minecraft/world/level/dimension/end/EnderDragonFight.java
+@@ -325,7 +325,8 @@ public class EnderDragonFight extends SavedData {
+     // Leaves end - optimizedDragonRespawn
+ 
+     public BlockPattern.@Nullable BlockPatternMatch findExitPortal() {
+-        if (org.leavesmc.leaves.LeavesConfig.performance.optimizedDragonRespawn) {
++        if (org.leavesmc.leaves.LeavesConfig.performance.optimizedDragonRespawn
++            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.optimizedDragonRespawn) {
+             for (int x = cachePortalChunkIteratorX; x <= 8; ++x) {
+                 for (int z = cachePortalChunkIteratorZ; z <= 8; ++z) {
+                     LevelChunk chunk = this.level.getChunk(x, z);
+@@ -484,7 +485,8 @@ public class EnderDragonFight extends SavedData {
+             io.papermc.paper.event.block.DragonEggFormEvent eggEvent = new io.papermc.paper.event.block.DragonEggFormEvent(
+                 org.bukkit.craftbukkit.block.CraftBlock.at(this.level, eggPosition), eggState, new org.bukkit.craftbukkit.boss.CraftDragonBattle(this)
+             );
+-            if (!this.level.paperConfig().entities.behavior.enderDragonsDeathAlwaysPlacesDragonEgg && this.hasPreviouslyKilledDragon) { // Paper - Add toggle for always placing the dragon egg
++            if (!org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.regeneratingDragonEgg
++                && !this.level.paperConfig().entities.behavior.enderDragonsDeathAlwaysPlacesDragonEgg && this.hasPreviouslyKilledDragon) { // Paper - Add toggle for always placing the dragon egg
+                 eggEvent.setCancelled(true);
+             }
+             if (eggEvent.callEvent()) {
+diff --git a/net/minecraft/world/level/levelgen/feature/EndSpikeFeature.java b/net/minecraft/world/level/levelgen/feature/EndSpikeFeature.java
+index 2907dc4452e9602fd8aed8e9d6c47eeb23fe9850..675f3a45f4562c04305c2a2eba0d63274f249d00 100644
+--- a/net/minecraft/world/level/levelgen/feature/EndSpikeFeature.java
++++ b/net/minecraft/world/level/levelgen/feature/EndSpikeFeature.java
+@@ -73,6 +73,15 @@ public record EndSpikeFeature(List<EndSpikeFeature.EndSpike> spikes, boolean cry
+     }
+ 
+     private void placeSpike(final ServerLevelAccessor level, final RandomSource random, final EndSpikeFeature.EndSpike spike) {
++        // Leaves - Carpet AMS applies only to the dragon ritual. Leave initial terrain generation unchanged.
++        if (this.crystalInvulnerable) {
++            String mode = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.preventEndSpikeRespawn;
++            if ("true".equalsIgnoreCase(mode)) return;
++            if ("keepEndCrystal".equalsIgnoreCase(mode)) {
++                this.carpetPlaceCrystal(level, random, spike, false);
++                return;
++            }
++        }
+         int radius = spike.getRadius();
+ 
+         for (BlockPos pos : BlockPos.betweenClosed(
+@@ -114,6 +123,10 @@ public record EndSpikeFeature(List<EndSpikeFeature.EndSpike> spikes, boolean cry
+             }
+         }
+ 
++        this.carpetPlaceCrystal(level, random, spike, true);
++    }
++
++    private void carpetPlaceCrystal(final ServerLevelAccessor level, final RandomSource random, final EndSpikeFeature.EndSpike spike, final boolean base) {
+         EndCrystal endCrystal = EntityTypes.END_CRYSTAL.create(level.getLevel(), EntitySpawnReason.STRUCTURE);
+         if (endCrystal != null) {
+             endCrystal.setBeamTarget(this.crystalBeamTarget.orElse(null));
+@@ -121,6 +134,7 @@ public record EndSpikeFeature(List<EndSpikeFeature.EndSpike> spikes, boolean cry
+             endCrystal.snapTo(spike.getCenterX() + 0.5, spike.getHeight() + 1, spike.getCenterZ() + 0.5, random.nextFloat() * 360.0F, 0.0F);
+             endCrystal.generatedByDragonFight = true; // Paper - Fix invulnerable end crystals
+             level.addFreshEntity(endCrystal);
++            if (!base) return;
+             BlockPos crystalPos = endCrystal.blockPosition();
+             this.setBlock(level, crystalPos.below(), Blocks.BEDROCK.defaultBlockState());
+             this.setBlock(level, crystalPos, FireBlock.getState(level, crystalPos));

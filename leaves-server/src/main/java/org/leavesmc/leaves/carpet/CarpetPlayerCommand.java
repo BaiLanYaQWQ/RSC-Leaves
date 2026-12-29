@@ -329,13 +329,13 @@ public final class CarpetPlayerCommand {
         return 1;
     }
 
-    private static boolean canManage(CommandSourceStack source, ServerBot bot) {
+    static boolean canManage(CommandSourceStack source, ServerBot bot) {
         return bot != null && bot.isCarpetBot() && (admin(source)
             || bot.gameMode().isSurvival() && source.getBukkitSender() instanceof org.bukkit.entity.Player player
                 && player.getUniqueId().equals(bot.createPlayer));
     }
 
-    private static boolean remote(CommandSourceStack source) {
+    static boolean remote(CommandSourceStack source) {
         if (admin(source)) return true;
         // The upstream default is true. Preserve Leaves' local-only policy unless the server
         // explicitly delegates remote placement and the TIS permission rule also permits it.

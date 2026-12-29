@@ -62,7 +62,7 @@ public final class CarpetPerimeterInfoCommand {
         }
         Mob candidate = null;
         if (type != null) {
-            if (!(type.create(level, EntitySpawnReason.COMMAND) instanceof Mob mob)) {
+            if (!(type.create(level, new net.minecraft.world.entity.EntitySpawnRequest(EntitySpawnReason.COMMAND, true)) instanceof Mob mob)) {
                 source.sendFailure(Component.literal("/perimeterinfo requires a mob entity to test against"));
                 return 0;
             }

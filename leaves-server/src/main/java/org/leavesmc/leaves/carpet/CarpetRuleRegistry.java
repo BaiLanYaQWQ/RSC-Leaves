@@ -58,37 +58,41 @@ public final class CarpetRuleRegistry {
         // Additional behaviours ported from the 26.3 compatibility patches.
         "HUDLoggerUpdateInterval", "allowSpawningOfflinePlayers", "breedableParrots",
         "carpetAlwaysSetDefault", "carpets", "chunkTickSpeed",
-        "cleanLogs", "commandDraw", "commandLifeTime",
-        "commandLog", "commandPerimeterInfo", "commandPlayerActionPerTick",
-        "commandRaid", "commandRaycast", "commandRefresh",
-        "commandRemoveEntity", "commandSleep", "commandSpawn",
-        "commandSpeedTest", "commandTrackAI", "creativeInstantTame",
-        "defaultLoggers", "disableMobPeacefulDespawn", "displayPlayerSummoner",
-        "elytraFireworkKeepLeashConnection", "enchantCommandNoRestriction", "entityIdCounterLoggerSamplingDuration",
+        "cleanLogs", "commandCreeper", "commandDraw",
+        "commandLifeTime", "commandLog", "commandPerimeterInfo",
+        "commandPlayerActionPerTick", "commandPlayerManager", "commandRaid",
+        "commandRaycast", "commandRefresh", "commandRemoveEntity",
+        "commandSleep", "commandSpawn", "commandSpeedTest",
+        "commandTrackAI", "creativeInstantTame", "defaultLoggers",
+        "disableMobPeacefulDespawn", "displayPlayerSummoner", "elytraFireworkKeepLeashConnection",
+        "enchantCommandNoRestriction", "enderDragonNoDestroyBlock", "entityIdCounterLoggerSamplingDuration",
         "entityPathNavigationStuckDetectionUseRealTimeReintroduced", "fakePeace", "fakePlayerAutoRestock",
         "fakePlayerHeal", "fakePlayerInteractLikeClient", "fakePlayerKeepInventory",
         "fakePlayerKeepInventoryCondition", "fakePlayerNoScoreboardCounter", "fakePlayerPickUpController",
-        "fakePlayerRemoteSpawning", "fakePlayerShulkerBoxItemHandling", "fakePlayerSpawnNoKnockback",
-        "fakePlayerTicksLikeRealPlayer", "fakePlayerUseOfflinePlayerUUID", "fancyFakePlayerName",
-        "fillCommandModeEnhance", "hopperNoItemCost", "hopperXpCounters",
-        "jebSheepDropRandomColorWool", "lifeTimeTrackerConsidersMobcap", "lightQueueLoggerSamplingDuration",
-        "limitPhantomSpawn", "loggerMovement", "microTiming",
-        "microTimingDyeMarker", "microTimingTarget", "microTimingTickDivision",
-        "mobcapsDisplayIgnoreMisc", "naturalSpawningUse13Heightmap", "naturalSpawningUse13HeightmapExtra",
-        "noFamilyPlanning", "onlyOpCanSpawnRealPlayerInWhitelist", "opPlayerNoCheat",
-        "openPlayerInventory", "openVillagerInventory", "overspawningReintroduced",
-        "persistentLoggerSubscription", "phantomSpawnAlert", "playerCommandCloseScreen",
-        "playerCommandOpenPlayerInventory", "playerCommandOpenPlayerInventoryGcaStyle", "playerCommandOpenPlayerInventoryOption",
-        "playerCommandSummonMannequin", "playerCommandTeleportFakePlayer", "redstoneDustRandomUpdateOrder",
-        "renewableElytra", "sharedVillagerDiscounts", "spawnBabyProbably",
-        "spawnJockeyProbably", "spawnLeaderZombieProbably", "speedTestCommandMaxTestSize",
-        "stopCommandDoubleConfirmation", "strongLeash", "superLeash",
-        "superZombieDoctor", "syncServerMsptMetricsData", "tickCommandCarpetfied",
-        "tickCommandEnhance", "tickCommandPermission", "tickFreezeCommandToggleable",
-        "tickFreezeDeepCommand", "tickProfilerCommandsReintroduced", "tickSprintZeroMeansStop",
-        "tickWarpCommandAsAnAlias", "tileTickLimit", "tiscmNetworkProtocol",
-        "truePeacefulMode", "ultraSecretSetting", "villagerHeal",
-        "villagerVoidTrading", "visualizeProjectileLoggerEnabled", "zombifiedPiglinDropLootIfAngryReintroduced"
+        "fakePlayerRemoteSpawning", "fakePlayerShulkerBoxItemHandling", "fakePlayerSpawnMemoryLeakFix",
+        "fakePlayerSpawnNoKnockback", "fakePlayerTicksLikeRealPlayer", "fakePlayerUseOfflinePlayerUUID",
+        "fancyFakePlayerName", "fillCommandModeEnhance", "hopperNoItemCost",
+        "hopperXpCounters", "jebSheepDropRandomColorWool", "lifeTimeTrackerConsidersMobcap",
+        "lightQueueLoggerSamplingDuration", "limitPhantomSpawn", "loggerMovement",
+        "microTiming", "microTimingDyeMarker", "microTimingTarget",
+        "microTimingTickDivision", "mobcapsDisplayIgnoreMisc", "naturalSpawningUse13Heightmap",
+        "naturalSpawningUse13HeightmapExtra", "noFamilyPlanning", "onlyOpCanSpawnRealPlayerInWhitelist",
+        "opPlayerNoCheat", "openPlayerInventory", "openVillagerInventory",
+        "optimizedDragonRespawn", "overspawningReintroduced", "persistentLoggerSubscription",
+        "phantomSpawnAlert", "playerCommandCloseScreen", "playerCommandOpenPlayerInventory",
+        "playerCommandOpenPlayerInventoryGcaStyle", "playerCommandOpenPlayerInventoryOption", "playerCommandSummonMannequin",
+        "playerCommandTeleportFakePlayer", "playerDropHead", "playerManagerForceComment",
+        "preventEndSpikeRespawn", "redstoneDustRandomUpdateOrder", "regeneratingDragonEgg",
+        "renewableDragonEgg", "renewableDragonHead", "renewableElytra",
+        "sharedVillagerDiscounts", "spawnBabyProbably", "spawnJockeyProbably",
+        "spawnLeaderZombieProbably", "speedTestCommandMaxTestSize", "stopCommandDoubleConfirmation",
+        "strongLeash", "superLeash", "superZombieDoctor",
+        "syncServerMsptMetricsData", "tickCommandCarpetfied", "tickCommandEnhance",
+        "tickCommandPermission", "tickFreezeCommandToggleable", "tickFreezeDeepCommand",
+        "tickProfilerCommandsReintroduced", "tickSprintZeroMeansStop", "tickWarpCommandAsAnAlias",
+        "tileTickLimit", "tiscmNetworkProtocol", "truePeacefulMode",
+        "ultraSecretSetting", "villagerHeal", "villagerVoidTrading",
+        "visualizeProjectileLoggerEnabled", "witherSpawnedSoundDisabled", "zombifiedPiglinDropLootIfAngryReintroduced"
     );
 
     public static boolean implemented(String name) {
@@ -285,6 +289,13 @@ public final class CarpetRuleRegistry {
         };
         if (!choices.isEmpty() && !choices.contains(value.toString().toLowerCase(Locale.ROOT))) {
             throw new CarpetTranslations.RuleError("error.options", String.join(", ", choices));
+        }
+        if (name.equals("witchRedstoneDustDropController") || name.equals("witchGlowstoneDustDropController")) {
+            if ((int) value < -1 || (int) value > 64) throw new IllegalArgumentException("Expected -1 or 0 to 64.");
+        }
+        if (name.equals("breedableParrots") && !value.equals("none")
+                && net.minecraft.resources.Identifier.tryParse((String) value) == null) {
+            throw new IllegalArgumentException("Expected an item identifier or none.");
         }
         if (name.equals("chunkUpdatePacketThreshold") && ((int) value < 2 || (int) value > 65536))
             throw new IllegalArgumentException("Expected 2 to 65536.");

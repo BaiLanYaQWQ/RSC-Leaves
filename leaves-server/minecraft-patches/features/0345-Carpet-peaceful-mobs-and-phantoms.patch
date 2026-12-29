@@ -38,9 +38,18 @@ index 264f68012841156863430ddb6e28983402c591ee..5ce69eb389ec8fc1613e13ac0c14cb47
      }
  
 diff --git a/net/minecraft/world/entity/boss/wither/WitherBoss.java b/net/minecraft/world/entity/boss/wither/WitherBoss.java
-index 80ee5c6202a692fcf1d7c879d1bf23fff7a2f83c..eaaadffd944853523e7d4a24c73021f80346f5df 100644
+index 80ee5c6202a692fcf1d7c879d1bf23fff7a2f83c..2cabbeef9cd3f243574090177e820e04e2e7befb 100644
 --- a/net/minecraft/world/entity/boss/wither/WitherBoss.java
 +++ b/net/minecraft/world/entity/boss/wither/WitherBoss.java
+@@ -273,7 +273,7 @@ public class WitherBoss extends Monster implements RangedAttackMob {
+                     level.explode(this, this.getX(), this.getEyeY(), this.getZ(), event.getRadius(), event.getFire(), Level.ExplosionInteraction.MOB);
+                 }
+                 // CraftBukkit end
+-                if (!this.isSilent()) {
++                if (!this.isSilent() && !org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.witherSpawnedSoundDisabled) {
+                     // CraftBukkit start - Use relative location for far away sounds
+                     // level.globalLevelEvent(LevelEvent.SOUND_WITHER_BOSS_SPAWN, this.blockPosition(), 0);
+                     int viewDistance = level.getCraftServer().getViewDistance() * 16;
 @@ -532,7 +532,10 @@ public class WitherBoss extends Monster implements RangedAttackMob {
  
      @Override

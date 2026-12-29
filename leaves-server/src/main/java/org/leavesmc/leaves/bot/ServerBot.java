@@ -7,6 +7,7 @@ import io.papermc.paper.event.entity.EntityKnockbackEvent;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -25,6 +26,7 @@ import net.minecraft.server.level.ServerPlayerGameMode;
 import net.minecraft.server.network.ServerPlayerConnection;
 import net.minecraft.stats.ServerStatsCounter;
 import net.minecraft.stats.Stat;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -41,6 +43,7 @@ import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
@@ -679,6 +682,30 @@ public class ServerBot extends ServerPlayer {
 
     private void sendPacket(Packet<?> packet) {
         getServer().getPlayerList().getPlayers().forEach(player -> player.connection.send(packet));
+    }
+
+    @Override
+    public boolean hurtServer(@NotNull ServerLevel level, @NotNull DamageSource source, float damage) {
+        if (!this.carpet || level.getServer().getBotList().carpetManager.threshold(this) <= 0) {
+            return super.hurtServer(level, source, damage);
+        }
+        boolean protectedByTotem = !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && this.hasCarpetTotem();
+        boolean hurt = super.hurtServer(level, source, damage);
+        if (hurt && !protectedByTotem && !this.isRemoved()) level.getServer().getBotList().carpetManager.afterDamage(this);
+        return hurt;
+    }
+
+    private boolean hasCarpetTotem() {
+        for (var hand : InteractionHand.values()) if (getItemInHand(hand).has(DataComponents.DEATH_PROTECTION)) return true;
+        String mode = GeneralCompatConfig.betterTotemOfUndying;
+        if (!"vanilla".equals(mode)) {
+            for (var item : getInventory().getNonEquipmentItems()) {
+                if (item.has(DataComponents.DEATH_PROTECTION)) return true;
+                if ("inventory_with_shulker_box".equals(mode) && item.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY)
+                    .nonEmptyItemCopyStream().anyMatch(stack -> stack.has(DataComponents.DEATH_PROTECTION))) return true;
+            }
+        }
+        return false;
     }
 
     @Override

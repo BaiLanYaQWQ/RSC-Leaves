@@ -1177,5 +1177,14 @@
   "rule.allowSpawningOfflinePlayers.desc": "Allow unregistered names for simulated players on online-mode servers.",
   "rule.commandLog.desc": "Set access to /log subscriptions, chat and HUD reports.",
   "rule.defaultLoggers.desc": "Choose the default subscriptions for joining players. Separate entries with commas or use none.",
-  "rule.cleanLogs.desc": "Omit console reports for the death of named mobs."
+  "rule.cleanLogs.desc": "Omit console reports for the death of named mobs.",
+  "rule.playerDropHead.name": "Player Drop Head",
+  "rule.regeneratingDragonEgg.name": "Regenerating Dragon Egg",
+  "rule.preventEndSpikeRespawn.name": "Prevent End Spike Respawn",
+  "rule.optimizedDragonRespawn.name": "Optimized Dragon Respawn",
+  "rule.enderDragonNoDestroyBlock.name": "Ender Dragon No Destroy Block",
+  "rule.commandCreeper.name": "Command Creeper",
+  "rule.commandPlayerManager.name": "Command Player Manager",
+  "rule.playerManagerForceComment.name": "Player Manager Force Comment",
+  "rule.fakePlayerSpawnMemoryLeakFix.name": "Fake Player Spawn Memory Leak Fix"
 }

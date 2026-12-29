@@ -36,6 +36,7 @@ import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.leavesmc.leaves.LeavesConfig;
+import org.leavesmc.leaves.carpet.CarpetFakeManager;
 import org.leavesmc.leaves.carpet.config.modules.FakePlayerCompatConfig;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 import org.leavesmc.leaves.event.bot.BotCreateEvent;
@@ -67,6 +68,7 @@ public class BotList {
     private final BotDataStorage resumeDataStorage;
     private final BotDataStorage carpetDataStorage;
     private final CarpetBotIdentity carpetIdentity;
+    public final CarpetFakeManager carpetManager;
     private final CarpetBotInventoryStore carpetInventories;
     private final Set<UUID> removingCarpetBots = new HashSet<>();
 
@@ -83,6 +85,7 @@ public class BotList {
     public BotList(@NotNull MinecraftServer server) {
         this.server = server;
         this.carpetIdentity = new CarpetBotIdentity(server);
+        this.carpetManager = new CarpetFakeManager(server);
         this.carpetInventories = new CarpetBotInventoryStore(server);
         this.manualSaveDataStorage = new BotDataStorage(server.storageSource, "fakeplayerdata", "fakeplayer.dat");
         this.resumeDataStorage = new BotDataStorage(server.storageSource, "resume_fakeplayerdata", "resume_fakeplayer.dat");
@@ -341,7 +344,10 @@ public class BotList {
         }
 
         bot.disconnect();
-        if (bot.isCarpetBot()) this.carpetIdentity.leave(bot);
+        if (bot.isCarpetBot()) {
+            this.carpetIdentity.leave(bot);
+            this.carpetManager.retired(bot);
+        }
 
         if (!bot.isCarpetBot() || this.hasSavedCarpetBot(bot.getScoreboardName())) {
             this.resumeStorage(bot).removeSavedData(bot.nameAndId().name());
@@ -422,6 +428,7 @@ public class BotList {
     }
 
     public void removeAll() {
+        this.carpetManager.beforeShutdown(this.bots);
         this.bots.forEach(this::removeOnUnload);
     }
 
@@ -499,6 +506,7 @@ public class BotList {
     }
 
     public void networkTick() {
+        this.carpetManager.tick();
         this.carpetIdentity.refresh(this.bots);
         this.bots.forEach(ServerBot::networkTick);
     }
