@@ -4,7 +4,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-ASSETS = ROOT / 'source/leaves-server/src/main/resources/assets/carpet'
+SOURCE = ROOT / 'source' if (ROOT / 'source').is_dir() else ROOT.parent
+ASSETS = SOURCE / 'leaves-server/src/main/resources/assets/carpet'
 
 
 def unique(pairs):
