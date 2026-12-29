@@ -26,6 +26,35 @@ public final class CarpetTest implements Listener {
         "itemPickupRangeExpandPlayerControl", "truePeacefulMode", "fakePlayerAutoRestock", "noToolBreak"
     );
 
+    private static void namespaces() {
+        var root = net.minecraft.server.MinecraftServer.getServer().getCommands().getDispatcher().getRoot();
+        // Lophine ver/26.3 211e647, these roots are added after the vanilla command snapshot.
+        var names = Set.of(
+            "@", "amsUpdateSuppressionCrashFixForceMode", "amsloc", "amsp", "anvilInteractionDisabled",
+            "blockChunkloader", "carpet", "carpetExtensionModWikiHyperlink", "creeper", "customAntiFireItems",
+            "customBlockBlastResistance", "customBlockHardness", "customCommandPermissionLevel",
+            "customMovableBlock", "distance", "draw", "finder", "getClientPlayerFps", "getHeldItemID",
+            "getPlayerSkull", "getSaveSize", "getSystemInfo", "goto", "here", "info", "itemshadowing", "killMe",
+            "leader", "lifetime", "locations", "log", "mail", "manipulate", "navigate", "orange", "perimeterinfo",
+            "pings", "player", "playerAction", "playerChunkLoading", "playerManager",
+            "playerNoNetherPortalTeleport", "playerPose", "possession", "profile", "raid", "raycast", "refresh",
+            "removeentity", "ruleSearch", "sleep", "spawn", "spectator", "speedtest", "track", "where",
+            "xcounter", "xpTransfer"
+        );
+        for (String original : names) {
+            var name = org.leavesmc.leaves.carpet.CarpetOrgCommandSettings.availableName(original);
+            var node = root.getChild(name);
+            var alias = root.getChild("carpet:" + name);
+            check(node != null && alias != null, "native namespace " + name);
+            check(alias.getRedirect() != null || alias.getChildren().size() == node.getChildren().size(), "namespace arguments " + name);
+            if (!name.equals("carpet")) check(root.getChild("minecraft:" + name) != null, "Leaves namespace " + name);
+        }
+        for (String name : Set.of("script", "tick", "counter", "stop", "give")) {
+            check(root.getChild("carpet:" + name) == null && root.getChild("minecraft:" + name) != null, "unexpected alias " + name);
+        }
+        Bukkit.getLogger().info("[CARPET] PASS " + names.size() + " namespaced roots, native aliases and vanilla exclusions");
+    }
+
     private static void hiddenCommands(boolean enabled) {
         var sender = Bukkit.getConsoleSender();
         var cause = CarpetRuleChangeEvent.Cause.COMMAND;
@@ -90,6 +119,7 @@ public final class CarpetTest implements Listener {
         if (!hiddenEnabled) expectedNames.removeAll(ORG_HIDDEN);
         check(available.equals(expectedNames), "visible rule inventory");
         hiddenCommands(hiddenEnabled);
+        namespaces();
         var data = new CompoundTag();
         CarpetServerProtocol.CarpetRules.write(data);
         var rules = data.getCompound("Rules").orElseThrow();

@@ -121,8 +121,9 @@ if sys.argv[3] in ('protocol','languagewire','commands','gate','scriptwire'):
   assert res.get('return')==0 and not res.get('output')
   _,res=request('rsc_test_redirect')
   if not op:
-   _,res=request('carpet fakePlayerAutoFish true')
-   assert 'Missing permission' in res.get('error','')
+   for command in ('carpet fakePlayerAutoFish true','/carpet:carpet fakePlayerAutoFish true'):
+    _,res=request(command)
+    assert 'Missing permission' in res.get('error','')
    _,res=request('time set 9000')
    assert res['return']==0
    _,res=request('/help')
@@ -143,6 +144,10 @@ if sys.argv[3] in ('protocol','languagewire','commands','gate','scriptwire'):
    def stored(desired):
     _,res=request('carpet '+key)
     assert any(('saved: '+desired) in line.lower() for line in res.get('output',[])),res
+   changed,res=request('/carpet:carpet '+key+' '+flip,(key,))
+   assert set(changed.values())=={flip} and res['return']==1
+   stored(init)
+   value(key+' '+init,init)
    value(key+' '+flip,flip);stored(init)
    _,res=request('carpet setDefault '+key+' '+flip)
    assert res['return']==1;stored(flip)
@@ -567,10 +572,13 @@ if mode=='playerhelp':
  complete('/player Steve ',['spawn','attack','move','kill'])
  chat('player','/player list','/player Steve spawn','suggest_command','/player <name> attack')
  chat('player list','/player list','Carpet (0)','/player Steve spawn')
- chat('player Steve spawn','Steve spawned','Carpet player Steve spawned')
+ chat('carpet:carpet fakePlayerAutoFish','/carpet removeDefault fakePlayerAutoFish','fakePlayerAutoFish')
+ complete('/carpet:player St',['Steve'])
+ chat('carpet:player Steve spawn','Steve spawned','Carpet player Steve spawned')
  try:
   complete('/player ',['Steve','Alex','list',name],['TestBot001'])
-  chat('player list','Carpet (1) Steve','Carpet (1) Steve')
+  for root in ['player','minecraft:player','carpet:player']:
+   chat(root+' list','Carpet (1) Steve','Carpet (1) Steve')
  finally:chat('player Steve kill','Steve kill','Carpet player Steve kill')
  print('PASS default ops with self completion, real-player actions, clickable help, spawn and bot-only list')
 if mode=='owner':

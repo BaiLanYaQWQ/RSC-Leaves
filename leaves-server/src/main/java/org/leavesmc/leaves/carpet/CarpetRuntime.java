@@ -18,7 +18,6 @@ public final class CarpetRuntime {
 
     /** Return only the new roots that also get a carpet: alias. Script, tick and counter retain their original namespaces. */
     public static Set<String> register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context, boolean dedicated) {
-        if (dedicated) CarpetCounterCommand.register(dispatcher, context);
         var original = new HashSet<String>();
         dispatcher.getRoot().getChildren().forEach(node -> original.add(node.getName()));
         CarpetDistanceCommand.register(dispatcher);
@@ -28,6 +27,8 @@ public final class CarpetRuntime {
             // Resolve aliases after every command has been registered, before Paper copies the trees.
             CarpetOrgCommandSettings.apply(dispatcher);
         }
+        // The counter registrar also supplies TIS xcounter. Only counter is a pre-existing Paper root upstream.
+        original.add("counter");
         var added = new HashSet<String>();
         for (var node : dispatcher.getRoot().getChildren()) {
             if (!original.contains(node.getName())) added.add(node.getName());
@@ -39,6 +40,7 @@ public final class CarpetRuntime {
         CarpetPlayerCommand.register(dispatcher);
         CarpetProfileCommand.register(dispatcher);
         CarpetLogCommand.register(dispatcher);
+        CarpetCounterCommand.register(dispatcher, context);
         CarpetSpawnCommand.register(dispatcher, context);
         CarpetPerimeterInfoCommand.register(dispatcher, context);
         CarpetMobAICommand.register(dispatcher, context);

@@ -10,7 +10,8 @@ check = wire.check
 wire.op = wire.login(wire.admin)
 try:
     check("player OrgProbe spawn", "OrgProbe spawned")
-    check("pa OrgProbe craft one oak_log", "craft_inventory")
+    check("carpet:pa OrgProbe craft one oak_log", "craft_inventory")
+    check("minecraft:pa OrgProbe info", "is crafting")
     check("playerAction OrgProbe info", "carpet-org-addition.command.playerAction.craft.info", "is crafting")
     check("carpet language zh_cn", "zh_cn")
     check("pa OrgProbe info", "正在合成")

@@ -201,6 +201,7 @@ final class CompatAmsManagementTest {
         var dispatcher = new CommandDispatcher<CommandSourceStack>();
         var give = dispatcher.register(Commands.literal("give").requires(source -> true));
         var alias = dispatcher.register(Commands.literal("minecraft:give").requires(source -> false));
+        var carpet = dispatcher.register(Commands.literal("carpet:give").requires(source -> false));
         var console = test.server.createCommandSourceStack();
         var admin = console.withEntity(player);
         Map<String, Integer> levels = setting("PERMISSIONS");
@@ -212,13 +213,13 @@ final class CompatAmsManagementTest {
             AmsAdministratorProtection.apply(dispatcher);
             AmsCommandPermissionLevels.apply(dispatcher);
             AmsCommandPermissionLevels.apply(dispatcher);
-            check(alias.canUse(admin) && give.canUse(admin), "explicit level zero or alias");
+            check(alias.canUse(admin) && carpet.canUse(admin) && give.canUse(admin), "explicit level zero or alias");
             levels.put("give", 4);
             check(alias.canUse(console) && !alias.canUse(player.createCommandSourceStack()), "custom permission level");
             levels.put("give", 0);
             for (String gate : List.of("preventAdministratorCheat", "opPlayerNoCheat")) {
                 rules.set(gate, true);
-                check(!give.canUse(admin) && !alias.canUse(admin) && give.canUse(console), gate + " overridden");
+                check(!give.canUse(admin) && !alias.canUse(admin) && !carpet.canUse(admin) && give.canUse(console), gate + " overridden");
                 rules.set(gate, false);
             }
             rules.set("commandCustomCommandPermissionLevel", "false");
