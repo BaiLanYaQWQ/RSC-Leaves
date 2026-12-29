@@ -151,7 +151,7 @@ final class CarpetFakeProfiles {
         JsonArray actions = new JsonArray();
         JsonObject simple = new JsonObject();
         for (var action : bot.getBotActions()) {
-            if (action.isCancelled() || action.getDoNumberRemaining() == 0) continue;
+            if (action.isCancelled() || action.getDoNumberRemaining() == 0 || bot.carpetActions.owns(action)) continue;
             actions.add(action.save(new CompoundTag()).toString());
             var descriptor = new JsonObject();
             descriptor.addProperty("interval", action.getDoIntervalTick() + 1);
@@ -159,6 +159,7 @@ final class CarpetFakeProfiles {
             simple.add(action.getName().equals("use_auto") ? "use" : action.getName(), descriptor);
         }
         profile.add("simple_action", simple);
+        profile.add("script_action", CarpetFakeActionCodec.write(bot.carpetActions.get()));
         profile.add("_leaves_actions", actions);
         return profile;
     }

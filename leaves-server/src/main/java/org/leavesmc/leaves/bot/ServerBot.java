@@ -73,6 +73,7 @@ import org.leavesmc.leaves.bot.agent.Configs;
 import org.leavesmc.leaves.bot.agent.actions.AbstractBotAction;
 import org.leavesmc.leaves.bot.agent.actions.ServerMoveAction;
 import org.leavesmc.leaves.bot.agent.configs.AbstractBotConfig;
+import org.leavesmc.leaves.carpet.CarpetFakeActions;
 import org.leavesmc.leaves.entity.bot.CraftBot;
 import org.leavesmc.leaves.event.bot.BotActionScheduleEvent;
 import org.leavesmc.leaves.event.bot.BotCreateEvent;
@@ -100,6 +101,7 @@ public class ServerBot extends ServerPlayer {
 
     private final boolean carpet;
     private final CarpetBotSupplies carpetSupplies;
+    public final CarpetFakeActions carpetActions;
     // A rule can change in an action callback, between the world and network phases.
     private int carpetEntityTick = Integer.MIN_VALUE;
     private boolean carpetNetworkTick;
@@ -186,6 +188,7 @@ public class ServerBot extends ServerPlayer {
         super(server, world, profile, ClientInformation.createDefault());
         this.carpet = carpet;
         this.carpetSupplies = carpet ? new CarpetBotSupplies() : null;
+        this.carpetActions = carpet ? new CarpetFakeActions(this) : null;
         this.entityData.set(Player.DATA_PLAYER_MODE_CUSTOMISATION, (byte) -2);
 
         this.gameMode = new ServerBotGameMode(this);
@@ -541,7 +544,10 @@ public class ServerBot extends ServerPlayer {
         super.addAdditionalSaveData(nbt);
         if (!this.carpet || FakePlayerCompatConfig.fakePlayerReloadAction) {
             nbt.putBoolean("isShiftKeyDown", this.isShiftKeyDown());
-            if (this.carpet) nbt.putBoolean("carpetSprint", this.isSprinting());
+            if (this.carpet) {
+                nbt.putBoolean("carpetSprint", this.isSprinting());
+                nbt.putString("carpetOrgAction", this.carpetActions.save());
+            }
         }
 
         CompoundTag createNbt = new CompoundTag();
@@ -563,7 +569,7 @@ public class ServerBot extends ServerPlayer {
         if (!this.actions.isEmpty() && (!this.carpet || FakePlayerCompatConfig.fakePlayerReloadAction)) {
             ValueOutput.TypedOutputList<CompoundTag> actionNbt = nbt.list("actions", CompoundTag.CODEC);
             for (AbstractBotAction<?> action : this.actions) {
-                if (!this.carpet || !action.isCancelled()) actionNbt.add(action.save(new CompoundTag()));
+                if (!this.carpet || (!action.isCancelled() && !this.carpetActions.owns(action))) actionNbt.add(action.save(new CompoundTag()));
             }
         }
 
@@ -586,7 +592,10 @@ public class ServerBot extends ServerPlayer {
         }
         boolean reloadActions = !this.carpet || FakePlayerCompatConfig.fakePlayerReloadAction;
         this.setShiftKeyDown(reloadActions && nbt.getBooleanOr("isShiftKeyDown", false));
-        if (this.carpet) this.setSprinting(reloadActions && nbt.getBooleanOr("carpetSprint", false));
+        if (this.carpet) {
+            this.setSprinting(reloadActions && nbt.getBooleanOr("carpetSprint", false));
+            if (reloadActions) this.carpetActions.load(nbt.getStringOr("carpetOrgAction", ""));
+        }
 
         CompoundTag createNbt = nbt.read("createStatus", CompoundTag.CODEC).orElseThrow();
         BotCreateState.Builder createBuilder = BotCreateState
@@ -902,7 +911,9 @@ public class ServerBot extends ServerPlayer {
         if (this.canUseActions()) {
             if (this.carpet) {
                 if (this.isRemoved()) return;
-                this.carpetSupplies.tickFishing(this);
+                this.carpetActions.tick();
+                if (this.isRemoved()) return;
+                if (!this.carpetActions.fishing()) this.carpetSupplies.tickFishing(this);
                 // Plugin callbacks may issue a replacement command. New actions start next tick.
                 if (this.actions.isEmpty()) return;
                 for (var action : List.copyOf(this.actions)) {

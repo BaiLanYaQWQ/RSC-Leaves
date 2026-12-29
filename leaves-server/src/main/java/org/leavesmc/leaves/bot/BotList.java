@@ -333,9 +333,14 @@ public class BotList {
 
         boolean inventoryOnly = bot.isCarpetBot() && !resume
             && (reason == BotRemoveEvent.RemoveReason.DEATH || reason == BotRemoveEvent.RemoveReason.COMMAND);
+        if (bot.isCarpetBot()) {
+            // Native screen teardown returns the cursor and pending crafting ingredients before saving.
+            if (bot.containerMenu != bot.inventoryMenu) bot.closeContainer();
+            if (!bot.inventoryMenu.getCarried().isEmpty() || !bot.inventoryMenu.getCraftSlots().isEmpty()) {
+                bot.inventoryMenu.removed(bot);
+            }
+        }
         if (inventoryOnly) {
-            // Native screen teardown returns any carried stack before the durable hand-off.
-            if (bot.containerMenu != bot.inventoryMenu || !bot.containerMenu.getCarried().isEmpty()) bot.closeContainer();
             if (!this.carpetInventories.save(bot, event.shouldSave())) return false;
         }
         if (bot.removeTaskId != -1) {

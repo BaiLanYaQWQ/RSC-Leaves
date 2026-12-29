@@ -63,6 +63,7 @@ public final class CarpetFakeCommands {
             .then(argument("time", StringArgumentType.string()).executes(ctx -> run(ctx,
                 (manager, source) -> manager.respawn(source, arg(ctx, "time"))))));
         dispatcher.register(root);
+        CarpetFakeActionCommands.register(dispatcher, context);
     }
 
     private static boolean admin(CommandSourceStack source) {

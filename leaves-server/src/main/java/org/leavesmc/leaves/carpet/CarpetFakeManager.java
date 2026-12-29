@@ -219,6 +219,9 @@ public final class CarpetFakeManager {
         actor.setShiftKeyDown(profile.has("sneaking") && profile.get("sneaking").getAsBoolean());
         actor.setSprinting(profile.has("_leaves_sprinting") && profile.get("_leaves_sprinting").getAsBoolean());
         for (var action : actions) actor.scheduleCarpetAction(action, source.getBukkitSender());
+        if (profile.has("script_action") && CarpetFakeActionCommands.permitted(source)) {
+            actor.carpetActions.load(profile.getAsJsonObject("script_action").toString());
+        }
         if (profile.has("startup_action")) {
             for (var item : profile.getAsJsonArray("startup_action")) {
                 var function = item.getAsJsonObject().getAsJsonObject("function");

@@ -6,7 +6,7 @@ Subject: [PATCH] Carpet peaceful mobs and phantoms
 Adapted from Lophine 211e647 for Leaves 26.3.
 
 diff --git a/net/minecraft/world/entity/Mob.java b/net/minecraft/world/entity/Mob.java
-index 264f68012841156863430ddb6e28983402c591ee..5ce69eb389ec8fc1613e13ac0c14cb477e56768c 100644
+index 264f68012841156863430ddb6e28983402c591ee..6feda03ec9020a2c5dd7e343fe18ad3efd2c61ff 100644
 --- a/net/minecraft/world/entity/Mob.java
 +++ b/net/minecraft/world/entity/Mob.java
 @@ -266,6 +266,7 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
@@ -17,11 +17,13 @@ index 264f68012841156863430ddb6e28983402c591ee..5ce69eb389ec8fc1613e13ac0c14cb47
          if (target instanceof Player player && (player.isCreative() || player.isSpectator())) {
              return null;
          } else {
-@@ -808,7 +809,10 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
+@@ -808,7 +809,12 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
  
      @Override
      public void checkDespawn() {
 -        if (this.level().getDifficulty() == Difficulty.PEACEFUL && this.despawnInPeacefulOverride.toBooleanOrElse(!this.getType().isAllowedInPeaceful())) { // Paper - allow changing despawnInPeaceful
++        // Leaves - Carpet TIS: never disturb block-ticking chunks by loading or ticking their entities
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.keepMobInLazyChunks && this.valid && !this.isTicking()) return;
 +        if (this.level().getDifficulty() == Difficulty.PEACEFUL && this.despawnInPeacefulOverride.toBooleanOrElse(
 +            !this.getType().isAllowedInPeaceful() && !(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.disableMobPeacefulDespawn
 +                && (this.isPersistenceRequired() || this.requiresCustomPersistence())))) { // Leaves - Carpet Org, respect Paper's override
@@ -29,7 +31,7 @@ index 264f68012841156863430ddb6e28983402c591ee..5ce69eb389ec8fc1613e13ac0c14cb47
              this.discard(EntityRemoveEvent.Cause.DESPAWN); // CraftBukkit - add Bukkit remove cause
          } else {
              boolean isPersistent = this.isPersistenceRequired() || this.requiresCustomPersistence();
-@@ -1541,6 +1545,7 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
+@@ -1541,6 +1547,7 @@ public abstract class Mob extends LivingEntity implements Targeting, EquipmentUs
  
      @Override
      public boolean canBeLeashed() {
@@ -38,7 +40,7 @@ index 264f68012841156863430ddb6e28983402c591ee..5ce69eb389ec8fc1613e13ac0c14cb47
      }
  
 diff --git a/net/minecraft/world/entity/boss/wither/WitherBoss.java b/net/minecraft/world/entity/boss/wither/WitherBoss.java
-index 80ee5c6202a692fcf1d7c879d1bf23fff7a2f83c..2cabbeef9cd3f243574090177e820e04e2e7befb 100644
+index 80ee5c6202a692fcf1d7c879d1bf23fff7a2f83c..7b2a2fa225e80cb3ede91790eac09758a54d6f84 100644
 --- a/net/minecraft/world/entity/boss/wither/WitherBoss.java
 +++ b/net/minecraft/world/entity/boss/wither/WitherBoss.java
 @@ -273,7 +273,7 @@ public class WitherBoss extends Monster implements RangedAttackMob {
@@ -50,11 +52,13 @@ index 80ee5c6202a692fcf1d7c879d1bf23fff7a2f83c..2cabbeef9cd3f243574090177e820e04
                      // CraftBukkit start - Use relative location for far away sounds
                      // level.globalLevelEvent(LevelEvent.SOUND_WITHER_BOSS_SPAWN, this.blockPosition(), 0);
                      int viewDistance = level.getCraftServer().getViewDistance() * 16;
-@@ -532,7 +532,10 @@ public class WitherBoss extends Monster implements RangedAttackMob {
+@@ -532,7 +532,12 @@ public class WitherBoss extends Monster implements RangedAttackMob {
  
      @Override
      public void checkDespawn() {
 -        if (this.level().getDifficulty() == Difficulty.PEACEFUL && !this.getType().isAllowedInPeaceful()) {
++        // Leaves - Carpet TIS: never disturb block-ticking chunks by loading or ticking their entities
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.keepMobInLazyChunks && this.valid && !this.isTicking()) return;
 +        if (this.level().getDifficulty() == Difficulty.PEACEFUL && !this.getType().isAllowedInPeaceful()
 +            && !(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.disableMobPeacefulDespawn
 +                && (this.isPersistenceRequired() || this.requiresCustomPersistence()))) { // Leaves - Carpet Org

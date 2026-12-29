@@ -6,6 +6,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
@@ -36,7 +37,8 @@ import java.util.Comparator;
 public final class CarpetFakeMenus {
     private CarpetFakeMenus() {}
 
-    public static InteractionResult interact(ServerPlayer viewer, ServerPlayer target) {
+    public static InteractionResult interact(ServerPlayer viewer, ServerPlayer target, InteractionHand hand) {
+        if (CarpetFakeRecipeMenus.interact(viewer, target, hand)) return InteractionResult.SUCCESS;
         String rule = GeneralCompatConfig.openPlayerInventory;
         if ("false".equals(rule) || viewer instanceof ServerBot || viewer.isSpectator()
                 || target instanceof ServerBot bot && !bot.isCarpetBot()

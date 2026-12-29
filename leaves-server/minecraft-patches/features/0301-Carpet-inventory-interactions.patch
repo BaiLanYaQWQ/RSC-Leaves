@@ -19,7 +19,7 @@ index aa87f461da1ddae9909ca4889623a0654219c14f..eb91f33763640764e78efa805764e194
          if (itemStack.is(Items.VILLAGER_SPAWN_EGG) || !this.isAlive() || this.isTrading() || this.isSleeping()) {
              return super.mobInteract(player, hand);
 diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
-index 3416e096b8147dbfc566a4698e49abccc07b8c8c..29f6323b22e552882b5d94a094d284155b25fe49 100644
+index 3416e096b8147dbfc566a4698e49abccc07b8c8c..f51bb669e9b46a0f576cdf7502bcd1c7e7d416d6 100644
 --- a/net/minecraft/world/entity/player/Player.java
 +++ b/net/minecraft/world/entity/player/Player.java
 @@ -909,6 +909,12 @@ public abstract class Player extends Avatar implements ContainerUser {
@@ -28,7 +28,7 @@ index 3416e096b8147dbfc566a4698e49abccc07b8c8c..29f6323b22e552882b5d94a094d28415
      public InteractionResult interactOn(final Entity entity, final InteractionHand hand, final Vec3 location) {
 +        // Leaves start - Carpet Org inventory interactions
 +        if (this instanceof ServerPlayer viewer && entity instanceof ServerPlayer target) {
-+            InteractionResult result = org.leavesmc.leaves.carpet.CarpetFakeMenus.interact(viewer, target);
++            InteractionResult result = org.leavesmc.leaves.carpet.CarpetFakeMenus.interact(viewer, target, hand);
 +            if (result != InteractionResult.PASS) return result;
 +        }
 +        // Leaves end - Carpet Org inventory interactions
