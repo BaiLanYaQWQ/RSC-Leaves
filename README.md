@@ -1,63 +1,60 @@
-Leaves 
-===========
+# RSC-Leaves
 
-[![Leaves CI](https://github.com/LeavesMC/Leaves/actions/workflows/build.yml/badge.svg)](https://github.com/LeavesMC/Leaves/actions/workflows/leaves.yml)
-[![Leaves Download](https://img.shields.io/github/downloads/LeavesMC/Leaves/total?color=0&logo=github)](https://github.com/LeavesMC/Leaves/releases/latest)
-[![Discord](https://badgen.net/discord/online-members/5hgtU72w33?icon=discord&label=Discord&list=what)](https://discord.gg/5hgtU72w33)
-[![QQ](https://img.shields.io/badge/QQ_Unofficial-815857713-blue)](http://qm.qq.com/cgi-bin/qm/qr?_wv=1027&k=nisbmnCFeEJCcYWBQ10th4Fu99XWklH4&authKey=8VlUxSdrFCIwmIpxFQIGR8%2BXvIQ2II%2Bx2JfxuQ8amr9UKgINh%2BdXjudQfc%2FIeTO5&noverify=0&group_code=815857713)
+这是我给自己的 **RSC 生电服务器** 维护的 Minecraft 26.3 服务端。基于 [Leaves](https://github.com/HyacinthHaru/Leaves/tree/dev/26.3) 和 Paper 26.3 #248，保留现有世界、插件和假人操作习惯，逐步移植 [Lophine](https://github.com/LophineLabs/Lophine/tree/ver/26.3) 的 Carpet 兼容层。服务端可独立运行，无需另装 Lophine。
 
-**English** | [中文](README_cn.md)
+## 当前进度
 
-> Fork of [Paper](https://github.com/PaperMC/Paper) aims at repairing broken vanilla properties.
+| 范围 | 状态 |
+| --- | --- |
+| 可回退版本 | [`carpet-156`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-156) 已通过构建、隔离服回归和重启检查 |
+| Carpet 规则 | 基线接入了 156 项实际行为。游戏内用 `/carpet list implemented` 查看当前版本的清单，其他条目见[规则索引](rsc/notes/Carpet规则索引.md) |
+| 假人和脚本 | 保留 Leaves `/bot`、假人背包动作按钮及权限配置。基线有 `/player`、Scarpet 脚本和权限回归记录 |
+| 正在移植 | 在 `port/carpet-26.3` 分支对照 Lophine 26.3，继续补充协议回执、扩展规则、假人、计数器与日志 |
 
-> You can see what we modify and fix at [here](https://docs.leavesmc.org/en/leaves/reference/configuration)
+[基线验收结果](rsc/logs/carpet-156-checks.log) · [移植记录](rsc/notes/Carpet移植方案.md) · [验证清单](rsc/notes/carpet-验证清单.md)
 
-## How To (Server Admins)
-Leaves use the same leavesclip(paperclip fork) jar system that Paper uses.
+## 构建和安装
 
-You can download the latest build (1.21.x) of Leaves by going [here](https://github.com/LeavesMC/Leaves/releases/latest)
+用 **JDK 25**，在仓库根目录执行。首次构建需要联网。切换版本后重新应用补丁，改动保存在 Git 跟踪的源码和补丁中。
 
-You can also [build it yourself](#building).
+```bash
+./gradlew applyAllPatches
+./gradlew :leaves-server:createLeavesclipJar
+```
 
-You can visit our [documentation](https://docs.leavesmc.org/leaves/guides/getting-started) for more information.
+以下示例在全新目录里试跑，避免覆盖正在使用的核心。
 
-## How To (Plugin developers)
-Leaves-API:
-```kotlin
-maven {
-    name = "leavesmc-repo"
-    url = "https://repo.leavesmc.org/snapshots/"
-}
+```bash
+mkdir ../rsc-test && (
+  cp leaves-server/build/libs/leaves-leavesclip-26.3-R0.1-SNAPSHOT.jar ../rsc-test/leaves-26.3.jar
+  cp rsc/server/start.sh ../rsc-test/
+  cd ../rsc-test
+  MEMORY=4G bash start.sh
+)
+```
 
-dependencies {
-    compileOnly("org.leavesmc.leaves:leaves-api:1.21.10-R0.1-SNAPSHOT")
-}
- ```
+首次启动会下载原版服务端。阅读并接受 [Minecraft EULA](https://aka.ms/MinecraftEULA) 后，按提示编辑测试目录的 `eula.txt`，在该目录重新执行 `MEMORY=4G bash start.sh`。
 
-In order to use Leaves as a dependency you must [build it yourself](#building).
-Each time you want to update your dependency, you must re-build Leaves.
+## 启用 Carpet
 
-Leaves-Server:
-```kotlin
-dependencies {
-    compileOnly("org.leavesmc.leaves:leaves:1.21.10-R0.1-SNAPSHOT")
-}
- ```
+停服后，在生成的 `leaves.yml` 里修改已有配置项。默认关闭，其他配置原样保留。
 
-## Building
+```yaml
+settings:
+  protocol:
+    leaves-carpet-support: true
+```
 
-You need JDK 21 and good Internet conditions
+重启后检查 `/carpet`、`/player` 和客户端规则同步。一般规则保存在 `carpet/general.yml`，与 Leaves 共用的规则以 `leaves.yml` 为准。Paper 启动版本检查在新配置中默认关闭。旧服的显式设置会保留，详见[部署说明](rsc/server/部署说明.md)。
 
-Clone this repo, run `./gradlew applyAllPatches`, then run `./gradlew createMojmapLeavesclipJar` in your terminal.  
+## 升级和回滚
 
-You can find the jars in the `leaves-server/build/libs` directory.
+1. 停服备份核心、全部世界、配置和插件数据，记录当前 Git 提交号。
+2. 在副本中试跑，核对曾经修改过的规则。升级后，原来只保存数值的条目可能开始影响机器和刷怪。
+3. 确认正常后再换正式服。需要回退时同时恢复该次备份的核心和数据。要重建基线，可以用 `git worktree add --detach ../rsc-baseline carpet-156` 在独立目录构建。
 
-## Pull Requests
+仓库只保存源码、补丁、示例和[测试工具](rsc/README.md)。正式服存档、账号数据和私有配置留在服务器上。测试插件会放置方块、生成实体，只在隔离环境运行。
 
-See [Contributing](docs/CONTRIBUTING.md)
+## 上游与许可
 
-## Special Thanks To:
-
-[<img src="https://user-images.githubusercontent.com/21148213/121807008-8ffc6700-cc52-11eb-96a7-2f6f260f8fda.png" alt="" width="150">](https://www.jetbrains.com)
-
-[JetBrains](https://www.jetbrains.com/), creators of the IntelliJ IDEA, supports Leaves with one of their [Open Source Licenses](https://www.jetbrains.com/opensource/). Leaves recommend using IntelliJ IDEA as your IDE.
+感谢 [LeavesMC](https://github.com/LeavesMC/Leaves)、[PaperMC](https://github.com/PaperMC/Paper)、[Lophine](https://github.com/LophineLabs/Lophine) 与 [Fabric Carpet](https://github.com/gnembon/fabric-carpet) 的工作。保留[原有许可说明](LICENSE.md)和各源文件的版权声明。
