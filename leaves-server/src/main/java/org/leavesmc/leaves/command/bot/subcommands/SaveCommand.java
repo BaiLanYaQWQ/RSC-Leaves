@@ -50,7 +50,7 @@ public class SaveCommand extends BotSubcommand {
                     text("as " + bot.createState.fullName(), NamedTextColor.GRAY)
                 ));
             } else {
-                sender.sendMessage(text("Bot save canceled by a plugin", NamedTextColor.RED));
+                sender.sendMessage(text("Bot save cancelled or failed. Check the server log.", NamedTextColor.RED));
             }
             return success;
         }

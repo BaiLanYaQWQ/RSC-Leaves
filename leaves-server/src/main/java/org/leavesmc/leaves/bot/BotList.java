@@ -13,7 +13,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -78,8 +77,7 @@ public class BotList {
     private boolean saveResume(ServerBot bot) {
         if (bot.isCarpetShadow()) return bot.carpetShadow.checkpoint(bot, false);
         if (bot.isCarpetBot()) return this.carpetDataStorage.saveCarpet(bot, !bot.isResident());
-        this.resumeDataStorage.save(bot);
-        return true;
+        return this.resumeDataStorage.saveLegacy(bot, null);
     }
 
     private final Set<String> pendingCarpetNames = new HashSet<>();
@@ -276,18 +274,8 @@ public class BotList {
             }
             ValueInput nbt = optional.get();
 
-            ResourceKey<Level> resourcekey = null;
-            if (nbt.getLong("WorldUUIDMost").isPresent() && nbt.getLong("WorldUUIDLeast").isPresent()) {
-                org.bukkit.World bWorld = Bukkit.getServer().getWorld(new UUID(nbt.getLong("WorldUUIDMost").orElseThrow(), nbt.getLong("WorldUUIDLeast").orElseThrow()));
-                if (bWorld != null) {
-                    resourcekey = ((CraftWorld) bWorld).getHandle().dimension();
-                }
-            }
-            if (resourcekey == null) {
-                return null;
-            }
-
-            ServerLevel world = this.server.getLevel(resourcekey);
+            ServerLevel world = BotDataStorage.savedWorld(nbt);
+            if (world == null || this.server.getLevel(world.dimension()) != world) return null;
             return this.placeNewBot(bot, world, bot.getLocation(), nbt);
         } catch (Exception e) {
             LOGGER.error("Failed to load bot {}", inputName, e);
@@ -421,6 +409,9 @@ public class BotList {
             } else if (event.shouldSave()) {
                 if (!this.carpetDataStorage.saveCarpet(bot, !resume)) return false;
             } else if (!retireSnapshot(bot)) return false;
+        } else if (event.shouldSave()) {
+            var storage = resume ? this.resumeDataStorage : this.manualSaveDataStorage;
+            if (!storage.saveLegacy(bot, resume ? null : this.resumeDataStorage)) return false;
         }
         if (bot.removeTaskId != -1) {
             Bukkit.getScheduler().cancelTask(bot.removeTaskId);
@@ -433,16 +424,8 @@ public class BotList {
             this.carpetManager.retired(bot);
         }
 
-        if (!bot.isCarpetBot()) {
-            this.resumeDataStorage.removeSavedData(bot.nameAndId().name());
-        }
-        if (!bot.isCarpetBot() && event.shouldSave()) {
-            if (resume) {
-                this.resumeDataStorage.save(bot);
-            } else {
-                this.manualSaveDataStorage.save(bot);
-            }
-        } else if (bot.isCarpetShadow() ? shadowDrops : !event.shouldSave()) {
+        if (!bot.isCarpetBot() && !event.shouldSave()) this.resumeDataStorage.removeSavedData(bot.nameAndId().name());
+        if (bot.isCarpetShadow() ? shadowDrops : !event.shouldSave()) {
             bot.dropExperience();
             bot.dropAll(true);
             if (!bot.isCarpetBot()) {
@@ -521,6 +504,10 @@ public class BotList {
             return false;
         }
         try {
+            // A failed /bot save leaves the actor registered. Ticking it after chunk shutdown would crash the server.
+            for (var bot : this.bots) {
+                if (!bot.isCarpetBot() && bot.level().uuid.equals(world)) return failedUnload(world, bot);
+            }
             var actors = this.bots.stream().filter(bot -> bot.isCarpetBot() && bot.level().uuid.equals(world)).toList();
             // Catch a failing volume or changed shadow data before removing another actor from that world.
             if (actors.size() > 1) {
@@ -534,7 +521,7 @@ public class BotList {
                 }
             }
             for (var actor : this.bots) {
-                if (actor.isCarpetBot() && actor.level().uuid.equals(world)) return failedUnload(world, actor);
+                if (actor.level().uuid.equals(world)) return failedUnload(world, actor);
             }
             return true;
         } finally {
@@ -543,7 +530,7 @@ public class BotList {
     }
 
     private static boolean failedUnload(UUID world, ServerBot actor) {
-        LOGGER.error("Cancelled unload of world {} to keep Carpet player {} online. Check the preceding storage or shadow conflict, verify the last valid snapshot and retry the unload.", world, actor.getScoreboardName());
+        LOGGER.error("Cancelled unload of world {} to keep bot {} online. Check any storage or shadow conflict, verify the snapshot, then save or move the bot before retrying.", world, actor.getScoreboardName());
         return false;
     }
 

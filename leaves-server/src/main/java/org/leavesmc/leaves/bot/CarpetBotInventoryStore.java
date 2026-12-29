@@ -19,6 +19,7 @@ import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 import org.slf4j.Logger;
 
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -53,12 +54,26 @@ final class CarpetBotInventoryStore {
     }
 
     static void replace(Path file, CompoundTag tag) throws IOException {
+        replace(file, tag, true);
+    }
+
+    static void replace(Path file, CompoundTag tag, boolean requireAtomic) throws IOException {
         var temporary = Files.createTempFile(file.getParent(), file.getFileName().toString(), ".tmp");
         try {
             NbtIo.writeCompressed(tag, temporary);
-            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            movePrepared(temporary, file, requireAtomic);
         } finally {
             Files.deleteIfExists(temporary);
+        }
+    }
+
+    private static void movePrepared(Path temporary, Path file, boolean requireAtomic) throws IOException {
+        try {
+            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException unsupported) {
+            // Keep /bot available on legacy filesystems. Carpet state and inventories require atomic replacement.
+            if (requireAtomic) throw unsupported;
+            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

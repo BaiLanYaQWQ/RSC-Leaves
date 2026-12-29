@@ -10,6 +10,7 @@ import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.entity.player.Player;
@@ -19,7 +20,10 @@ import net.minecraft.world.level.storage.LevelStorageSource;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.level.storage.ValueInput;
+import org.bukkit.Bukkit;
+import org.bukkit.craftbukkit.CraftWorld;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.leavesmc.leaves.util.TagUtil;
 import org.slf4j.Logger;
 
@@ -172,24 +176,42 @@ public class BotDataStorage {
     }
 
     public void save(Player player) {
+        saveLegacy(player, null);
+    }
+
+    /** Keep the existing API and NBT format. A manual save also retires its previous resident entry. */
+    boolean saveLegacy(Player player, BotDataStorage previousStorage) {
+        if (this.carpet || !this.readable) return false;
         try {
-            CompoundTag nbt = TagUtil.saveEntityWithoutId(player);
-            File file = new File(this.botDir, player.getStringUUID() + ".dat");
-
-            CarpetBotInventoryStore.replace(file.toPath(), nbt);
-        } catch (Exception exception) {
-            BotDataStorage.LOGGER.warn("Failed to save fakeplayer data for {}", player.getScoreboardName(), exception);
-            return;
+            CompoundTag data = TagUtil.saveEntityWithoutId(player);
+            var file = this.botDir.toPath().resolve(player.getStringUUID() + ".dat");
+            CarpetBotInventoryStore.replace(file, data, false);
+        } catch (Exception failure) {
+            LOGGER.warn("Failed to save fakeplayer data for {}", player.getScoreboardName(), failure);
+            return false;
         }
-
-        if (player instanceof ServerBot bot) {
-            CompoundTag nbt = new CompoundTag();
-            nbt.putString("name", bot.createState.fullName());
-            nbt.store("uuid", UUIDUtil.CODEC, bot.getUUID());
-            nbt.putBoolean("resume", bot.resume);
-            this.savedBotList.put(bot.createState.fullName().toLowerCase(Locale.ROOT), nbt);
-            this.saveBotList();
+        if (!(player instanceof ServerBot bot)) return true;
+        String name = bot.createState.fullName();
+        String key = name.toLowerCase(Locale.ROOT);
+        Tag previous = previousStorage == null ? null : previousStorage.savedBotList.get(key);
+        if (previous != null && !previousStorage.changeLegacyEntry(key, null)) return false;
+        CompoundTag entry = new CompoundTag();
+        entry.putString("name", name);
+        entry.store("uuid", UUIDUtil.CODEC, bot.getUUID());
+        entry.putBoolean("resume", previousStorage == null && bot.resume);
+        if (changeLegacyEntry(key, entry)) return true;
+        if (previous != null && !previousStorage.changeLegacyEntry(key, previous)) {
+            LOGGER.error("Could not restore the previous resident entry for {}, leaving the bot online", name);
         }
+        return false;
+    }
+
+    static @Nullable ServerLevel savedWorld(ValueInput input) {
+        var most = input.getLong("WorldUUIDMost");
+        var least = input.getLong("WorldUUIDLeast");
+        if (most.isEmpty() || least.isEmpty()) return null;
+        var world = Bukkit.getWorld(new UUID(most.orElseThrow(), least.orElseThrow()));
+        return world instanceof CraftWorld craft ? craft.getHandle() : null;
     }
 
     public Optional<ValueInput> load(@NotNull ServerBot bot, ProblemReporter reporter) {
@@ -204,11 +226,12 @@ public class BotDataStorage {
             bot.load(valueInput);
             // Carpet must still validate the target world and run the spawn callback.
             if (bot.isCarpetBot()) return Optional.of(valueInput);
-            if (!file.delete()) {
-                BotDataStorage.LOGGER.warn("Failed to delete fakeplayer data for {}", name);
+            if (savedWorld(valueInput) == null) {
+                LOGGER.warn("The world for {} is unavailable. Load that world before retrying /bot load.", name);
                 return Optional.empty();
             }
-            this.removeSavedData(name);
+            if (!changeLegacyEntry(name.toLowerCase(Locale.ROOT), null)) return Optional.empty();
+            if (!file.delete()) LOGGER.warn("Failed to remove unlisted fakeplayer data for {}", name);
             return Optional.of(valueInput);
         });
     }
@@ -231,8 +254,7 @@ public class BotDataStorage {
     }
 
     public void removeSavedData(String name) {
-        this.savedBotList.remove(name.toLowerCase(Locale.ROOT));
-        this.saveBotList();
+        this.changeLegacyEntry(name.toLowerCase(Locale.ROOT), null);
     }
 
     private Optional<CompoundTag> load(String name, File file) {
@@ -262,14 +284,21 @@ public class BotDataStorage {
         return Optional.empty();
     }
 
-    private boolean saveBotList() {
+    private boolean changeLegacyEntry(String key, Tag entry) {
+        if (this.carpet || !this.readable) return false;
+        if (entry == null && !this.savedBotList.contains(key)) return true;
+        var next = this.savedBotList.copy();
+        if (entry == null) next.remove(key);
+        else next.put(key, entry);
         try {
-            CarpetBotInventoryStore.replace(this.botListFile.toPath(), this.savedBotList);
-            return true;
+            CarpetBotInventoryStore.replace(this.botListFile.toPath(), next, false);
         } catch (Exception exception) {
-            LOGGER.warn("Failed to save fakeplayer data list", exception);
+            LOGGER.warn("Failed to save fakeplayer data list {}", this.botListFile, exception);
             return false;
         }
+        if (entry == null) this.savedBotList.remove(key);
+        else this.savedBotList.put(key, entry);
+        return true;
     }
 
     public CompoundTag getSavedBotList() {
