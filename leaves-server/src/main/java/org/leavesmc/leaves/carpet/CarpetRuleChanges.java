@@ -9,8 +9,16 @@ import static org.leavesmc.leaves.carpet.CarpetRuleRegistry.format;
 import static org.leavesmc.leaves.carpet.CarpetRuleRegistry.get;
 
 /** One mutation path for Brigadier, clientCommand and carpet:rule. */
-final class CarpetRuleChanges {
+public final class CarpetRuleChanges {
     private CarpetRuleChanges() {}
+
+    public static void changeFromApi(String name, String value, boolean persist) {
+        if (name.equals("ultraSecretSetting") && "mixin_audit".equalsIgnoreCase(value)) {
+            if (!org.leavesmc.leaves.carpet.tis.TisDebugSettings.audit(null)) throw new IllegalStateException("Carpet audit failed");
+            return;
+        }
+        change(name, value, Cause.API, CarpetTranslations.forSender(Bukkit.getConsoleSender()), persist);
+    }
 
     static boolean readOnly(String name) {
         return name.equals("removed") || name.equals("carpetCommandPermissionLevel");

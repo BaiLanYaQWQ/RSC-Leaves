@@ -50,7 +50,10 @@ final class CarpetRuleObservers {
                 || name.equals("fillCommandModeEnhance") || name.equals("hopperCounters") || name.equals("hopperXpCounters"))) {
             Bukkit.getOnlinePlayers().forEach(org.bukkit.entity.Player::updateCommands);
         }
-        previous.forEach((name, old) -> new CarpetRuleChangeEvent(name, format(old),
-            format(CarpetRuleRegistry.get(name).value()), cause).callEvent());
+        previous.forEach((name, old) -> {
+            Object value = CarpetRuleRegistry.get(name).value();
+            new CarpetRuleChangeEvent(name, format(old), format(value), cause).callEvent();
+            org.leavesmc.leaves.carpet.api.LeavesCarpetApi.changed(name, old, value, cause);
+        });
     }
 }

@@ -40,6 +40,7 @@ public final class CarpetRuntime {
     public static void shutdown() {
         if (!started) return;
         started = false;
+        org.leavesmc.leaves.carpet.api.LeavesCarpetApi.shutdown();
         CarpetPerimeterInfoCommand.reset();
         CarpetCreeperCommand.reset();
         CarpetMobAI.resetTrackers();

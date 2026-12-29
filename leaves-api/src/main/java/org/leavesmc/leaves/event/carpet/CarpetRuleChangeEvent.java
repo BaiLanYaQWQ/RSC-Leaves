@@ -12,7 +12,7 @@ public final class CarpetRuleChangeEvent extends Event {
     private final String value;
     private final Cause cause;
 
-    public enum Cause { COMMAND, PROTOCOL, CONFIGURATION, RELOAD }
+    public enum Cause { COMMAND, PROTOCOL, CONFIGURATION, RELOAD, API }
 
     public CarpetRuleChangeEvent(@NotNull String name, @NotNull String previousValue, @NotNull String value, @NotNull Cause cause) {
         this.name = name;
