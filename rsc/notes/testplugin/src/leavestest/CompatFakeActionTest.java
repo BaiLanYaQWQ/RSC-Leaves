@@ -14,8 +14,17 @@ import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.phys.Vec3;
 import org.bukkit.Bukkit;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.leavesmc.leaves.bot.ServerBot;
 import org.leavesmc.leaves.event.bot.BotRemoveEvent;
 
@@ -39,6 +48,7 @@ final class CompatFakeActionTest {
             check(command("craft one oak_log") == 0, "disabled");
             rules.set("commandPlayerAction", "ops");
             pathfinding();
+            plant();
             rules.set("fakePlayerMaxItemOperationCount", 1);
             rules.set("fakePlayerActionKeepItem", true);
             actor.getInventory().setItem(10, new ItemStack(Items.OAK_LOG, 4));
@@ -111,6 +121,81 @@ final class CompatFakeActionTest {
     private int countOutput() {
         return actor.level().getEntitiesOfClass(ItemEntity.class, actor.getBoundingBox().inflate(2),
             item -> item.getItem().is(Items.OAK_PLANKS)).stream().mapToInt(item -> item.getItem().getCount()).sum();
+    }
+
+    private static final class Veto implements Listener {
+        boolean cancelInteract = true, cancelPlace = true, cancelHarvest = true;
+        int interactions;
+
+        @EventHandler public void interact(PlayerInteractEvent event) {
+            if (event.getPlayer().getName().equals("CFWorker")) {
+                interactions++;
+                if (cancelInteract) event.setCancelled(true);
+            }
+        }
+        int places, harvests;
+
+        @EventHandler public void place(BlockPlaceEvent event) {
+            if (event.getPlayer().getName().equals("CFWorker")) {
+                places++;
+                if (cancelPlace) event.setCancelled(true);
+            }
+        }
+
+        @EventHandler public void breakBlock(BlockBreakEvent event) {
+            if (event.getPlayer().getName().equals("CFWorker")) {
+                harvests++;
+                if (cancelHarvest) event.setCancelled(true);
+            }
+        }
+    }
+
+    private void plant() throws Exception {
+        if (!org.leavesmc.leaves.carpet.CarpetOrgFinder.hidden()) {
+            check(command("plant") == 0, "hidden plant disabled");
+            return;
+        }
+        var level = actor.level();
+        var soil = new BlockPos(9, 223, 7);
+        var crop = soil.above();
+        var oldSoil = level.getBlockState(soil);
+        var oldCrop = level.getBlockState(crop);
+        var veto = new Veto();
+        Bukkit.getPluginManager().registerEvents(veto, JavaPlugin.getProvidingPlugin(getClass()));
+        try {
+            level.setBlock(soil, Blocks.FARMLAND.defaultBlockState(), 2 | 16);
+            level.setBlock(crop, Blocks.AIR.defaultBlockState(), 2 | 16);
+            actor.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.WHEAT_SEEDS, 3));
+            check(command("plant") == 1 && command("info") == 1, "start plant");
+            actor.carpetActions.tick();
+            check(veto.interactions == 1 && veto.places == 0 && level.getBlockState(crop).isAir(), "player interact veto");
+            veto.cancelInteract = false;
+            actor.carpetActions.tick();
+            check(veto.places == 1 && level.getBlockState(crop).isAir() && actor.getOffhandItem().getCount() == 3, "plant veto");
+            veto.cancelPlace = false;
+            actor.carpetActions.tick();
+            check(level.getBlockState(crop).is(Blocks.WHEAT) && actor.getOffhandItem().getCount() == 2, "plant");
+            String saved = actor.carpetActions.save();
+            actor.carpetActions.stop();
+            actor.carpetActions.load(saved);
+            check(actor.carpetActions.get().kind().equals("plant"), "plant persistence");
+            level.setBlock(crop, Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, 7), 2 | 16);
+            actor.carpetActions.tick();
+            check(veto.harvests == 1 && level.getBlockState(crop).is(Blocks.WHEAT), "harvest veto");
+            veto.cancelHarvest = false;
+            actor.carpetActions.tick();
+            check(level.getBlockState(crop).isAir(), "harvest");
+            check(command("stop") == 1, "stop plant");
+            Bukkit.getLogger().info("[FAKE] PASS hidden plant, seed accounting, harvest, event veto and persistence");
+        } finally {
+            HandlerList.unregisterAll(veto);
+            actor.carpetActions.stop();
+            actor.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            level.setBlock(crop, oldCrop, 2 | 16);
+            level.setBlock(soil, oldSoil, 2 | 16);
+            for (var drop : level.getEntitiesOfClass(ItemEntity.class, actor.getBoundingBox().inflate(4),
+                    item -> item.getItem().is(Items.WHEAT_SEEDS) || item.getItem().is(Items.WHEAT))) drop.discard();
+        }
     }
 
     private void pathfinding() throws Exception {

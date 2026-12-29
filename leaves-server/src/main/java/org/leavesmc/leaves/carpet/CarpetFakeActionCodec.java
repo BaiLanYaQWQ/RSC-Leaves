@@ -101,6 +101,9 @@ public final class CarpetFakeActionCodec {
             }
             case "empty", "fill", "rename", "stonecutting", "enchanting" ->
                     filters.add(filter(data.get("item").getAsString(), access));
+            case "plant" -> {
+                if (!CarpetOrgFinder.hidden()) return CarpetFakeActions.Action.simple("stop", List.of());
+            }
             case "stop", "fishing", "trade", "librarian" -> {
             }
             default -> throw new IllegalArgumentException("Unknown or unregistered Org action " + kind);

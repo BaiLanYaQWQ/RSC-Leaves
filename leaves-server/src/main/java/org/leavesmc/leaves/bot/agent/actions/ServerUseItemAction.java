@@ -20,6 +20,10 @@ public class ServerUseItemAction extends AbstractUseBotAction<ServerUseItemActio
 
     public static @NotNull InteractionResult useItem(@NotNull ServerBot bot, InteractionHand hand) {
         bot.updateItemInHand(hand);
+        if (bot.isCarpetBot() && org.bukkit.craftbukkit.event.CraftEventFactory.callPlayerInteractEvent(bot,
+                org.bukkit.event.block.Action.RIGHT_CLICK_AIR, bot.getItemInHand(hand), hand).useItemInHand() == org.bukkit.event.Event.Result.DENY) {
+            return InteractionResult.FAIL;
+        }
         var before = bot.carpetUseSnapshot(hand);
         InteractionResult result = bot.gameMode.useItem(bot, bot.level(), bot.getItemInHand(hand), hand);
         if (result.consumesAction()) bot.carpetAfterUse(hand, before);

@@ -119,6 +119,7 @@ final class CompatFakeTest implements Listener {
                 ticks();
                 restock();
                 pickup(leaf);
+                new CompatFakeInteractionsTest().run(bot, leaf);
                 interaction();
                 scoreboard();
                 new CompatFakeMenuTest(rules).run(bot, leaf);

@@ -89,6 +89,7 @@ public final class CarpetFakeActions {
     private int refreshed;
     private long start;
     private ServerBreakBlockAction mining;
+    private CarpetOrgHiddenEngine hidden;
     private CarpetOrgHiddenPathfinder pathfinder;
     private BlockPos gotoTarget;
     private java.util.UUID following;
@@ -98,6 +99,8 @@ public final class CarpetFakeActions {
     public CarpetFakeActions(ServerBot bot) { this.bot = bot; }
 
     public void set(Action action) {
+        if (hidden != null) hidden.close();
+        hidden = null;
         if (pathfinder != null) pathfinder.stop();
         pathfinder = null;
         following = null;
@@ -106,6 +109,10 @@ public final class CarpetFakeActions {
         pathStarted = false;
         if (mining != null) mining.setCancelled(true);
         mining = null;
+        if (action.kind.equals("plant")) {
+            if (CarpetOrgFinder.hidden()) hidden = new CarpetOrgHiddenPlant(bot);
+            else action = Action.simple("stop", List.of());
+        }
         current = action;
         timer = 0;
         start = action.librarian == null ? 0 : action.librarian.startTime;
@@ -113,6 +120,10 @@ public final class CarpetFakeActions {
     }
 
     public void stop() { set(Action.simple("stop", List.of())); }
+
+    List<net.minecraft.network.chat.Component> hiddenInfo() {
+        return hidden == null ? List.of() : hidden.info();
+    }
 
     public boolean goTo(BlockPos destination, net.minecraft.world.entity.Entity entity) {
         if (!CarpetOrgFinder.hidden() || entity == bot || entity != null && (entity.level() != bot.level() || entity.isRemoved())
@@ -177,6 +188,10 @@ public final class CarpetFakeActions {
         var menu = selected.kind.equals("craft_inventory") ? bot.inventoryMenu : bot.containerMenu;
         if (!menu.getCarried().isEmpty()) return;
         try {
+            if (hidden != null) {
+                if (!hidden.advance()) stop();
+                return;
+            }
             if (selected.kind.equals("goto")) {
                 move();
             } else if (selected.kind.equals("fishing")) {

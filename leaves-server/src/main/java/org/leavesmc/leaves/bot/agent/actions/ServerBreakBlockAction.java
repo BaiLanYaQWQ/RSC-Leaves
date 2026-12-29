@@ -36,6 +36,16 @@ public class ServerBreakBlockAction extends AbstractTimerBotAction<ServerBreakBl
                 if (lastPos != null && destroyProgressTime > 0) {
                     bot.level().destroyBlockProgress(bot.getId(), lastPos, -1);
                 }
+                if (bot.isCarpetBot()) {
+                    var hit = bot.getBlockHitResult();
+                    if (hit == null || !pos.equals(hit.getBlockPos()) || !bot.level().mayInteract(bot, pos)) return false;
+                    var event = org.bukkit.craftbukkit.event.CraftEventFactory.callPlayerInteractEvent(bot,
+                        org.bukkit.event.block.Action.LEFT_CLICK_BLOCK, pos, hit.getDirection(), bot.getMainHandItem(), InteractionHand.MAIN_HAND);
+                    if (event.isCancelled() || event.useItemInHand() == org.bukkit.event.Event.Result.DENY || bot.isRemoved()) {
+                        finalBreak();
+                        return false;
+                    }
+                }
                 lastItem = bot.getMainHandItem();
                 lastPos = pos;
                 destroyProgressTime = 0;

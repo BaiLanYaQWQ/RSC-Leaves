@@ -46,6 +46,9 @@ public class ServerUseItemToAction extends AbstractUseBotAction<ServerUseItemToA
             // Player.interactOn already invokes Entity.interact. A second call can duplicate side effects.
             if (client && entity instanceof ArmorStand stand && !stand.isMarker() && !bot.isSpectator()
                 && !bot.getItemInHand(hand).is(Items.NAME_TAG)) return InteractionResult.PASS;
+            var event = new org.bukkit.event.player.PlayerInteractAtEntityEvent(bot.getBukkitEntity(), entity.getBukkitEntity(),
+                org.bukkit.craftbukkit.util.CraftVector.toBukkit(vec3), org.bukkit.craftbukkit.CraftEquipmentSlot.getHand(hand));
+            if (!event.callEvent() || entity.isRemoved() || bot.isRemoved() || bot.level() != entity.level()) return InteractionResult.FAIL;
             interactionResult = bot.interactOn(entity, hand, vec3);
             if (client && interactionResult != InteractionResult.FAIL && !bot.isSecondaryUseActive()
                 && (entity instanceof AbstractBoat || entity instanceof AbstractMinecart cart && !cart.isVehicle())) {

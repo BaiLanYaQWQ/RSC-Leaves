@@ -35,6 +35,7 @@ public final class CarpetFakeActionCommands {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext access) {
         var player = CarpetFakeCommands.online();
         if (CarpetOrgFinder.hidden()) {
+            player.then(Commands.literal("plant").executes(context -> assign(context, CarpetFakeActions.Action.simple("plant", List.of()))));
             var go = Commands.literal("goto");
             go.then(Commands.literal("block").then(Commands.argument("target", BlockPosArgument.blockPos()).executes(context -> {
                 var actor = target(context);
@@ -51,6 +52,11 @@ public final class CarpetFakeActionCommands {
         player.then(Commands.literal("info").executes(context -> {
             var actor = target(context);
             if (actor == null) return 0;
+            var info = actor.carpetActions.hiddenInfo();
+            if (!info.isEmpty()) {
+                for (var line : info) context.getSource().sendSuccess(() -> line, false);
+                return 1;
+            }
             context.getSource().sendSuccess(() -> Component.literal(actor.getScoreboardName() + " "
                 + (actor.carpetActions.get().kind().equals("goto") ? "goto" : CarpetFakeActionCodec.write(actor.carpetActions.get()))), false);
             return 1;
