@@ -1,7 +1,7 @@
 """Exercise AMS using a disposable 26.3 flat server with default AMS settings.
 
 Run python3 notes/testplugin/compat_ams.py PORT from the isolated workspace.
-Only the local CarpetTester fixture is supported. Start with language=en_us.
+Whitelist the local OP CarpetTester and regular CarpetOther fixtures. Start with language=en_us.
 """
 import hashlib
 import io
@@ -10,6 +10,7 @@ import struct
 import sys
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 port = int(sys.argv[1])
@@ -138,6 +139,52 @@ def checked_wire(wire):
     print('PASS AMS v' + str(wire), 'identity, capabilities, lazy settings, FPS, hardness and pose')
 
 
+def rejoin_version():
+    target = 'CarpetOther'
+
+    @contextmanager
+    def request():
+        sys.argv[2] = target
+        try:
+            client = runpy.run_path(str(Path(__file__).with_name('batch2wire.py')))
+        finally:
+            sys.argv[2] = name
+        try:
+            def payload(tag, body):
+                client['send'](ids['SERVERBOUND_CUSTOM_PAYLOAD'], string(base + '2') + string(tag) + body)
+
+            def wait(tag):
+                until = time.monotonic() + 8
+                while time.monotonic() < until:
+                    key, data = client['recv']()
+                    if key == ids['CLIENTBOUND_CUSTOM_PAYLOAD'] and utf(data) == base + '2' and utf(data) == tag:
+                        return
+                    if key == ids['CLIENTBOUND_KEEP_ALIVE']:
+                        client['send'](ids['SERVERBOUND_KEEP_ALIVE'], data.read())
+                    if key == ids['CLIENTBOUND_DISCONNECT']:
+                        raise AssertionError(data.read(260))
+                raise AssertionError(('missing AMS packet', tag))
+
+            packet = 'request_client_mod_version_s2c'
+            payload('handshake_c2s', string('26.3') + vi(2) + string('handshake_s2c') + string(packet))
+            wait('handshake_s2c')
+            issue('amsp show clientModVersion ' + target)
+            wait(packet)
+            expect(0, 'chat', 'awaiting response')
+            yield payload
+        finally:
+            client['raw'].close()
+            client['conn'].close()
+
+    with request():
+        pass
+    time.sleep(.4)
+    with request() as reply:
+        reply('request_client_mod_version_c2s', string('ams-rejoin-response'))
+        expect(0, 'chat', 'ams-rejoin-response', target)
+    print('PASS a disconnected AMS version poll cannot consume the replacement session reply')
+
+
 try:
     check('carpet commandAmspDebug ops', 'Enable amsNetworkProtocol')
     issue('carpet amsNetworkProtocol true')
@@ -149,6 +196,7 @@ try:
     barrier('handshake_s2c')
     checked_wire(1)
     checked_wire(2)
+    rejoin_version()
     for rule in settings:
         check('carpet ' + rule + ' false', rule, 'false')
     check('carpet amsNetworkProtocol false', 'amsNetworkProtocol', 'false')

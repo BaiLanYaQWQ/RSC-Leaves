@@ -49,8 +49,18 @@ public final class AmsNetworkProtocol implements LeavesProtocol {
     private static final Set<String> NETWORK_RULES = Set.of("commandAmspDebug", "commandCustomBlockHardness", "commandGetClientPlayerFps", "commandSetPlayerPose", "blockHardnessSyncProtocol");
     private static final Object CLIENT_LIFECYCLE = new Object();
     private static final Map<UUID, Client> CLIENTS = new ConcurrentHashMap<>();
-    private static final Map<UUID, CommandSourceStack> FPS = new ConcurrentHashMap<>();
-    private static final Map<UUID, String> CLIENT_VERSIONS = new ConcurrentHashMap<>();
+    // Guarded by CLIENT_LIFECYCLE. A UUID can rejoin before the old connection's work completes.
+    private static final Map<ServerPlayer, CommandSourceStack> FPS = new IdentityHashMap<>();
+    private static final Map<ServerPlayer, VersionQuery> VERSIONS = new IdentityHashMap<>();
+
+    private static final class VersionQuery {
+        private final CommandSourceStack source;
+        private @org.jspecify.annotations.Nullable String reply;
+
+        private VersionQuery(CommandSourceStack source) {
+            this.source = source;
+        }
+    }
     private static final carpet.script.external.WeakIdentityMap<ServerPlayer, Boolean> WARNED = new carpet.script.external.WeakIdentityMap<>();
     private static final AtomicBoolean SERVER_SUPPORT = new AtomicBoolean(false);
 
@@ -114,8 +124,8 @@ public final class AmsNetworkProtocol implements LeavesProtocol {
     public static void deny(UUID player) {
         synchronized (CLIENT_LIFECYCLE) {
             CLIENTS.remove(player);
-            FPS.remove(player);
-            CLIENT_VERSIONS.remove(player);
+            FPS.keySet().removeIf(target -> target.getUUID().equals(player));
+            VERSIONS.keySet().removeIf(target -> target.getUUID().equals(player));
         }
     }
 
@@ -123,7 +133,7 @@ public final class AmsNetworkProtocol implements LeavesProtocol {
         synchronized (CLIENT_LIFECYCLE) {
             CLIENTS.clear();
             FPS.clear();
-            CLIENT_VERSIONS.clear();
+            VERSIONS.clear();
         }
     }
 
@@ -162,7 +172,11 @@ public final class AmsNetworkProtocol implements LeavesProtocol {
         WARNED.remove(player);
         synchronized (CLIENT_LIFECYCLE) {
             Client client = CLIENTS.get(player.getUUID());
-            if (client == null || client.connectionPlayer() == player) deny(player.getUUID());
+            if (client != null && client.connectionPlayer() == player) CLIENTS.remove(player.getUUID());
+            FPS.remove(player);
+            VERSIONS.remove(player);
+            FPS.values().removeIf(source -> source.getPlayer() == player);
+            VERSIONS.values().removeIf(query -> query.source.getPlayer() == player);
         }
     }
 
@@ -228,7 +242,7 @@ public final class AmsNetworkProtocol implements LeavesProtocol {
                     CommandSourceStack source;
                     synchronized (CLIENT_LIFECYCLE) {
                         if (CLIENTS.get(claimed) != admitted) return null;
-                        source = FPS.remove(claimed);
+                        source = FPS.remove(connectionPlayer);
                     }
                     return source == null || connectionPlayer instanceof org.leavesmc.leaves.bot.ServerBot ? null : new FpsReply(source, connectionPlayer.getGameProfile().name(), fps);
                 }), reply -> reply == null ? java.util.concurrent.CompletableFuture.completedFuture(null) : feedback(reply.source(), net.minecraft.ChatFormatting.GREEN, "command.getClientPlayerFps.feedback", reply.name(), Integer.toString(reply.fps())));
@@ -239,14 +253,10 @@ public final class AmsNetworkProtocol implements LeavesProtocol {
                 UUID claimed = readReplyPlayer(buffer, connectionPlayer.getUUID(), wire);
                 Client admitted = connectionClient(connectionPlayer, wire);
                 if (!claimed.equals(connectionPlayer.getUUID()) || admitted == null || buffer.isReadable()) return true;
-                carpet.script.external.ScarpetNativeWork.record(AmsNativeCommandEffects.global(connectionPlayer.level().getServer(), () -> {
-                    // A queued reply from a denied/disconnected session cannot populate
-                    // a replacement session that happens to use the same player UUID.
-                    synchronized (CLIENT_LIFECYCLE) {
-                        if (CLIENTS.get(claimed) == admitted) CLIENT_VERSIONS.put(claimed, version);
-                    }
-                    return (Void) null;
-                }));
+                synchronized (CLIENT_LIFECYCLE) {
+                    VersionQuery query = VERSIONS.get(connectionPlayer);
+                    if (CLIENTS.get(claimed) == admitted && query != null) query.reply = version;
+                }
             }
             case HARDNESS_QUERY -> {
                 if (wire == Wire.V2 && GeneralCompatConfig.blockHardnessSyncProtocol && connectionClient(connectionPlayer, wire) != null) {
@@ -382,33 +392,47 @@ public final class AmsNetworkProtocol implements LeavesProtocol {
     public static int requestFps(CommandSourceStack source, ServerPlayer target) {
         // Pinned AMS keeps the latest source per target, returns one even without protocol support and has no FPS timeout.
         synchronized (CLIENT_LIFECYCLE) {
-            FPS.put(target.getUUID(), source);
+            if (!enabled() || target.hasDisconnected() || target.isRemoved()) return 1;
+            FPS.put(target, source);
         }
         carpet.script.external.ScarpetNativeWork.record(sendPacket(target, "client_player_fps_s2c", null, (buffer, wire) -> writeQueryPlayer(buffer, target.getUUID(), wire)));
         return 1;
     }
 
     public static int requestVersion(CommandSourceStack source, ServerPlayer target) {
-        // An unrelated player's query must not erase a reply already in flight.
+        var query = new VersionQuery(source);
         synchronized (CLIENT_LIFECYCLE) {
-            CLIENT_VERSIONS.remove(target.getUUID());
+            if (!enabled() || target.hasDisconnected() || target.isRemoved()) return 1;
+            VERSIONS.put(target, query);
         }
         var actual = AmsNativeCommandEffects.then(sendPacket(target, "request_client_mod_version_s2c", null, (buffer, wire) -> writeQueryPlayer(buffer, target.getUUID(), wire)), ignored ->
-                AmsNativeCommandEffects.then(feedback(source, net.minecraft.ChatFormatting.GREEN, "command.amsp.get_client_version_waiting"), unused -> versionCheck(source, target, 0)));
+                AmsNativeCommandEffects.then(feedback(source, net.minecraft.ChatFormatting.GREEN, "command.amsp.get_client_version_waiting"), unused -> versionCheck(query, target, 0)));
+        actual.whenComplete((unused, failure) -> {
+            synchronized (CLIENT_LIFECYCLE) {
+                VERSIONS.remove(target, query);
+            }
+        });
         carpet.script.external.ScarpetNativeWork.record(actual);
         return 1;
     }
 
-    private static java.util.concurrent.CompletableFuture<Void> versionCheck(CommandSourceStack source, ServerPlayer target, int retries) {
+    private static java.util.concurrent.CompletableFuture<Void> versionCheck(VersionQuery query, ServerPlayer target, int retries) {
+        CommandSourceStack source = query.source;
         return AmsNativeCommandEffects.then(AmsNativeCommandEffects.pause(source.getServer(), 3000L), ignored ->
-                AmsNativeCommandEffects.then(AmsNativeCommandEffects.global(source.getServer(), () -> CLIENT_VERSIONS.remove(target.getUUID())), version -> {
+                AmsNativeCommandEffects.global(source.getServer(), () -> {
+                    String version;
+                    synchronized (CLIENT_LIFECYCLE) {
+                        if (VERSIONS.get(target) != query || !enabled() || target.hasDisconnected() || target.isRemoved())
+                            return java.util.concurrent.CompletableFuture.<Void>completedFuture(null);
+                        version = query.reply;
+                    }
                     if (version != null)
                         return AmsNativeCommandEffects.then(AmsNativeCommandEffects.owned(target, () -> target.getGameProfile().name()), name -> feedback(source, net.minecraft.ChatFormatting.AQUA, "command.amsp.client_mod_version_success_feedback", name, version));
                     if (retries >= 5)
                         return feedback(source, net.minecraft.ChatFormatting.RED, "command.amsp.client_mod_version_failed_feedback", "5");
                     return AmsNativeCommandEffects.then(feedback(source, net.minecraft.ChatFormatting.YELLOW, "command.amsp.request_client_version", Integer.toString(retries + 1)), unused ->
-                            AmsNativeCommandEffects.then(sendPacket(target, "request_client_mod_version_s2c", null, (buffer, wire) -> writeQueryPlayer(buffer, target.getUUID(), wire)), done -> versionCheck(source, target, retries + 1)));
-                }));
+                            AmsNativeCommandEffects.then(sendPacket(target, "request_client_mod_version_s2c", null, (buffer, wire) -> writeQueryPlayer(buffer, target.getUUID(), wire)), done -> versionCheck(query, target, retries + 1)));
+                }).thenCompose(result -> result));
     }
 
     private static void broadcast(Consumer<ServerPlayer> operation) {
