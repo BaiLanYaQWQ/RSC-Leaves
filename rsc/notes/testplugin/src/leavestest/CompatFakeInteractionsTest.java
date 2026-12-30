@@ -36,6 +36,8 @@ final class CompatFakeInteractionsTest implements Listener {
     private int interactions, places, entities, other;
     private int held, drops, consumed;
     private boolean denyDrop = true;
+    private org.bukkit.event.Event.Result itemDecision;
+    private int airClicks;
 
     @EventHandler public void filter(PlayerToggleSprintEvent event) { other++; }
 
@@ -51,6 +53,15 @@ final class CompatFakeInteractionsTest implements Listener {
 
     @EventHandler public void click(PlayerInteractEvent event) {
         interactions++;
+        if (itemDecision == null) return;
+        if (event.getAction() == Action.RIGHT_CLICK_BLOCK && event.hasItem()) {
+            event.setUseItemInHand(itemDecision);
+            if (itemDecision == org.bukkit.event.Event.Result.ALLOW) event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+        }
+        if (event.getAction() == Action.RIGHT_CLICK_AIR) {
+            airClicks++;
+            event.setUseItemInHand(org.bukkit.event.Event.Result.ALLOW);
+        }
     }
 
     @EventHandler public void place(BlockPlaceEvent event) {
@@ -103,6 +114,32 @@ final class CompatFakeInteractionsTest implements Listener {
             legacy.gameMode.useItemOn(legacy, level, legacy.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
             check(interactions == 1 && places == 2 && level.getBlockState(block).is(Blocks.GOLD_BLOCK)
                 && legacy.getMainHandItem().getCount() == 1, "Leaves legacy placement intact");
+            var origin = actor.position();
+            var offhand = actor.getOffhandItem();
+            float yaw = actor.getYRot(), pitch = actor.getXRot();
+            try {
+                level.setBlock(block, Blocks.AIR.defaultBlockState(), 2 | 16);
+                actor.snapTo(8.5, 224, 7.5, -90.0F, 58.0F);
+                actor.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SHIELD));
+                check(actor.getBlockHitResult().getBlockPos().equals(support) && actor.getEntityHitResult() == null, "unobstructed supporting stone");
+                itemDecision = org.bukkit.event.Event.Result.DENY;
+                new org.leavesmc.leaves.bot.agent.actions.ServerUseItemAutoAction().doTick(actor);
+                check(interactions == 2 && airClicks == 0 && !actor.isUsingItem() && !actor.gameMode.firedInteract,
+                    "item-only block veto, interactions=" + interactions + ", air=" + airClicks + ", using=" + actor.isUsingItem());
+                actor.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                actor.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
+                new org.leavesmc.leaves.bot.agent.actions.ServerUseItemAutoAction().doTick(actor);
+                check(interactions == 4 && airClicks == 0 && !actor.isUsingItem() && !actor.gameMode.firedInteract,
+                    "offhand veto, interactions=" + interactions + ", air=" + airClicks);
+                itemDecision = org.bukkit.event.Event.Result.ALLOW;
+                new org.leavesmc.leaves.bot.agent.actions.ServerUseItemAutoAction().doTick(actor);
+                check(airClicks == 1 && actor.isUsingItem() && actor.getUsedItemHand() == InteractionHand.OFF_HAND
+                    && !actor.gameMode.firedInteract, "plugin allowed offhand item while denying the block, air=" + airClicks);
+            } finally {
+                actor.stopUsingItem();
+                actor.setItemInHand(InteractionHand.OFF_HAND, offhand);
+                actor.snapTo(origin, yaw, pitch);
+            }
             Bukkit.getLogger().info("[FAKE] PASS Carpet interaction and placement veto, /bot, photographer and other player event filters");
         } finally {
             HandlerList.unregisterAll(this);
