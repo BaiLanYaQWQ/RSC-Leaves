@@ -183,6 +183,7 @@ final class CompatFakeActionTest {
             actor.networkTick();
             creative &= level.getBlockState(target).isAir() && veto.harvests == 2 && veto.interactions == 2;
             check(actor.setGameMode(GameType.SURVIVAL), "survival mining fixture");
+            veto.denyDamage = true;
             level.setBlock(target, Blocks.SLIME_BLOCK.defaultBlockState(), 2 | 16);
             check(dispatcher.execute("player CFWorker mine once", source) == 1, "schedule protected dig");
             actor.tick();
@@ -329,7 +330,7 @@ final class CompatFakeActionTest {
         int interactions;
         int swaps;
         int damage;
-        boolean denyDamage = true;
+        boolean denyDamage;
 
         @EventHandler public void damage(org.bukkit.event.block.BlockDamageEvent event) {
             if (event.getPlayer().getName().equals("CFWorker")) {
@@ -452,14 +453,23 @@ final class CompatFakeActionTest {
             actor.carpetActions.stop();
             actor.carpetActions.load(saved);
             check(actor.carpetActions.get().kind().equals("plant"), "plant persistence");
-            level.setBlock(crop, Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, 7), 2 | 16);
+            var ripe = Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, 7);
+            level.setBlock(crop, ripe, 2 | 16);
+            // Paper fires BlockDamageEvent before an instant crop break. Exercise the two vetoes independently.
+            veto.denyDamage = true;
             actor.carpetActions.tick();
-            check(veto.harvests == 1 && level.getBlockState(crop).is(Blocks.WHEAT), "harvest veto");
+            check(veto.damage == 1 && veto.harvests == 0 && level.getBlockState(crop) == ripe,
+                "crop damage veto, damage=" + veto.damage + ", breaks=" + veto.harvests);
+            veto.denyDamage = false;
+            actor.carpetActions.tick();
+            check(veto.damage == 2 && veto.harvests == 1 && level.getBlockState(crop) == ripe,
+                "harvest veto, damage=" + veto.damage + ", breaks=" + veto.harvests);
             veto.cancelHarvest = false;
             actor.carpetActions.tick();
-            check(level.getBlockState(crop).isAir(), "harvest");
+            check(veto.damage == 3 && veto.harvests == 2 && level.getBlockState(crop).isAir(),
+                "harvest, damage=" + veto.damage + ", breaks=" + veto.harvests);
             check(command("stop") == 1, "stop plant");
-            Bukkit.getLogger().info("[FAKE] PASS hidden plant, seed accounting, harvest, event veto and persistence");
+            Bukkit.getLogger().info("[FAKE] PASS hidden plant, seed accounting, damage and break vetoes, harvest and persistence");
         } finally {
             HandlerList.unregisterAll(veto);
             actor.carpetActions.stop();
