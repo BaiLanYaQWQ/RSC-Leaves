@@ -35,6 +35,9 @@ public final class CompatRuleRestartTest extends JavaPlugin {
         check(Bukkit.getOnlinePlayers().isEmpty() && Bukkit.isPrimaryThread(), "isolated restart required");
         boolean enabled = stage.equals("loaded");
         var level = MinecraftServer.getServer().overworld();
+        var loaded = carpet.script.external.ScarpetRuntime.of(level.getServer()).loadedApps();
+        check(loaded.contains("rsc_autoload") == !enabled && !loaded.contains("rsc_transient"),
+            "unexpected autoload on " + stage + ": " + loaded);
         var location = new BlockPos(6, 30, 6);
         level.getChunkAt(location);
         var cart = new Minecart(EntityTypes.MINECART, level);
@@ -70,6 +73,6 @@ public final class CompatRuleRestartTest extends JavaPlugin {
             PhaseTwoPlayer.remove(player);
         }
         getLogger().info("[RESTART] PASS " + stage + " new=" + fresh.getContainerSize()
-            + " existing=" + size + " minecart=" + cart.getBehavior().getClass().getSimpleName());
+            + " existing=" + size + " autoload=" + loaded.contains("rsc_autoload") + " minecart=" + cart.getBehavior().getClass().getSimpleName());
     }
 }

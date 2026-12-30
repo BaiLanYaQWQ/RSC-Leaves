@@ -29,6 +29,8 @@ examples = {
 network = {'commandAmspDebug', 'commandCustomBlockHardness', 'commandGetClientPlayerFps',
            'commandSetPlayerPose', 'blockHardnessSyncProtocol'}
 restart = {'experimentalMinecartEnabled', 'largeShulkerBox'}
+# This option changes immediately but only affects discovery at the next startup.
+persisted = restart | {'scriptsAutoload'}
 
 
 def normalize(kind, text):
@@ -167,7 +169,7 @@ class Wire:
 
 def exercise(wire, stage, cases):
     for name, (path, default, _, alt) in cases.items():
-        expected = alt if name in restart and stage == 'loaded' else default
+        expected = alt if name in persisted and stage == 'loaded' else default
         wire.verify(name, expected)
         assert saved(path) == expected, (name, path, saved(path), expected)
     print('PASS initial 494 live values and 487 + 7 files', stage)
@@ -188,7 +190,7 @@ def exercise(wire, stage, cases):
             assert saved('tis.tickCommandPermission') == '3'
 
     if stage == 'roundtrip':
-        for count, name in enumerate(sorted(cases.keys() - restart), 1):
+        for count, name in enumerate(sorted(cases.keys() - persisted), 1):
             prerequisite = 'amsNetworkProtocol' if name in network else 'optimizedTNT' if name == 'tntRandomRange' else None
             if prerequisite:
                 change(prerequisite, True)
@@ -197,10 +199,10 @@ def exercise(wire, stage, cases):
             if prerequisite:
                 change(prerequisite, False)
             print('OK', count, name, cases[name][1], '->', cases[name][3], '->', cases[name][1])
-        for name in sorted(restart):
+        for name in sorted(persisted):
             change(name, True)
     elif stage == 'loaded':
-        for name in sorted(restart):
+        for name in sorted(persisted):
             change(name, False)
     print('PASS rule sweep', stage, wire.serial, 'client commands')
 

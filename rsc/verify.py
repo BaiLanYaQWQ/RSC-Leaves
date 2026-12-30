@@ -355,6 +355,8 @@ anticheat:
             return
         if self.case == 'rules':
             self.write('rule-test-only', 'disposable')
+            for app, persist in (('rsc_autoload', 'true'), ('rsc_transient', 'false')):
+                self.write(f'world/scripts/{app}.sc', "__config() -> {'scope' -> 'global', 'stay_loaded' -> " + persist + "};\n")
             install_plugin(self.directory, probe('CompatRuleRestartTest', 'CarpetRestart'))
             for stage in ('roundtrip', 'loaded', 'restored'):
                 with self.boot(stage, ['-Dcarpet.test.ruleStage=' + stage]):
