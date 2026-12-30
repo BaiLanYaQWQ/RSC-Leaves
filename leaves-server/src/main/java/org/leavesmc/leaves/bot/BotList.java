@@ -222,7 +222,6 @@ public class BotList {
             bot.createState = BotCreateState.builder(state.fullName(), location).name(state.fullName())
                 .createReason(state.createReason()).build();
             bot.initCarpetMode(mode, flying);
-            bot.gameMode = bot.carpetControlledGameMode();
             return this.placeNewBot(bot, level, location, null);
         } finally {
             this.pendingCarpetNames.remove(key);

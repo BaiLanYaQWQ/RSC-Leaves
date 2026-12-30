@@ -54,9 +54,6 @@ public class ServerBotGameMode extends ServerPlayerGameMode {
 
     @Override
     public boolean destroyBlock(@NotNull BlockPos pos) {
-        if (this.player instanceof ServerBot bot && bot.isCarpetBot()) {
-            return this.level.mayInteract(bot, pos) && super.destroyBlock(pos);
-        }
         BlockState blockState = this.level.getBlockState(pos);
         if (!this.player.getMainHandItem().canDestroyBlock(blockState, this.level, pos, this.player)) {
             return false;
@@ -90,9 +87,6 @@ public class ServerBotGameMode extends ServerPlayerGameMode {
     @Override
     public InteractionResult useItemOn(@NotNull ServerPlayer player, Level level, @NotNull ItemStack stack, @NotNull InteractionHand hand, BlockHitResult hitResult) {
         BlockPos blockPos = hitResult.getBlockPos();
-        if (player instanceof ServerBot bot && bot.isCarpetBot()) {
-            return this.level.mayInteract(player, blockPos) ? super.useItemOn(player, level, stack, hand, hitResult) : InteractionResult.FAIL;
-        }
         BlockState blockState = level.getBlockState(blockPos);
 
         if (!blockState.getBlock().isEnabled(level.enabledFeatures())) {

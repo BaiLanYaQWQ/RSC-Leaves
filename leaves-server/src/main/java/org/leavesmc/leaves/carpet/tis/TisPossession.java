@@ -7,7 +7,6 @@ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.logging.LogUtils;
 import org.leavesmc.leaves.bot.ServerBot;
 import org.leavesmc.leaves.bot.ServerBotPacketListenerImpl;
-import net.minecraft.server.level.ServerPlayerGameMode;
 import io.netty.channel.ChannelFutureListener;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.Connection;
@@ -60,7 +59,6 @@ public final class TisPossession {
     private final ServerGamePacketListenerImpl game;
     private final ServerBotPacketListenerImpl target;
     private final CraftPlayer accountOwner;
-    private ServerPlayerGameMode previousGameMode;
     private final NameAndId accountProfile;
     private final NameAndId bodyProfile;
     private final PossessionPackets mapping;
@@ -316,13 +314,7 @@ public final class TisPossession {
 
     private void resync(ServerPlayer player, ClientboundPlayerInfoUpdatePacket initialPlayers) {
         boolean attach = player == body;
-        if (attach) {
-            bodyCreative = player.hasInfiniteMaterials();
-            // ServerBotGameMode skips normal interaction checks and block break progress.
-            // Use Paper's interaction path with the same immutable bot game mode.
-            previousGameMode = body.gameMode;
-            body.gameMode = body.carpetControlledGameMode();
-        }
+        if (attach) bodyCreative = player.hasInfiniteMaterials();
         var login = PossessionSync.login(server, player);
         synchronized (this) {
             if (phase != Phase.REJOIN) return;
@@ -431,10 +423,6 @@ public final class TisPossession {
         SESSIONS.remove(this);
         if (target.connection.tisPossession != this) return;
         try {
-            if (previousGameMode != null) {
-                previousGameMode.setLevel(body.level());
-                body.gameMode = previousGameMode;
-            }
             if (server.isRunning() && live(body)) endActions(body);
         } finally {
             target.connection.tisPossession = null;

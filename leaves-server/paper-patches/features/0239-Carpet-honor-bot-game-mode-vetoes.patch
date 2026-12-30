@@ -1,0 +1,19 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Wed, 30 Dec 2026 16:29:43 +0800
+Subject: [PATCH] Carpet honor bot game mode vetoes
+
+Let plugins cancel live mode changes for Carpet players. Keep the existing filter for Leaves bots and photographers.
+
+diff --git a/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java b/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java
+index ca8ade11761dcf1cb4cc9d2e4e93b3aec20ee520..b8487c7e17f3d86a94bbaa3a7fda0849406b31ca 100644
+--- a/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java
++++ b/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java
+@@ -53,6 +53,7 @@ class PaperEventManager {
+                         || event instanceof org.bukkit.event.player.PlayerHarvestBlockEvent
+                         || event instanceof org.bukkit.event.player.PlayerShearEntityEvent
+                         || event instanceof org.bukkit.event.player.PlayerRecipeDiscoverEvent
++                        || event instanceof org.bukkit.event.player.PlayerGameModeChangeEvent
+                         || event instanceof org.bukkit.event.player.PlayerTeleportEvent
+                         || event instanceof org.bukkit.event.player.PlayerChangedWorldEvent)) return;
+             }

@@ -18,6 +18,7 @@ import org.bukkit.GameMode;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.leavesmc.leaves.bot.BotCreateState;
 import org.leavesmc.leaves.bot.BotList;
@@ -40,6 +41,13 @@ final class PhaseTwoPlayerSpawnTest implements Listener {
     private final List<ServerBot> created = new ArrayList<>();
     private GameMode joinedMode;
     private boolean veto;
+    private int modeEvents;
+
+    @EventHandler public void mode(PlayerGameModeChangeEvent event) {
+        if (!event.getPlayer().getName().equals("P2Mode")) return;
+        modeEvents++;
+        if (event.getNewGameMode() == GameMode.ADVENTURE) event.setCancelled(true);
+    }
 
     static void run() throws Exception {
         check(Boolean.getBoolean("carpet.phase1.test") && Boolean.getBoolean("carpet.phase2.test")
@@ -108,6 +116,8 @@ final class PhaseTwoPlayerSpawnTest implements Listener {
         var leaves = BotCreateState.builder("Q_Steve_T", server.overworld().getWorld().getSpawnLocation())
             .name("Q_Steve_T").build().createNow();
         check(leaves != null && !leaves.isCarpetBot() && leaves.gameMode() == GameType.SURVIVAL, "unmodified Leaves mode");
+        check(!leaves.setGameMode(GameType.CREATIVE) && leaves.gameMode() == GameType.SURVIVAL
+            && !leaves.getAbilities().instabuild, "Leaves /bot must retain its fixed mode");
         var examples = suggestions(ordinary, "");
         check(examples.contains("Q_Alex_T") && !examples.contains("Q_Steve_T") && !examples.contains("Alex"), "available final examples");
         reject(admin, "sTEVE spawn");
@@ -157,7 +167,24 @@ final class PhaseTwoPlayerSpawnTest implements Listener {
             && saved.getCompound("abilities").orElseThrow().getBooleanOr("flying", false), "saved mode/flight");
         kill(admin, "P2Mode");
         FakePlayerCompatConfig.fakePlayerDefaultSurvivalMode = true;
-        spawn(admin, "P2Mode spawn", "P2Mode", GameType.SURVIVAL, false);
+        bot = spawn(admin, "P2Mode spawn", "P2Mode", GameType.SURVIVAL, false);
+        modeEvents = 0;
+        boolean changed = bot.setGameMode(GameType.ADVENTURE);
+        check(!changed && modeEvents == 1 && bot.gameMode() == GameType.SURVIVAL && bot.getAbilities().mayBuild,
+            "Bukkit veto changed=" + changed + ", events=" + modeEvents + ", mode=" + bot.gameMode()
+                + ", canBuild=" + bot.getAbilities().mayBuild + ", name=" + bot.getBukkitEntity().getName());
+        check(bot.setGameMode(GameType.SPECTATOR) && modeEvents == 2 && bot.isSpectator()
+            && bot.getAbilities().flying && !bot.getAbilities().mayBuild, "live spectator switch");
+        bot.doTick();
+        check(bot.noPhysics && !bot.onGround() && bot.isInvisible(),
+            "spectator noPhysics=" + bot.noPhysics + ", ground=" + bot.onGround() + ", invisible=" + bot.isInvisible());
+        reject(ordinary, "P2Mode use");
+        check(bot.setGameMode(GameType.CREATIVE) && modeEvents == 3 && bot.getAbilities().instabuild
+            && bot.gameMode.getPreviousGameModeForPlayer() == GameType.SPECTATOR, "live creative switch");
+        check(bot.setGameMode(GameType.SURVIVAL) && modeEvents == 4 && !bot.getAbilities().flying
+            && !bot.getAbilities().invulnerable && !bot.getAbilities().instabuild, "return to survival");
+        bot.doTick();
+        check(!bot.noPhysics && !bot.isInvisible(), "survival collision and visibility");
         kill(admin, "P2Mode");
         spawn(admin, "P2Mode spawn in creative", "P2Mode", GameType.CREATIVE, false);
         kill(admin, "P2Mode");

@@ -65,7 +65,9 @@ __on_statistic(p, category, stat, amount) -> (
 def exercise_bot(name, app):
     check(f"player('{name}')", "null")
     try:
-        chat(f"player {name} spawn", name)
+        # The previous client may have been flying. Stand on the fixture's flat grass layer.
+        chat(f"player {name} spawn at 12.5 -60 12.5 facing 0 0 in minecraft:overworld in survival", name)
+        check(f"p=player('{name}'); [query(p,'gamemode'),query(p,'flying')]", "[survival, false]")
         lookups(name)
         check(f"query(player('{name}'),'on_ground')", "true")
         # Script evaluation suppresses nested events. Schedule the jump on the bot's own tick.

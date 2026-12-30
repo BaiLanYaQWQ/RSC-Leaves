@@ -59,13 +59,13 @@ abstract class CarpetOrgHiddenEngine {
     }
 
     final boolean advance() {
-        if (world == null) {
-            world = player.level();
-            // Leaves' bot survival mode skips PlayerInteractEvent and BlockBreakEvent.
-            // Keep a vanilla mode exclusively for these interactions, independent of /possession.
+        if (world == null) world = player.level();
+        if (world != player.level() || !CarpetOrgFinder.hidden()) return false;
+        // Keep excavation progress separate from other actions and discard it on a mode change.
+        if (interaction == null || interaction.getGameModeForPlayer() != player.gameMode()) {
+            if (interaction != null) excavator.stop();
             interaction = player.carpetControlledGameMode();
         }
-        if (world != player.level() || !CarpetOrgFinder.hidden()) return false;
         try {
             interaction.tick();
             var result = ownerFuture(this::tick);

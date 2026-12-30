@@ -157,10 +157,17 @@ __on_player_changes_dimension(p, origin, before, destination, after) -> (
     def issue(command):
         operator['send'](operator['ids']['SERVERBOUND_CHAT_COMMAND'], operator['string'](command))
 
-    def value(expression, expected):
+    def value(expression, expected, pending=None):
         utf = operator['utf']
-        message = operator['chat'](expression, ' = ')
-        assert b'\x08' + utf('text') + utf(expected) in message, (expression, expected, message[-360:])
+        deadline = time.monotonic() + 6
+        while True:
+            message = operator['chat'](expression, ' = ')
+            if b'\x08' + utf('text') + utf(expected) in message:
+                return
+            # Scarpet callbacks can wait for the main thread during cold chunk generation.
+            # Only the exact preceding state is allowed while waiting, never a wrong/duplicate event.
+            assert (pending is not None and time.monotonic() < deadline
+                    and b'\x08' + utf('text') + utf(pending) in message), (expression, expected, message[-360:])
 
     chat = operator['chat']
     try:
@@ -170,13 +177,20 @@ __on_player_changes_dimension(p, origin, before, destination, after) -> (
             chat(f'player {name} spawn', name)
             value(f"script run query(player('{name}'),'dimension')", 'overworld')
             issue(f'gamemode spectator {name}')
+            value(f"script run query(player('{name}'),'gamemode')", 'spectator')
             before = 'overworld'
+            previous = '[]'
             for number, after in enumerate(('the_nether', 'the_end', 'overworld'), 1):
                 issue(f'execute in minecraft:{after} run teleport {name} 20 74 20')
                 issue(f'execute in minecraft:{after} run teleport {name} 21 74 20')
-                value(f'script in {app} run global_step', f'[{number}, {before}, {after}, {after}, 74]')
+                step = f'[{number}, {before}, {after}, {after}, 74]'
+                value(f'script in {app} run global_step', step, pending=previous)
+                value(f"script run p=player('{name}'); [query(p,'x'),query(p,'gamemode')]", '[21.5, spectator]')
                 value(f"script run length(filter(player('all'),query(_,'name')=='{name}'))", '1')
-                before = after
+                previous, before = step, after
+            issue(f'gamemode survival {name}')
+            value(f"script run p=player('{name}'); [query(p,'gamemode'),query(p,'flying')]", '[survival, false]')
+            value(f'script in {app} run global_step', previous)
         finally:
             issue(f'player {name} kill')
             chat(f'script unload {app}', app)

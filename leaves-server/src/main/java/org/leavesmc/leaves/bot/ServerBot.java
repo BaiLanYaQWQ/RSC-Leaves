@@ -64,7 +64,6 @@ import net.minecraft.world.phys.Vec3;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
-import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -211,7 +210,7 @@ public class ServerBot extends ServerPlayer {
         this.carpetActions = carpet ? new CarpetFakeActions(this) : null;
         this.entityData.set(Player.DATA_PLAYER_MODE_CUSTOMISATION, (byte) -2);
 
-        this.gameMode = new ServerBotGameMode(this);
+        this.gameMode = carpet ? new CarpetGameMode(this, GameType.SURVIVAL) : new ServerBotGameMode(this);
 
         this.actions = new ArrayList<>();
 
@@ -232,8 +231,8 @@ public class ServerBot extends ServerPlayer {
         this.getBukkitEntity().setSimulationDistance(LeavesConfig.modify.fakeplayer.inGame.getSimulationDistance(this));
     }
 
-    // ServerBotGameMode hard-wires survival (including its block interactions). Only non-survival
-    // Carpet bots need vanilla mode-aware interactions. Keep the mode immutable like other bots.
+    // /player uses Paper's mode changes, including Bukkit vetoes and player-info updates.
+    // Direct bot actions bypass the connection's spawn protection check.
     private static final class CarpetGameMode extends ServerPlayerGameMode {
         CarpetGameMode(ServerBot bot, GameType mode) {
             super(bot);
@@ -241,19 +240,24 @@ public class ServerBot extends ServerPlayer {
         }
 
         @Override
-        public @Nullable PlayerGameModeChangeEvent changeGameModeForPlayer(GameType mode,
-                PlayerGameModeChangeEvent.Cause cause, @Nullable net.kyori.adventure.text.Component message) {
-            return null;
+        public boolean destroyBlock(BlockPos pos) {
+            return this.level.mayInteract(this.player, pos) && super.destroyBlock(pos);
+        }
+
+        @Override
+        public InteractionResult useItemOn(ServerPlayer player, Level level, ItemStack stack, InteractionHand hand, BlockHitResult hit) {
+            return this.level.mayInteract(player, hit.getBlockPos())
+                ? super.useItemOn(player, level, stack, hand, hit) : InteractionResult.FAIL;
         }
     }
 
     public ServerPlayerGameMode carpetControlledGameMode() {
-        if (!this.carpet) throw new IllegalStateException("Only Carpet bots support possession");
+        if (!this.carpet) throw new IllegalStateException("Only Carpet bots support independent interactions");
         return new CarpetGameMode(this, this.gameMode());
     }
 
     void initCarpetMode(GameType mode, boolean flying) {
-        if (!this.carpet || mode == GameType.SURVIVAL) return;
+        if (!this.carpet) return;
         this.gameMode = new CarpetGameMode(this, mode);
         this.getAbilities().flying = mode == GameType.SPECTATOR || mode == GameType.CREATIVE && flying;
         if (mode == GameType.SPECTATOR) {
@@ -288,7 +292,10 @@ public class ServerBot extends ServerPlayer {
         }
 
         // Possession runs ServerPlayer.tick directly. Other Carpet bots use this copy in both tick modes.
-        if (this.carpet) CarpetOrgGameplay.tick(this);
+        if (this.carpet) {
+            CarpetOrgGameplay.tick(this);
+            this.gameMode.tick();
+        }
         // copy ServerPlayer start
         if (this.joining) {
             this.joining = false;
@@ -349,7 +356,9 @@ public class ServerBot extends ServerPlayer {
 
         this.absSnapTo(this.getX(), this.getY(), this.getZ(), this.getYRot(), this.getXRot());
 
-        if (this.isPassenger()) {
+        // This bot tick bypasses Player.tick(), including its live spectator/creative collision update.
+        if (this.carpet) this.noPhysics = this.isCreativeFlyOrSpectator();
+        if (this.isPassenger() || this.carpet && this.noPhysics) {
             this.setOnGround(false);
         }
 
@@ -650,8 +659,7 @@ public class ServerBot extends ServerPlayer {
         super.readAdditionalSaveData(nbt);
         if (this.isCarpetShadow()) return;
         if (this.carpet) {
-            // ServerBotGameMode ignores the vanilla loadGameTypes setter. Restore the saved mode,
-            // not the current command defaults, with survival as the legacy fallback.
+            // Automatic resumption keeps the snapshot mode even if the server default changed.
             GameType saved = GameType.byId(nbt.getIntOr("playerGameType", GameType.SURVIVAL.getId()));
             this.initCarpetMode(saved, this.getAbilities().flying);
         }
