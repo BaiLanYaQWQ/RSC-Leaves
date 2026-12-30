@@ -1,0 +1,20 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 17:34:00 +0800
+Subject: [PATCH] Handle detached inventories in creative pickup
+
+Apply the creative shortcut only to an attached player. Detached inventories use normal slot capacity.
+
+diff --git a/net/minecraft/world/entity/player/Inventory.java b/net/minecraft/world/entity/player/Inventory.java
+index 5b55f98589c72a3b3e6e28992a58c4e86236ef36..b1b48edd8d7860a088554d4423e9e6157335405a 100644
+--- a/net/minecraft/world/entity/player/Inventory.java
++++ b/net/minecraft/world/entity/player/Inventory.java
+@@ -182,7 +182,7 @@ public class Inventory implements Container, Nameable {
+         int remains = itemStack.getCount();
+ 
+         // Leaves start - vanilla creative pickup behavior
+-        if (player.hasInfiniteMaterials()) {
++        if (player != null && player.hasInfiniteMaterials()) {
+             return remains;
+         }
+         // Leaves end - vanilla creative pickup behavior

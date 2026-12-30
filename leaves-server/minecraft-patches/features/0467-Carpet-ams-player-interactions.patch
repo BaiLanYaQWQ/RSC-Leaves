@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 13:56:00 +0800
+Subject: [PATCH] Carpet AMS player interactions and death location
+
+Adapted from Lophine Carpet AMS for Leaves 26.3.
+
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index bf82a013c208f9f852f389db53ed1fd87f84852f..26dd8dbcc90699f87717711459ccc26cffcf630d 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -1277,6 +1277,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         this.getCombatTracker().recheckStatus();
+         this.setLastDeathLocation(Optional.of(GlobalPos.of(this.level().dimension(), this.blockPosition())));
+         this.connection.markClientUnloadedAfterDeath();
++        org.leavesmc.leaves.carpet.CarpetAmsPlayer.deathLocation(this);
+     }
+ 
+     // Leaves start - exp fix
+@@ -1868,6 +1869,10 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+ 
+     @Override
+     public boolean isInvulnerableTo(final ServerLevel level, final DamageSource source) {
++        if (!(this instanceof org.leavesmc.leaves.bot.ServerBot bot) || bot.isCarpetBot()) {
++            if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.safeFlight && source.is(DamageTypes.FLY_INTO_WALL)) return true;
++            if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.invulnerable && !source.is(DamageTypes.FELL_OUT_OF_WORLD)) return true;
++        }
+         // Paper start - disable player cramming
+         return (super.isInvulnerableTo(level, source) || this.isChangingDimension() && !source.is(DamageTypes.ENDER_PEARL) || !this.connection.hasClientLoaded())
+             || (!org.leavesmc.leaves.LeavesConfig.modify.mcTechnicalMode && !this.level().paperConfig().collisions.allowPlayerCrammingDamage && source.is(DamageTypes.CRAMMING)); // Leaves - mc technical survival mode
+diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
+index 376bca6f754895debfd8deaed8c841441d4a5d69..f85b4f9b52e5a163e9ecb57556a203e803fa505e 100644
+--- a/net/minecraft/world/entity/player/Player.java
++++ b/net/minecraft/world/entity/player/Player.java
+@@ -633,6 +633,7 @@ public abstract class Player extends Avatar implements ContainerUser {
+     }
+ 
+     public float getDestroySpeed(final BlockState state) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.kirinArm) return Float.MAX_VALUE;
+         if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.applyToolEffectsImmediately) this.detectEquipmentUpdates();
+         float speed = this.inventory.getSelectedItem().getDestroySpeed(state);
+         if (speed > 1.0F) {
+@@ -1065,6 +1066,28 @@ public abstract class Player extends Avatar implements ContainerUser {
+                 org.leavesmc.leaves.carpet.tis.TisEntityRemoval.removeHit(serverPlayer, entity);
+                 return;
+             }
++            // Leaves start - Carpet AMS
++            if (this.level() instanceof ServerLevel serverLevel
++                && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.creativeOneHitKill
++                && this.isCreative()
++                && net.minecraft.world.entity.EntitySelector.NO_CREATIVE_OR_SPECTATOR.test(entity)) {
++                if (this.isShiftKeyDown()) {
++                    for (Entity nearbyEntity : this.level().getEntities(
++                        this,
++                        entity.getBoundingBox().inflate(2.0, 0.5, 2.0),
++                        candidate -> candidate.isAttackable() && net.minecraft.world.entity.EntitySelector.NO_CREATIVE_OR_SPECTATOR.test(candidate)
++                    )) {
++                        this.creativeInstantKill(serverLevel, nearbyEntity);
++                    }
++                    this.playServerSideSound(SoundEvents.PLAYER_ATTACK_SWEEP);
++                } else {
++                    this.creativeInstantKill(serverLevel, entity);
++                    this.playServerSideSound(SoundEvents.PLAYER_ATTACK_CRIT);
++                }
++                return;
++            }
++
++            // Leaves end - Carpet AMS
+             float baseDamage = this.isAutoSpinAttack() ? this.autoSpinAttackDmg : (float)this.getAttributeValue(Attributes.ATTACK_DAMAGE);
+             ItemStack attackingItemStack = this.getWeaponItem();
+             DamageSource damageSource = this.createAttackSource(attackingItemStack); final DamageSource dmgSourceFinal = damageSource; // Paper - damage events
+@@ -1124,6 +1147,15 @@ public abstract class Player extends Avatar implements ContainerUser {
+         }
+     }
+ 
++    private void creativeInstantKill(final ServerLevel level, final Entity target) {
++        if (target instanceof EnderDragonPart part) {
++            for (var child : part.parentMob.getSubEntities()) child.kill(level);
++            part.parentMob.kill(level);
++            return;
++        }
++        target.kill(level);
++    }
++
+     private void playServerSideSound(final SoundEvent sound) {
+         sendSoundEffect(this, this.getX(), this.getY(), this.getZ(), sound, this.getSoundSource(), 1.0F, 1.0F); // Paper - send while respecting visibility
+     }
+diff --git a/net/minecraft/world/item/ItemStack.java b/net/minecraft/world/item/ItemStack.java
+index 2e3a1e079340e44991a43abf8c0454b2beaf0fe1..b6a592d072c836d03c35aaa732ac48de8d5434cb 100644
+--- a/net/minecraft/world/item/ItemStack.java
++++ b/net/minecraft/world/item/ItemStack.java
+@@ -662,6 +662,11 @@ public final class ItemStack implements DataComponentHolder, ItemInstance, Chang
+     }
+     private int processDurabilityChange(final int amount, final ServerLevel level, final @Nullable LivingEntity player, final boolean force) {
+         // Paper end - itemstack damage api
++        // Leaves start - Carpet AMS
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.infiniteDurability) {
++            return 0;
++        }
++        // Leaves end - Carpet AMS
+         if (!this.isDamageableItem()) {
+             return 0;
+         } else if (player instanceof ServerPlayer && player.hasInfiniteMaterials() && !force) { // Paper - Add EntityDamageItemEvent
+diff --git a/net/minecraft/world/level/block/SignBlock.java b/net/minecraft/world/level/block/SignBlock.java
+index cf21a1f053b2bf8cd8e8f622e66b77559a9cb6a7..ab10b12dd4ff89e0952b4f90f55a90a2388c2b4f 100644
+--- a/net/minecraft/world/level/block/SignBlock.java
++++ b/net/minecraft/world/level/block/SignBlock.java
+@@ -165,6 +165,7 @@ public abstract class SignBlock extends BaseEntityBlock implements SimpleWaterlo
+                 // Leaves end - signContainerPassthrough
+                 } else if (!this.otherPlayerIsEditingSign(player, sign)
+                     && player.mayBuild()
++                    && (!org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.sneakToEditSign || player.isShiftKeyDown())
+                     && sign.getText(textSlot).hasEditableText(player.isTextFilteringEnabled())) {
+                     this.openTextEdit(player, sign, textSlot, io.papermc.paper.event.player.PlayerOpenSignEvent.Cause.INTERACT); // Paper - Add PlayerOpenSignEvent
+                     return InteractionResult.SUCCESS_SERVER;

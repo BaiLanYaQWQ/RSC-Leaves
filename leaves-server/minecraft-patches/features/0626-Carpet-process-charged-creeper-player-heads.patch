@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Wed, 30 Dec 2026 17:10:50 +0800
+Subject: [PATCH] Carpet: include charged creeper heads in player death drops
+
+ServerPlayer.die bypasses LivingEntity.killedEntityPreEvent. Use the same
+skull policy on both paths and commit the budget after Paper's veto point.
+
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index 497f8b74301d0e544a9b9f0a4f755d8f2557b46a..0c0bae16461cc17c5b59d7256dc6063efa06388b 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -1177,8 +1177,9 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         }
+         List<DefaultDrop> loot = new java.util.ArrayList<>(this.getInventory().getContainerSize()); // Paper - Restore vanilla drops behavior
+         boolean keepInventory = this.level().getGameRules().get(GameRules.KEEP_INVENTORY) || this.isSpectator();
+-        // Leaves - AMS headHunter follows Paper's cancellable death event and mutable drop list.
+-        if (!keepInventory && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.headHunter) {
++        // Leaves - include a single profiled head in Paper's mutable death list even when both rules match.
++        var carpetKiller = org.leavesmc.leaves.carpet.CarpetMobDrops.headKiller(this.level(), source);
++        if (carpetKiller != null || !keepInventory && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.headHunter) {
+             loot.add(new DefaultDrop(org.leavesmc.leaves.carpet.CarpetMobDrops.playerHead(this), stack -> {
+                 var head = this.spawnAtLocation(this.level(), stack);
+                 if (head != null && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.playerDropsNotDespawning) head.setUnlimitedLifetime();
+@@ -1215,6 +1216,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+             }
+             return;
+         }
++        if (carpetKiller != null) carpetKiller.droppedSkulls = true; // Leaves - after Paper accepts the death
+         carpet.script.external.ScarpetNativeDamage.died(this, source);
+         org.leavesmc.leaves.carpet.tis.TisPossession.returnToAccount(this);
+         this.gameEvent(GameEvent.ENTITY_DIE); // moved from the top of this method
+diff --git a/net/minecraft/world/entity/monster/Creeper.java b/net/minecraft/world/entity/monster/Creeper.java
+index 3c13c9b1cbdb9bbcc701c6432e7ba81690b1aec7..fc5dce2c23caefe580780cdf2e01f820757c1be4 100644
+--- a/net/minecraft/world/entity/monster/Creeper.java
++++ b/net/minecraft/world/entity/monster/Creeper.java
+@@ -172,19 +172,15 @@ public class Creeper extends Monster {
+         return SoundEvents.CREEPER_DEATH;
+     }
+ 
++    // ServerPlayer and Carpet actors have separate, cancellable death pipelines.
++    public boolean carpetCanDropSkull(final ServerLevel level) {
++        return this.shouldDropLoot(level) && this.isPowered()
++            && (!this.droppedSkulls || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.superChargedCreeper);
++    }
++
+     @Override
+     public boolean killedEntityPreEvent(final ServerLevel level, final LivingEntity entity, final DamageSource source) { // Paper
+-        if (this.shouldDropLoot(level) && this.isPowered()
+-            && (!this.droppedSkulls || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.superChargedCreeper)) {
+-            // Leaves - Carpet Org playerDropHead. Keep the profile and defer the skull budget until the death event commits.
+-            if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.playerDropHead
+-                && entity instanceof net.minecraft.server.level.ServerPlayer player) {
+-                ItemStack head = new ItemStack(Items.PLAYER_HEAD);
+-                head.set(net.minecraft.core.component.DataComponents.PROFILE,
+-                    net.minecraft.world.item.component.ResolvableProfile.createResolved(player.getGameProfile()));
+-                player.spawnAtLocation(level, head);
+-                player.postDeathEventTasks.add(() -> this.droppedSkulls = true);
+-            }
++        if (this.carpetCanDropSkull(level)) {
+             entity.dropFromLootTable(level, source, false, BuiltInLootTables.CHARGED_CREEPER, itemStack -> {
+                 entity.spawnAtLocation(level, itemStack);
+                 entity.postDeathEventTasks.add(() -> this.droppedSkulls = true); // Paper

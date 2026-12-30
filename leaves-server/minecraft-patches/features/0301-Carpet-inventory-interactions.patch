@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 13:56:00 +0800
+Subject: [PATCH] Carpet inventory interactions
+
+Adapted from Lophine for Leaves 26.3.
+
+diff --git a/net/minecraft/world/entity/npc/villager/Villager.java b/net/minecraft/world/entity/npc/villager/Villager.java
+index aa87f461da1ddae9909ca4889623a0654219c14f..eb91f33763640764e78efa805764e194bd0ff021 100644
+--- a/net/minecraft/world/entity/npc/villager/Villager.java
++++ b/net/minecraft/world/entity/npc/villager/Villager.java
+@@ -291,6 +291,8 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+ 
+     @Override
+     public InteractionResult mobInteract(final Player player, final InteractionHand hand) {
++        InteractionResult carpetInventory = org.leavesmc.leaves.carpet.CarpetFakeMenus.villager(player, this); // Leaves - Carpet Org
++        if (carpetInventory != InteractionResult.PASS) return carpetInventory;
+         ItemStack itemStack = player.getItemInHand(hand);
+         if (itemStack.is(Items.VILLAGER_SPAWN_EGG) || !this.isAlive() || this.isTrading() || this.isSleeping()) {
+             return super.mobInteract(player, hand);
+diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
+index 3416e096b8147dbfc566a4698e49abccc07b8c8c..f51bb669e9b46a0f576cdf7502bcd1c7e7d416d6 100644
+--- a/net/minecraft/world/entity/player/Player.java
++++ b/net/minecraft/world/entity/player/Player.java
+@@ -909,6 +909,12 @@ public abstract class Player extends Avatar implements ContainerUser {
+     }
+ 
+     public InteractionResult interactOn(final Entity entity, final InteractionHand hand, final Vec3 location) {
++        // Leaves start - Carpet Org inventory interactions
++        if (this instanceof ServerPlayer viewer && entity instanceof ServerPlayer target) {
++            InteractionResult result = org.leavesmc.leaves.carpet.CarpetFakeMenus.interact(viewer, target, hand);
++            if (result != InteractionResult.PASS) return result;
++        }
++        // Leaves end - Carpet Org inventory interactions
+         if (this.isSpectator()) {
+             if (entity instanceof MenuProvider menuProvider) {
+                 this.openMenu(menuProvider);

@@ -1,0 +1,138 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Trace Carpet block changes and queued or instant neighbor updates
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+
+diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
+index cda4639835446d1e303d54dfc82c0304811ccb2c..64ba94e642466bdf7816260bccb9d7cb130b2837 100644
+--- a/net/minecraft/world/level/Level.java
++++ b/net/minecraft/world/level/Level.java
+@@ -1059,11 +1059,12 @@
+         }
+         // Leaves end - no block update
+         updateFlags = org.leavesmc.leaves.carpet.CarpetBlockUpdates.flags(updateFlags);
++        try (var carpetMicroScope = org.leavesmc.leaves.carpet.tis.TisMicroTiming.setBlock(this, pos, blockState, updateFlags)) {
+         // CraftBukkit start - tree generation
+         if (this.captureTreeGeneration) {
+             // Paper start - Protect Bedrock and End Portal/Frames from being destroyed
+             BlockState type = getBlockState(pos);
+-            if (!type.isDestroyable()) return false;
++            if (!type.isDestroyable()) return carpetMicroScope.result(false);
+             // Paper end - Protect Bedrock and End Portal/Frames from being destroyed
+             CraftBlockState blockstate = this.capturedBlockStates.get(pos);
+             if (blockstate == null) {
+@@ -1072,15 +1073,15 @@
+             }
+             blockstate.setBlock(blockState);
+             blockstate.setFlags(updateFlags);
+-            return true;
++            return carpetMicroScope.result(true);
+         }
+         // CraftBukkit end
+         if (!this.isInValidBounds(pos)) {
+-            return false;
++            return carpetMicroScope.result(false);
+         }
+ 
+         if (!this.isClientSide() && this.isDebug()) {
+-            return false;
++            return carpetMicroScope.result(false);
+         }
+ 
+         LevelChunk chunk = this.getChunkAt(pos);
+@@ -1107,7 +1108,7 @@
+                 this.capturedBlockStates.remove(pos);
+             }
+             // CraftBukkit end
+-            return false;
++            return carpetMicroScope.result(false);
+         }
+ 
+         BlockState newState = this.getBlockState(pos);
+@@ -1154,7 +1155,8 @@
+         }
+         // CraftBukkit end
+ 
+-        return true;
++        return carpetMicroScope.result(true);
++        }
+     }
+ 
+     // CraftBukkit start - Split off from above in order to directly send client and physic updates
+diff --git a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java b/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
+index 1c7862ae4eaeb4d83e0fb423c86489f534e92be5..003ee3fecc6ff07cecd7f62305f5fea6df911e8d 100644
+--- a/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
++++ b/net/minecraft/world/level/redstone/CollectingNeighborUpdater.java
+@@ -68,6 +68,7 @@
+     private void addAndRun(final BlockPos pos, final CollectingNeighborUpdater.NeighborUpdates update) {
+         boolean runningAlready = this.count > 0;
+         boolean tooManyUpdates = this.maxChainedNeighborUpdates >= 0 && this.count >= this.maxChainedNeighborUpdates;
++        this.carpetMicroSchedule(pos, update, !tooManyUpdates);
+         this.count++;
+         if (!tooManyUpdates) {
+             if (runningAlready) {
+@@ -82,6 +83,23 @@
+         if (!runningAlready) {
+             this.runUpdates();
+         }
++    }
++
++    private void carpetMicroSchedule(BlockPos pos, NeighborUpdates update, boolean accepted) {
++        if (!org.leavesmc.leaves.carpet.tis.TisMicroTiming.active()) return;
++        Block source;
++        String data;
++        if (update instanceof ShapeUpdate shape) {
++            source = shape.neighborState().getBlock();
++            data = "state_update; from=" + shape.neighborPos() + "; side=" + shape.direction();
++        } else if (update instanceof FullNeighborUpdate full) {
++            source = full.block(); data = "block_update; movedByPiston=" + full.movedByPiston();
++        } else if (update instanceof SimpleNeighborUpdate simple) {
++            source = simple.block(); data = "block_update; orientation=" + simple.orientation();
++        } else if (update instanceof MultiNeighborUpdate multi) {
++            source = multi.sourceBlock; data = "block_update; except=" + multi.skipDirection;
++        } else return;
++        org.leavesmc.leaves.carpet.tis.TisMicroTiming.event(this.level, pos, source, "schedule_block_update", data + "; success=" + accepted, true);
+     }
+ 
+     private void runUpdates() {
+diff --git a/net/minecraft/world/level/redstone/NeighborUpdater.java b/net/minecraft/world/level/redstone/NeighborUpdater.java
+index 6d1ff12d6f826d4e90fd45b86fbd21a97bf3d25e..2bdd0651fa090724fc8d671cd22716f051389175 100644
+--- a/net/minecraft/world/level/redstone/NeighborUpdater.java
++++ b/net/minecraft/world/level/redstone/NeighborUpdater.java
+@@ -47,6 +47,8 @@
+             updateFlags = updateFlags & ~net.minecraft.world.level.block.Block.UPDATE_NEIGHBORS | net.minecraft.world.level.block.Block.UPDATE_SKIP_ON_PLACE;
+         }
+         // Leaves end - no block update
++        var carpetMicroScope = org.leavesmc.leaves.carpet.tis.TisMicroTiming.active() && level instanceof Level live ? org.leavesmc.leaves.carpet.tis.TisMicroTiming.begin(live, pos, neighborState.getBlock(), "detect_block_update", "state_update; from=" + neighborPos + "; side=" + direction + "; flags=" + updateFlags + "; limit=" + updateLimit, true, true) : org.leavesmc.leaves.carpet.tis.TisMicroTiming.noop();
++        try {
+         BlockState currentState = level.getBlockState(pos);
+         if ((updateFlags & Block.UPDATE_SKIP_SHAPE_UPDATE_ON_WIRE) == 0 || !currentState.is(Blocks.REDSTONE_WIRE)) {
+             try {
+@@ -69,6 +71,8 @@
+                 throw new ReportedException(report);
+             }
+         }
++
++        } finally { carpetMicroScope.close(); }
+     }
+ 
+     static void executeUpdate(
+@@ -84,6 +88,8 @@
+     }
+ 
+     static void executeUpdate(Level level, BlockState state, BlockPos pos, Block changedBlock, @Nullable Orientation orientation, boolean movedByPiston, BlockPos sourcePos) {
++        var carpetMicroScope = org.leavesmc.leaves.carpet.tis.TisMicroTiming.active() ? org.leavesmc.leaves.carpet.tis.TisMicroTiming.begin(level, pos, changedBlock, "detect_block_update", "block_update; from=" + sourcePos + "; orientation=" + orientation + "; movedByPiston=" + movedByPiston, true, true) : org.leavesmc.leaves.carpet.tis.TisMicroTiming.noop();
++        try {
+         // Paper end - Add source block to BlockPhysicsEvent
+         if (org.leavesmc.leaves.command.leaves.subcommands.BlockUpdateCommand.isNoBlockUpdate()) return; // Leaves - no block update
+         try {
+@@ -135,5 +141,7 @@
+             CrashReportCategory.populateBlockDetails(category, level, pos, state);
+             throw new ReportedException(report);
+         }
++
++        } finally { carpetMicroScope.close(); }
+     }
+ }

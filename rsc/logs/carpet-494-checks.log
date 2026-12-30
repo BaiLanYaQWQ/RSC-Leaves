@@ -1,0 +1,552 @@
+RSC-Leaves 26.3    carpet-494    2026-12-30
+Release core   60321dfb639256a5097540d2d2c4f2c7a7deb1ea
+Boot log   26.3-DEV-port/carpet-audit-26.3@60321df
+Test harness   1b6ded74145c5361af72ec194f02a10ecc15de4c
+Lophine ver/26.3   066b3d2e7b519005a7b04331ad2cfde545412202
+Leaves dev/26.3   61984ac    Paper 26.3 #248   0727243c940172f6731dc63bc195917b629b71f9
+OpenJDK 25    Gradle 9.2.1    Minecraft 26.3    local, offline, allow-listed loopback clients
+The post-build test changes do not alter the server, API or build inputs.
+All 494 active entries exercised for editing, persistence and sync. Gameplay uses selected fixtures.
+External authentication, third-party production plugins and graphical rendering are outside these checks.
+
+Distribution    SHA-256
+-----------------------
+c0097a68a76eeded11fdf807e3a02772cd12413f7028b09400767e4f788716be  server/leaves-26.3.jar
+2a7994a6c10285324710e38076daf5f93f0285f84483fc39d190737f9a240f13  server/leaves-26.3-bundler.jar
+GitHub asset    leaves-26.3.jar    68167996 bytes    Leavesclip
+The local Bundler and published Leavesclip are from the same independent checkout.
+
+Patches, build and JUnit
+------------------------
+./gradlew applyAllPatches
+./gradlew --no-build-cache :leaves-api:test --rerun :leaves-server:test --rerun build :leaves-server:createBundlerJar :leaves-server:createLeavesclipJar --continue
+Used the pinned Paper revision, checked Minecraft 26.3 server and manifest cache,
+the existing Gradle dependency cache and local Javadoc indexes for unavailable external links.
+Official Minecraft server SHA-1    33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c
+  leaves-api/paper-patches/features    11
+  leaves-server/paper-patches/features    30
+  leaves-server/paper-patches/files    1
+  leaves-server/minecraft-patches/features    344
+PASS Working tree    apply 17s    build 3m 54s
+  leaves-api    suites=36    passed=479    skipped=2    failures=0    errors=0
+  leaves-server    suites=110    passed=10260    skipped=22    failures=0    errors=0
+PASS Independent checkout    apply 44s    build 4m 23s
+  leaves-api    suites=36    passed=479    skipped=2    failures=0    errors=0
+  leaves-server    suites=110    passed=10260    skipped=22    failures=0    errors=0
+Generated source Git tree IDs identical after both patch applications
+PASS paper-api 47fd65d3c5ee603a56639f1757d51b0e86ac0623
+PASS paper-server e0d4c97c24035187eb32f197330c63f00ee45675
+PASS leaves-server/src/minecraft/java 8c0b81a6b0e273455d10a1d833d5ef2f48c73957
+
+Reference and package inventory
+-------------------------------
+python3 -B rsc/check_reference.py <Lophine-26.3> --jar <Bundler>
+PASS config paths, modules, types, defaults and restart flags: 495 entries
+     {'FakePlayerCompatConfig': 11, 'GeneralCompatConfig': 481, 'RemovedConfig': 1, 'WoolHopperCounterConfig': 2}
+PASS upstream manager/rule pairs and config bindings: 533 entries
+PASS 370 additional Leaves identities, 497 distinct names including PCA
+PASS ordered rule metadata: 482 entries
+PASS Scarpet apps and libraries (line margins ignored): 11 entries
+PASS AMS and TIS language files: 6 entries
+PASS Org action text in Leaves: 306 entries
+PASS plugin API source without comments: 8 entries
+lophine-api/paper-patches 0015-Expose-Carpet-plugin-API.patch
+lophine-server/paper-patches 0025-Implement-Carpet-plugin-API-entry-point-and-lifecycl.patch
+lophine-server/minecraft-patches 0131-Carpet-features.patch, 0132-Carpet-AMS-features.patch, 0133-Carpet-ORG-features.patch, 0134-Carpet-TIS-features.patch, 0158-Carpet-Fixes-Remove-the-recipe-matching-stream.patch
+PASS bundled Carpet resources: 34 entries
+PASS all 16 Lophine class references resolve to bundled API classes
+
+Independent pair    verify.py --mode all
+----------------------------------------
+python3 -B rsc/verify.py --mode all --keep --jar <Bundler> --clip <Leavesclip> --eula-file <accepted-test-eula>
+11 modes    37 server starts    1 logs with Minecraft Services timeouts
+PASS bundled plugin API references and language files
+PASS compiled probes against the bundler
+BOOT full/cold
+PASS empty world, all 487 independent defaults, clean shutdown
+BOOT full/probes
+PASS Paper startup, config, API, rule inventory, fake players and in-world probes
+PASS compat_log-CarpetTester-logs
+PASS compat_log-CarpetTester-tick
+PASS compat_log-CarpetTester-tis
+PASS batch2wire-CarpetTester-protocol
+PASS batch2wire-CarpetTester-commands
+PASS batch2wire-CarpetTester-gate
+PASS batch2wire-CarpetGuest-protocol
+PASS batch2wire-CarpetGuest-commands
+PASS batch2wire-CarpetGuest-scriptwire
+PASS batch2wire-CarpetTester-scriptfull
+PASS batch2wire-CarpetTester-scriptwire
+PASS batch2wire-CarpetTester-saveclick
+PASS batch2wire-CarpetTester-playerhelp
+PASS compat_ams
+PASS compat_scarpet_sessions
+PASS compat_scarpet_dimensions
+PASS compat_scarpet_lifecycle
+PASS compat_scarpet_bundled
+PASS compat_scarpet_lock
+PASS compat_scarpet_actors
+PASS compat_scarpet-events
+PASS compat_scarpet-decisions
+PASS compat_scarpet-interactions
+PASS compat_scarpet-explosions
+PASS compat_scarpet-damage
+PASS compat_scarpet-vetoes
+PASS compat_fake_shadow
+PASS batch2wire-UpdateTester-updates
+PASS batch2wire-UpdateTester-pistons
+PASS batch2wire-UpdateTester-redstone
+PASS batch2wire-UpdateTester-containers
+PASS batch2wire-UpdateTester-effects
+PASS batch2wire-CarpetGuest-scriptguest
+PASS batch2wire-CarpetTester-menu
+PASS batch2wire-CarpetTester-languages
+BOOT full/save
+BOOT full/restore
+PASS batch2wire-CarpetGuest-ruleflags
+PASS app data, immediate stop and cold restart, client sync and reset of both config stores
+PASS full
+BOOT legacy/probes
+PASS Paper startup, config, API, rule inventory, fake players and in-world probes
+PASS batch2wire-CarpetTester-script
+PASS batch2wire-CarpetTester-scriptworld
+PASS batch2wire-CarpetTester-scriptenvironment
+PASS batch2wire-CarpetTester-scriptentities
+PASS batch2wire-CarpetTester-scriptscores
+PASS legacy
+BOOT hidden/probes
+PASS Paper startup, config, API, rule inventory, fake players and in-world probes
+PASS batch2wire-CarpetTester-protocol
+PASS batch2wire-CarpetTester-commands
+PASS batch2wire-CarpetGuest-protocol
+PASS batch2wire-CarpetGuest-commands
+PASS compat_log-CarpetTester-path
+PASS compat_fake_bedrock
+PASS batch2wire-CarpetTester-menu
+PASS batch2wire-CarpetTester-languages
+PASS hidden
+BOOT owner/events
+PASS compat_counter_events
+PASS compat_counter_owner---observers---checkpoint
+BOOT owner/permissions
+PASS compat_counter_owner---resume
+PASS owner
+BOOT aliases/aliases
+PASS compat_fake_org_wire
+PASS compat_org_selectors
+PASS compat_fake_relogin
+BOOT possession/reentry
+PASS compat_log_possession
+BOOT shadow/conflict
+PASS compat_fake_shadow
+PASS bots
+BOOT rules/roundtrip
+[RESTART] PASS roundtrip new=27 existing=27 autoload=true minecart=OldMinecartBehavior
+PASS compat_rule_sweep-roundtrip
+BOOT rules/loaded
+[RESTART] PASS loaded new=54 existing=54 autoload=false minecart=NewMinecartBehavior
+PASS compat_rule_sweep-loaded
+BOOT rules/restored
+[RESTART] PASS restored new=27 existing=54 autoload=true minecart=OldMinecartBehavior
+PASS compat_rule_sweep-restored
+PASS rules
+BOOT clock/timing
+[CLOCK] PASS empty world entity sweep, pause, resume and fresh timeout
+[CLOCK] PASS current-tick tasks and opportunistic chunk work
+PASS clock
+BOOT gameplay/actions
+[ACTIONS] PASS farmland, plugin veto, breeding cooldown, juvenile age and void trading
+[ACTIONS] PASS creative and survival chest breaking, actual content drops
+[ACTIONS] PASS anvil cutoff, smithing upgrade and trim consumption in all three modes
+[ACTIONS] PASS observer pulse scheduling, sneak bypass, charge count and flint durability
+[ACTIONS] PASS knockback stick, curse isolation and unrestricted /enchant
+[ACTIONS] PASS deterministic tame roll, creative-only override and plugin veto
+[ACTIONS] PASS villager healing and shared cure discounts without sharing penalties
+[ACTIONS] PASS persistent and ordinary peaceful despawn, zombie villager conversion
+[ACTIONS] PASS horizontal beacon expansion, height and spectator exclusion
+[ACTIONS] PASS dry Riptide start, launch and actual motion
+[ACTIONS] PASS charged creeper player heads, profile, Paper veto and skull limit
+[ACTIONS] PASS phantom loot, full and worn elytra, no double drop
+[ACTIONS] PASS jeb_ sheep wool colors, quantities, exact name and rollback
+[ACTIONS] PASS angry piglin kill credit and timeout
+[ACTIONS] PASS dragon death sequence, head budget and actual item
+[ACTIONS] PASS dragon terrain damage and explosion veto
+[ACTIONS] PASS spike reconstruction, crystal-only and initial terrain generation
+[ACTIONS] PASS first and subsequent eggs, plugin cancellation, Paper override and repeated exit portal search
+[ACTIONS] PASS out-of-order chat feedback, other errors and connection retention
+[ACTIONS] PASS native explosion and chest event packet ranges, strict boundaries and zero radius
+[ACTIONS] PASS Wither spawn and End portal global sound packets, explosion and portal preserved
+[ACTIONS] PASS stationary path timeout, game ticks vs milliseconds and live clock changes
+[ACTIONS] PASS valid zombie in loaded non-entity-ticking chunk survives only under lazy-chunk retention
+[ACTIONS] PASS dimension-specific and global fakePeace filters with live monster spawn rounds
+[ACTIONS] PASS natural spawn packs and local/global mobcap charges across an overspawning toggle
+[ACTIONS] PASS vanilla phantom spawner, capped and available populations, alerts and plugin veto
+[ACTIONS] PASS in-memory crash metadata for report head, category, throwable and cause chain
+[ACTIONS] PASS both block position warning switches, mismatched dig abort and log restoration
+[ACTIONS] PASS named mob death records, Spigot switch, death messages and cleanLogs rollback
+[ACTIONS] PASS optimized TNT priority changes custom-calculator blast damage while retaining its veto
+[ACTIONS] PASS micro timing emits block replacements at the selected world timer or player action boundary
+[ACTIONS] PASS projectile visualization feedback, start and Hit spawn packets and disabled marker cleanup
+[ACTIONS] PASS rail skipping, guarded suppression (Leaves, AMS and yeet), barrier rearming, real shulker comparator CCE and redstone dust order
+[ACTIONS] PASS Scarpet store suggestions, disable and replacement with isolated cached trees
+[ACTIONS] PASS mounted boat climbs a full block only with climbingBoat
+[ACTIONS] PASS Silk Touch turtle eggs, actual drops and remaining clutches
+[ACTIONS] PASS boost and leash release across Leaves, AMS and strongLeash
+[ACTIONS] PASS End exit destination and portal sound/ticket callback selection
+[ACTIONS] PASS portal creation permissions, plugin cancellation and existing portal reuse
+[ACTIONS] PASS chunkTickSpeed 0/1/3/1 moisture events 0/5/15/5
+[ACTIONS] PASS tileTickLimit 1/2/default drained six scheduled lamps in 6/3/1 active ticks
+[ACTIONS] PASS long-range sensor before unload, inactive while unloaded and restored on reload
+[ACTIONS] PASS all interactions
+PASS compat_rule_status
+PASS compat_rule_commands
+PASS compat_rule_sessions
+PASS confirmed player stop and clean shutdown
+PASS gameplay
+BOOT string/water
+[STRING] PASS twin waterlogged trapdoors, shears, natural ticks, off/Leaves/AMS, drops N/S/W/E [22, 4, 22, 4]
+PASS string
+BOOT legacy-bot/save
+PASS legacy bot save
+BOOT legacy-bot/verify
+PASS legacy bot verify
+BOOT mail/save
+PASS mail draft save
+BOOT mail/verify
+PASS mail draft verify
+BOOT mail/recheck
+PASS mail draft recheck
+BOOT inventory/inventorySave
+PASS mail draft inventorySave
+BOOT inventory/inventoryVerify
+PASS mail draft inventoryVerify
+BOOT inventory/inventoryRecheck
+PASS mail draft inventoryRecheck
+BOOT item-shadows/shadowSave
+PASS mail draft shadowSave
+BOOT item-shadows/shadowVerify
+PASS mail draft shadowVerify
+BOOT item-shadows/shadowRecheck
+PASS mail draft shadowRecheck
+BOOT item-shadows/shadowConflict
+PASS mail draft shadowConflict
+BOOT menu-drops/dropSave
+PASS mail draft dropSave
+BOOT menu-drops/dropVerify
+PASS mail draft dropVerify
+BOOT menu-drops/dropRecheck
+PASS mail draft dropRecheck
+BOOT menu-backup/dropBackupSave
+PASS mail draft dropBackupSave
+BOOT menu-backup/dropBackupVerify
+PASS mail draft dropBackupVerify
+PASS storage
+BOOT clip/cold
+PASS empty world, all 487 independent defaults, clean shutdown
+BOOT clip/enabled
+PASS batch2wire-CarpetGuest-protocol
+PASS start.sh initial defaults and opt-in restart, Scarpet, fake player and guest protocol
+BOOT clip/release
+PASS batch2wire-CarpetGuest-protocol
+PASS matching Leavesclip, installed server, settings, Scarpet, fake player and guest protocol
+PASS clip
+
+World and plugin assertions
+---------------------------
+full    89 markers    89 distinct from earlier modes
+[API] PASS 12 Org snapshots and write guards, enableHiddenFunction=false
+[COUNTER] PASS hopper caches and micro timing frames, 22 transitions on both event APIs
+[API] PASS snapshots, off-thread requests, temporary and saved mutations, both event APIs, validation and registration
+[PAPER] PASS startup version check disabled by configuration without a JVM override
+[CARPET] PASS 59 namespaced roots, native aliases and vanilla exclusions
+[BATCH2] PASS hardness/pickaxe, TNT angle/momentum, fungus modes, wither rolls, fireballs, creeper, global protection, cancellation
+[PHASE2] PASS player commands, timing, inventory, veto, mining, rod, shulkers, jump, mount, XP
+[PHASE2] PASS blackstone, deepslate, guardians, lightning drops, desert shrubs, Bukkit cancellation
+[PHASE2B] PASS chain modes, axes, push limits, damage cooldown, immunity/veto, shoulder release and veto
+[PHASE2] PASS structure spawn tables, bounds, husk sky, brute placement and vanilla hut
+[PHASE2] PASS summonNaturalLightning traps, command/spawn vetoes, xpFromExplosions drops and events
+[PHASE2C] PASS fill/setblock/clone/structure, strict, destroy drops, placement/break packets, water ticks, delayed barrel drops, event veto, nested scopes
+[PHASE2C] PASS cactus six-way cycle, sneak reverse, hopper five-way cycle, offhand placement, wrench, dispenser axes, pistons and event vetoes
+[PHASE2C] PASS mergeTNT tick order, compatibility, NBT, bounds, Paper events and vetoes
+[PHASE2] PASS lagFreeSpawning retries, lifecycle, collisions, distance, vetoes and cap
+[PHASE2D] PASS movableBlockEntities toggle, payloads, mixed pushLimit, blacklist, furnace, sticky pull, piston vetoes, inventory edits, same-type and BlockBreakBlockEvent replacements
+[PHASE2D] PASS movableBlockEntities hopper, binary reload, rule off, finalTick, destroy/replace (modern + legacy), strict no drops
+[PHASE2D] PASS double and trapped chests, both landing orders, push limit, blocked/invalid pair, viewer guard, Paper dupe setting
+[PHASE2] PASS optimizedTNT, tntRandomRange, ray pressure/RNG, calculators, protection, damage and veto
+[PHASE2] PASS /player spawn names, suggestions, access, modes, flight and dimensions
+[FAKE] PASS teleport cancellation, redirection, dimension ownership and acknowledgement
+[FAKE] PASS inventory ownership, event veto, command logout, keep-on-death, void, PvP and resident recovery
+[FAKE] PASS offline access, equipment decoding, backup, login invalidation and stale edit rollback
+[FAKE] PASS Org profiles v0-v5, script and startup actions, Leaves extensions and version checks
+[FAKE] PASS relogin TAB team, changed interval, lost permission and inventory recovery
+[FAKE] PASS profiles, groups, startup, scheduled login/logout/relogin, SafeAFK, trial and batch bounds
+[FAKE] PASS action permissions, craft output, reserve, limits, menu transfers, recipes and persisted action grammar
+[FAKE] PASS mail ownership, intercept permission, crash replay, partial and repeated collection, recall and draft
+[FAKE] PASS finder bounds, nested items, cancellation, permission and private inventories
+[FAKE] PASS waypoint add, paired coordinates, filter, navigation, arrival, pagination and path validation
+[FAKE] PASS Carpet forceRestock in entity and network tick modes
+[FAKE] PASS Org item shadowing, translated search, spectator origin, XP transfer, insufficient funds and ownership
+[FAKE] PASS shulker NBT and component migration, stack rules, hopper, comparator, network limit and protected quick menu
+[FAKE] PASS bundle rows, migration, source lock, invalidation and combined discounts
+[FAKE] PASS AMS player immunity, void, durability, instant mining, death positions, sign editing and creative attacks
+[FAKE] PASS AMS interaction range, server and global scopes, packets, attribute command and saved base
+[FAKE] PASS Org hotbar, fragile tools, pickup preference, drop routing and inventory totem
+[FAKE] PASS Org permissions, reach, hardness, enchantment compatibility and scoped channeling
+[FAKE] PASS real action ownership, OP, console, client sender, impersonation rejection, timing, cancellation and disabled rule
+[FAKE] PASS Carpet interaction and placement veto, /bot, photographer and other player event filters
+[FAKE] PASS inventory permissions, menu transfers, villager inventory, teleport, escape and mount
+[FAKE] PASS identity, whitelist, remote grant, tick phases, per-tick command, spawn effects, healing, supplies, pickup, interaction and statistics
+[LOG-SYSTEMS] PASS anti-xray recipient and bypass packet section decoding
+[LOG-ACCESS] PASS tick switches, command gates, sampling, first subscription, subscription restore, HUD and Native Carpet class loading audit succeeded: 496 classes.
+[LOG-MOVEMENT] PASS F3+F4 permissions, fixed markers, path packets, five speed levels, dimension, reach, movement, elytra, native Ctrl+Q (both values, 2x2/3x3/stonecutter, Q, recipe change, buckets, CraftItemEvent veto), Carpet wire and upload cleanup
+[LOG-ADVANCED] PASS live chat codecs, spam counters, debug NBT, respawn, creative removal, updates and lighting
+[LOG-SYSTEMS] PASS NBT momentum, tracking, overflow, collision equivalence, chained updates, suppression and chunk packets
+[LOG-MANIPULATE] PASS permission, volume, block and entity operations, inhabited time and relight
+[LOG] PASS logger defaults, UUID persistence, malformed input, TIS locale, raycast sender locale, network timing, raid and item lifetime, block/duplicate scheduled ticks, piston and redstone order
+[COUNTER] PASS item and merged XP counters, HUD, unlimited drain, no-cost transfer, vetoes and carpet placement
+[COUNTER] PASS spawn permissions, rates, mobcaps, height sampling, mock spawn tracking, villager overlays and perimeter report
+[COUNTER] PASS live dragon egg tick lists, construct/spawn/spread vetoes, silk touches, saved and tampered spawner data
+[COUNTER] PASS visibility, leashes, parrots, death event loot and vetoes, memory preservation, creeper lifecycle
+[COUNTER] PASS Carpet bot AMS grants, veto, relogin, removal and regrant; ordinary bot unchanged
+[COUNTER] PASS eight AMS recipes, ingredient and durability checks, discovery veto, hint and cache refresh, ordered runtime matches
+[COUNTER] PASS minecart movement, speed and passengers, precise item placement, creative collisions and plugin vetoes
+[COUNTER] PASS crying and extended portals, replacement modes, portal vetoes, global and individual travel restrictions, removed falling blocks
+[COUNTER] PASS block parser, vault history, random distributions, instant command veto, piston TNT and cargo, sculk suppression, cauldrons, fluids, structures and explosion tools
+[COUNTER] PASS single and double chest 27/54, playerdata ender chest 27/54/54/54/27 and slot 53
+[COUNTER] PASS large barrel locks, open veto, comparator and hopper access, dragon breath cloud and dispense callbacks
+[COUNTER] PASS string farm shears, three water cycles and independent Leaves switch
+[COUNTER] PASS AMS collision and resistance, moon, beacon, bow, smelting events, flowers and pods, foliage, cactus flips, redstone, tripwire and head veto
+[COUNTER] PASS atomic configuration, comments, read-only migration, two-file validation, access, symlinks, strict UTF-8 read/write and rollback
+[COUNTER] PASS owner and Scarpet ACE source guards, shared renewable coral, amethyst piston and silk drops, guardian lifetime, creative flight portal gate, Paper vanish and placement veto
+[COUNTER] PASS AMS disposable command writes for rotated log hardness and resistance
+[COUNTER] PASS AMS player loading queues, recipe book, permission gates, block tickets, sign index and block settings
+[SCARPET-MENU] PASS close re-entry, unload generation and next open
+[PHASE4] PASS farmland, turtle egg trampling/AI, snow melt, sunlight, wither rose and event vetoes
+[PHASE4] PASS scheduledRandomTick plants, individual/all, Leaves overlap, grow/spread vetoes and survival
+[PHASE4] PASS enderman stare event order, block pickup, random and directed teleport
+[PHASE4] PASS silverfish gravel, silk touch, drop rule, spawn vetoes and biome water freezing
+[PHASE4] PASS repeaterHalfDelay timing and short pulses, observerNoDetection and redstone support updates with Leaves overlap
+[PHASE4] PASS TNT controls, redstone, fuse, NBT, chain reaction and Paper events
+[PHASE4] PASS void altitude, item removal, Paper defaults, damage veto and player mode immunity
+[PHASE4] PASS hunger, apples, plain and candle cakes, break drops and event vetoes
+[PHASE4] PASS cooldown checks, creative writes, callbacks, rocket launch and both elytra paths
+[PHASE4] PASS breeding cooldown, piglin bartering memory, turtle egg stages and vetoes
+[PHASE4] PASS bucket evaporation, beds, respawn anchors and event overrides
+[PHASE4] PASS XP tracking, furnace extraction/removal, inventory mending and event overrides
+[PHASE4] PASS shulker hits, pearl teleport/damage/endermites, fishing open water and plugin vetoes
+[PHASE4] PASS blocked containers, locks, creative shulker drops, hopper intake, dispenser/dropper costs and vetoes
+[PHASE4] PASS merchant stock, Paper trade events, novice refresh, career levels and custom offers
+[PHASE4] PASS bat placement, creeper targets and death drops, leader health, wither skull modes
+[PHASE4] PASS coral survival, campfire placement, compost events, dripstone damage and dragon egg teleport
+[PHASE4] PASS explosion damage and impulse, wind charges, wet TNT, item blast modes and grounded movement
+[CARPET] PASS 495 entries, 494 logical rules, 879 wire identities incl. PCA, restart=2, NBT=83149 bytes
+[PHASE1] PASS entity collision cap, piston, quasi, rail, TNT, sensor, tools, fluids, structure packets/filter, perf permission, placement, flight speed/drag, bot isolation, replenishment, replacement
+[SCARPET] PASS full dispatch, callback on server thread and asynchronous result 42
+[API] PASS revocation before plugin disable
+legacy    94 markers    7 distinct from earlier modes
+[PHASE3] PASS Scarpet sky light at log immediate=15 settled=0 above=15
+[PHASE3] PASS Scarpet block iterators, nested scans, snapshots, properties, positions, light, invoker dimension, invalid and unloaded targets
+[PHASE3] PASS Scarpet coordinate bindings, run, optimizer, clocks, limits, ACE, local app/library, invoke, reload rollback and unload
+[PHASE3] PASS Scarpet player modes, entity identity, live and retired handles, equipment, drops and bounded loaded area
+[PHASE3] PASS item registry, tags, crafting remainders, double chest ordering, NBT snapshots and untouched loot
+[PHASE3] PASS Scarpet scoreboard, teams, boss bars, missing values and write rejection
+[PHASE3] PASS Scarpet weather, heights, chunk activity, biome properties, block tags, unloaded border and write rejection
+hidden    93 markers    6 distinct from earlier modes
+[API] PASS 12 Org snapshots and write guards, enableHiddenFunction=true
+[FAKE] PASS opt-in offline XP permission, atomic debit, duplicate rejection and restart recovery
+[FAKE] PASS hidden goto path, movement, stop and transient save
+[FAKE] PASS hidden plant, seed accounting, damage and break vetoes, harvest and persistence
+[FAKE] PASS bedrock regions, job persistence, placement veto and unrelated piston protection
+[CARPET] PASS 495 entries, 494 logical rules, 903 wire identities incl. PCA, restart=2, NBT=85381 bytes
+
+Selected loopback receipts    direct client output
+--------------------------------------------------
+full    PASS HUD, guest defaults and denial, entity loggers and lifetime counts
+full    PASS raycast block 7.5 233.0 7.5 7.5 230.0 7.5 106
+full    PASS tick aliases, freezing, permission changes, refresh, softreplace and raycast
+full    PASS ping 2 0 pings 2 downloads 0 uploads 0
+full    PASS download 1 pings 4 downloads 64 uploads 0
+full    PASS upload 1 pings 0 downloads 0 uploads 64
+full    PASS TISCM negotiation, metrics, bounded transfer, ping and capability reset
+full    PASS 521 Lophine and 358 Leaves manager/rule pairs 83136 bytes
+full    PASS 36 recent rules on wire, permissions and typed updates CarpetTester
+full    PASS fakePlayer* full sync 23 including fakePlayerAutoFish and fakePlayerAutoReplenishmentFormShulkerBox
+full    PASS Ctrl+Q and AMS test flag, temporary and persistent edits, aliases and saved values
+full    PASS hidden Org rules rejected via commands and legacy edits
+full    PASS handshake, lengths, ordinary commands, event cancellation and rewrite, temp/shared/durable settings, secret resync
+full    PASS gate disable, disabled edits ignored, fresh handshake and PCA config resync
+full    PASS 36 recent rules on wire, permissions and typed updates CarpetGuest
+full    PASS blocked guest edits and normal guest command dispatch
+full    PASS guest protocol command cannot run an expression
+full    PASS native Scarpet expressions, plugin callbacks, nested commands, tasks, app imports, tick events, scoreboard writes and syntax recovery
+full    PASS Scarpet command feedback, plugin next tick, sender identity and execute redirection
+full    PASS permanent chat buttons, typed value normalization, restart-only preview and existing menu save
+full    PASS temporary chat and namespaced edits, permanent click, explicit save and automatic defaults
+full    PASS default ops with self completion, real-player actions, clickable help, spawn and bot-only list
+full    PASS AMS v1 identity, capabilities, lazy settings, FPS, hardness and pose
+full    PASS AMS v2 identity, capabilities, lazy settings, FPS, hardness and pose
+full    PASS a disconnected AMS version poll cannot consume the replacement session reply
+full    PASS AMS enable guard, v1 fallback, v2 downgrade protection and session reset
+full    PASS two real joins/leaves, exact kick reason and no synthetic Scarpet logins, re-registration or HI after reload
+full    PASS live Carpet and Finder registration, HI ordering, AMS v1/v2 and independent TISCM transitions
+full    PASS Scarpet app checks commands again after permission changes and a guest reconnect
+full    PASS Carpet bot crossed Nether, End and Overworld with one Scarpet event per crossing and no duplicates
+full    PASS one Carpet session and three guest permission checks across Nether, End and Overworld
+full    PASS higher-priority callback runs first even when registered last
+full    PASS failed load removes callbacks before a same-name retry
+full    PASS all eight bundled Scarpet apps load, expose commands or events, and unload
+full    PASS Scarpet named lock reentry, suspension, exclusivity and progress on another key
+full    PASS Scarpet named lock released after throw and default lock remains usable
+full    PASS temporary Carpet player identity, item count and delayed NBT snapshots, cleanup
+full    PASS one Carpet bot login, jump statistic and logout with command reason; profile stats untouched
+full    PASS bossbar membership by list, name and entity, background task and cleanup
+full    PASS block and biome access, no generated chunks or residual tickets after observation
+full    PASS NBT copy isolation, parallel path queries and independent concurrent game_tick waits
+full    PASS sleep releases the interpreter and retains the script's named lock
+full    PASS live diagnostics, missing dimension handling, single-block scan and no-op fill
+full    PASS native item slot, sneak, swing, block placement and message events
+full    PASS cancellable swap, single/stack drop, right click, click, real break and command observer
+full    PASS placement cancel/allow, survival consumption, post-event count and stale hand rejection
+full    PASS player_interacts_with_entity cancel/allow and cow milking without duplicate interaction
+full    PASS native TNT cancellation protects blocks and entities, accepted outcome includes both
+full    PASS script explosion cancellation, completed destroy/keep outcomes and preserved blocks
+full    PASS player_takes_damage cancel/allow and real health update
+full    PASS player_deals_damage cancel/allow, entity on_damaged, on_death and on_removed
+full    PASS accepted player death and client respawn
+full    PASS Bukkit vetoes, one event per action, no false placement or death callbacks
+full    PASS experience set CarpetGuest 8 levels
+full    PASS shadow authorization, UI state, XP, ender chest, login eviction, dismissal and rule disable
+full    PASS update and rotation packets over loopback
+full    PASS real redstone sticky piston cycle, 17 diamonds in slot 8, no drops
+full    PASS observer pulse and TNT ignition on the real server tick queue
+full    PASS live hopper intake, continued output, hot re-enable, dropper transfer cost and cleanup
+full    PASS live coral death ticks, dropped item explosion damage and cleanup
+full    PASS guest cannot execute scripts or manage apps even with ACE 0
+full    PASS 61 pages, 482 implemented, descriptions, native and test labels
+full    PASS per-client full and incremental language sync, localized protocol replies and strict wire codes
+full    PASS six fixed locales, live auto mode, two simultaneous clients, validation, reset and persistence
+full    PASS 521 Lophine and 358 Leaves manager/rule pairs 83130 bytes
+full    PASS restored native, AMS, legacy alias and shared Leaves rule values
+legacy    PASS Scarpet results, print, error recovery, limits, local .sc/.scl, invoke, suggestions and upstream sctest.sc __config only
+legacy    PASS coordinate arguments, block queries and iterators over loopback, unloaded chunk unchanged
+legacy    PASS Scarpet weather, biome, height, chunk activity and block tag queries over loopback
+legacy    PASS executor, player ID and UUID, area, player inventories, item tags and no forced chunk load
+legacy    PASS live player score, team, bossbar viewers, no implicit creation, denied mutations and cleanup
+hidden    PASS 533 Lophine and 370 Leaves manager/rule pairs 85368 bytes
+hidden    PASS fakePlayer* full sync 24 including fakePlayerAutoFish and fakePlayerAutoReplenishmentFormShulkerBox
+hidden    PASS log fakePlayerPathfinding clear 76
+hidden    PASS path 695 2 (10.5, -60.0, -3.5) (16.5, -60.0, -3.5)
+hidden    PASS log fakePlayerPathfinding 162
+hidden    PASS hidden fake player path logger registration, subscription, explicit clear and toggle off
+hidden    PASS full bedrock cycle and neighboring column protection creative
+hidden    PASS full bedrock cycle and neighboring column protection survival
+hidden    PASS 62 pages, 494 implemented, descriptions, native and test labels
+owner    PASS all seven temporary shared overrides discarded on reload with missing keys
+owner    PASS all seven temporary shared overrides discarded on reload with invalid keys
+owner    PASS nondefault persisted boolean and enum survive a temporary override and missing-key reload
+owner    PASS Scarpet ACE actor, requested, current and stored levels across chat, clientCommand and carpet:rule
+owner    PASS actor-only micro timing hints and one localized chest notice per player on enable
+owner    PASS owner-only temporary chat, permanent button, clientCommand, defaults, carpet:rule and delegated sources
+owner    PASS clicked permission survived restart, owner-only access and default restoration
+aliases    PASS Org aliases and namespaces share one permission override, including self-protection
+aliases    PASS carpet:pa OrgProbe craft one oak_log
+aliases    PASS Org action aliases, field limits and localized action info
+aliases    PASS leaves config protocol.leaves-carpet-support false
+aliases    PASS leaves config protocol.leaves-carpet-support true
+aliases    PASS orange permission finder.block false
+aliases    PASS orange permission finder.block true
+aliases    PASS live navigation permission changes, Finder permission replies and Leaves protocol gate
+aliases    PASS guest orange ruleself CarpetGuest itemPickupRangeExpand
+aliases    PASS guest orange ruleself CarpetTester itemPickupRangeExpand false
+aliases    PASS guest orange ruleself OrgSelect itemPickupRangeExpand false
+aliases    PASS guest orange permission navigate.death false
+aliases    PASS guest playerAction OrgSelect stop
+aliases    PASS guest playerManager kill OrgSelect
+aliases    PASS guest playerAction OrgOwned stop
+aliases    PASS guest playerManager safeafk set OrgOwned 6
+aliases    PASS guest playerManager safeafk query OrgOwned
+aliases    PASS guest orange ruleself OrgOwned itemPickupRangeExpand
+aliases    PASS guest orgselect ruleself CarpetGuest itemPickupRangeExpand
+aliases    PASS guest orgselect permission navigate.death false
+aliases    PASS guest playerManager kill OrgOwned
+aliases    PASS spawn entities "creature" all
+aliases    PASS track minecraft:villager IRON_GOLEM_SPAWNING
+aliases    PASS counter display "pink" "gametick"
+aliases    PASS counter display pink "realtime"
+aliases    PASS counter display "pink" realtime
+aliases    PASS counter display "pink" "badmode"
+aliases    PASS Org selectors, ownership, self rules, schedules, quoted arguments and AI aspects
+aliases    PASS repeated TAB CarpetGuest 13 distinct entities, final 37
+aliases    PASS repeated TAB CarpetOther 10 distinct entities, final 37
+aliases    PASS live game mode, decorated TAB continuity, late observer and final team cleanup
+aliases    PASS scheduled same-UUID TAB continuity, entity replacement and ordinary removal
+possession    PASS possession attach CarpetTester 175
+possession    PASS possession attach AttachProbe 223
+possession    PASS inventory-close detach, permission change, disconnect and target removal before configuration
+possession    PASS possession attach AttachProbe id 4 tab AttachProbe chunks 1 teleport acknowledged
+possession    PASS possession attach AttachProbe 297
+possession    PASS possession detach id 3 tab CarpetTester chunks 1 teleport acknowledged
+possession    PASS carpet:possess attach AttachProbe id 4 tab AttachProbe chunks 1 teleport acknowledged
+possession    PASS non-owner guest denied possession attach AttachProbe
+possession    PASS non-owner guest denied possess AttachProbe
+possession    PASS non-owner guest denied possess attach AttachProbe
+possession    PASS non-owner guest denied player AttachProbe attach
+possession    PASS sender checks on attach, alias and detach
+possession    PASS reconnect after dropping a configuration exchange
+possession    PASS account rejoined after disconnecting during active possession
+possession    PASS account command identity, bot-only inventory input, repeated reconfiguration and forced return on removal
+shadow    PASS kick and remove reentry, final mode, location, conflict freeze and recovery file
+rules    PASS initial 494 live values and 487 + 7 files roundtrip
+rules    PASS rule sweep roundtrip 997 client commands
+rules    PASS initial 494 live values and 487 + 7 files loaded
+rules    PASS rule sweep loaded 3 client commands
+rules    PASS initial 494 live values and 487 + 7 files restored
+rules    PASS rule sweep restored 0 client commands
+gameplay    PASS live status changes, sample limits, custom MOTD, fake player privacy and relogin
+gameplay    PASS fake survival continuous attack and mine, item drops and durability, spectator abort and creative once
+gameplay    PASS guest /tp enable, actual position and /teleport revocation
+gameplay    PASS distance calculation and AMS live command access, use and revocation
+gameplay    PASS softreplace explicit and preserved states, two-chunk forceload cap and rollback
+gameplay    PASS mannequin summon permissions and creative /kill immunity on a real /player actor
+gameplay    PASS commandDraw world changes and revocation, commandInfo and commandProfile
+gameplay    PASS AMS skull inventory, system and world queries, mentions, hyperlinks and ping help
+gameplay    PASS leader add/list/remove and Org suicide against an ordinary player
+gameplay    PASS custom welcomeMessage lines in order
+gameplay    PASS fake player summoner broadcast, hover coordinates and revocation
+gameplay    PASS suppress, enable and rate limit AMS protocol warnings
+gameplay    PASS first player stop held, confirmed stop sent
+
+Additional disposable server    unchanged Leaves technical-mode defaults
+------------------------------------------------------------------------
+Two additional starts outside --mode all, fresh Leaves and Paper settings, Carpet protocol off.
+Inspected all five effective flags, the Paper file, BlockExplodeEvent candidates for a moving
+piston head and the result of a piston retracting with a different facing over bedrock.
+Cancelled the explosion after reading the candidate list. No production or world data used.
+Tech=true piston=true sand=true headless=true bedrock=true hook=true
+Explosion source head=true force included base=false
+Mismatched retraction ran=true bedrock removed=true
+PASS RSC runtime settings, headless explosion block list, bedrock retraction tech=true
+PASS unchanged Paper file false x 5, Carpet off
+Tech=false piston=false sand=false headless=false bedrock=false hook=false
+Explosion source head=true force included base=true
+Mismatched retraction ran=false bedrock removed=false
+PASS RSC runtime settings, headless explosion block list, bedrock retraction tech=false
+PASS unchanged Paper file false x 5, Carpet off
+Two more disposable worlds with the same Bundler, separate from the 11 modes.
+PASS Default sand, TIS sandDupingFix, restored. A single falling sand entity crossing the
+     edge of an End portal placed 2 / 1 / 2 blocks across both dimensions. Not a full piston contraption.
+PASS Hook validation. Broke the emitter hook during the Bukkit redstone callback on power loss.
+     Both runs dropped one hook at tick 14. Only the default group restored it and reconnected.
+     The control with validation enabled remained air. A plain trapdoor alone did not dupe hooks.
+
+Diagnostics and scope
+---------------------
+Earlier attempts exposed stale light reads, overlapping crop vetoes and a shutdown watchdog report.
+The harness waits for the current light batch, checks each veto separately and requests shutdown
+on the tick after the fixture save. Watchdog checks and log failure detection remain enabled.
+Expected conflict probes include a changed player file and deliberately invalid inventory receipts.
+Only the exact recovery diagnostics tested by the harness are allowed for those isolated fixtures.
+Minecraft Services timeout events    1
+  owner/events.log    1
+spark statistics wait timeouts    0
+PASS all 11 modes, clean server exits and matching release pair

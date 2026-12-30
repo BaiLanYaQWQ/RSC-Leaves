@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Carpet navigation timeout and piglin anger
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/world/entity/ai/navigation/PathNavigation.java b/net/minecraft/world/entity/ai/navigation/PathNavigation.java
+index f042ddf76f3a39c389e099f09dd5cb07483d2046..82e699da5debc966dc110d26a3ccb57e7fa6643c 100644
+--- a/net/minecraft/world/entity/ai/navigation/PathNavigation.java
++++ b/net/minecraft/world/entity/ai/navigation/PathNavigation.java
+@@ -44,6 +44,7 @@ public abstract class PathNavigation {
+     protected Vec3i timeoutCachedNode = Vec3i.ZERO;
+     protected long timeoutTimer;
+     protected long lastTimeoutCheck;
++    private boolean carpetRealTime; // Leaves - prevent subtracting ticks from milliseconds across a rule change
+     protected double timeoutLimit;
+     protected float maxDistanceToWaypoint = 0.5F;
+     protected boolean hasDelayedRecomputation;
+@@ -364,13 +365,16 @@ public abstract class PathNavigation {
+ 
+         if (this.path != null && !this.path.isDone()) {
+             Vec3i pos = this.path.getNextNodePos();
+-            long time = this.level.getGameTime();
+-            if (pos.equals(this.timeoutCachedNode)) {
++            boolean realTime = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.entityPathNavigationStuckDetectionUseRealTimeReintroduced;
++            long time = realTime ? net.minecraft.util.Util.getMillis() : this.level.getGameTime();
++            if (this.carpetRealTime == realTime && pos.equals(this.timeoutCachedNode)) {
+                 this.timeoutTimer = this.timeoutTimer + (time - this.lastTimeoutCheck);
+             } else {
++                if (this.carpetRealTime != realTime) this.timeoutTimer = 0L;
++                this.carpetRealTime = realTime;
+                 this.timeoutCachedNode = pos;
+                 double distToNode = mobPos.distanceTo(Vec3.atBottomCenterOf(this.timeoutCachedNode));
+-                this.timeoutLimit = this.mob.getSpeed() > 0.0F ? distToNode / this.mob.getSpeed() * 20.0 : 0.0;
++                this.timeoutLimit = this.mob.getSpeed() > 0.0F ? distToNode / this.mob.getSpeed() * (realTime ? 1000.0 : 20.0) : 0.0;
+             }
+ 
+             if (this.timeoutLimit > 0.0 && this.timeoutTimer > this.timeoutLimit * 3.0) {
+diff --git a/net/minecraft/world/entity/monster/zombie/ZombifiedPiglin.java b/net/minecraft/world/entity/monster/zombie/ZombifiedPiglin.java
+index 9f21d175fac62a1116ae6cfa7668df502aa9a7e0..a5148eeeaa103935a0026e9fbcb9091d857374d8 100644
+--- a/net/minecraft/world/entity/monster/zombie/ZombifiedPiglin.java
++++ b/net/minecraft/world/entity/monster/zombie/ZombifiedPiglin.java
+@@ -114,7 +114,11 @@ public class ZombifiedPiglin extends Zombie implements NeutralMob {
+         }
+ 
+ 
+-        if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldZombiePiglinDrop && this.isAngry()) this.lastHurtByPlayerMemoryTime = this.tickCount; // Leaves - old zombie piglin drop
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.zombifiedPiglinDropLootIfAngryReintroduced && this.isAngry()) {
++            this.lastHurtByPlayerMemoryTime = 100;
++        } else if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.oldZombiePiglinDrop && this.isAngry()) {
++            this.lastHurtByPlayerMemoryTime = this.tickCount; // Leaves - old zombie piglin drop
++        }
+ 
+         super.customServerAiStep(level);
+     }
+@@ -163,7 +167,12 @@ public class ZombifiedPiglin extends Zombie implements NeutralMob {
+             this.ticksUntilNextAlert = ALERT_INTERVAL.sample(this.random);
+         }
+ 
+-        return super.setTarget(target, reason); // CraftBukkit
++        boolean changed = super.setTarget(target, reason); // CraftBukkit
++        if (changed && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.zombifiedPiglinDropLootIfAngryReintroduced
++            && this.getTarget() instanceof net.minecraft.world.entity.player.Player player) {
++            this.setLastHurtByPlayer(player, 100);
++        }
++        return changed;
+     }
+ 
+     @Override

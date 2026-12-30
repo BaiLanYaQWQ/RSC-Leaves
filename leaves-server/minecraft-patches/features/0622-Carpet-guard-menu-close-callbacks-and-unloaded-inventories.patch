@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Wed, 30 Dec 2026 00:30:21 +0800
+Subject: [PATCH] Carpet guard menu close callbacks and unloaded inventories
+
+Backport the Scarpet openMenu guard and unloaded menu generation check from Lophine dev/26.4.1 (292c5905). Keep the guard active while dispatching unloaded screen listeners as well.
+
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index 3129c60df24b5c9cb2fa4bc3b179233489184883..497f8b74301d0e544a9b9f0a4f755d8f2557b46a 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -1961,6 +1961,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+ 
+     @Override
+     public OptionalInt openMenu(final @Nullable MenuProvider provider) {
++        if (this.carpetClosingMenu) return OptionalInt.empty(); // Leaves - reject re-entry from a close callback
+         if (provider == null) {
+             return OptionalInt.empty();
+         }
+@@ -2109,14 +2110,24 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     // Paper start - special close for unloaded inventory
+     @Override
+     public void closeUnloadedInventory(org.bukkit.event.inventory.InventoryCloseEvent.Reason reason) {
++        if (this.carpetClosingMenu) return; // Leaves - Carpet
+         // copied from above
+         org.bukkit.craftbukkit.event.CraftEventFactory.handleInventoryCloseEvent(this, reason); // CraftBukkit
+         // Paper end
+         // copied from below
+         this.connection.send(new ClientboundContainerClosePacket(this.containerMenu.containerId));
+-        for (var listener : this.containerMenu.carpetScreenListeners()) listener.onClose(this); // Leaves - release unloaded menu callbacks
+-        ++this.carpetMenuGeneration;
+-        this.containerMenu = this.inventoryMenu;
++        // Leaves start - release a real screen once, without re-opening it during the close callback
++        if (this.containerMenu != this.inventoryMenu) {
++            this.carpetClosingMenu = true;
++            try {
++                for (var listener : this.containerMenu.carpetScreenListeners()) listener.onClose(this);
++            } finally {
++                ++this.carpetMenuGeneration;
++                this.containerMenu = this.inventoryMenu;
++                this.carpetClosingMenu = false;
++            }
++        }
++        // Leaves end - Carpet
+         // do not run close logic
+     }
+     // Paper end - special close for unloaded inventory

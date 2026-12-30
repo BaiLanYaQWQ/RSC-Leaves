@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Carpet villager AI overlays
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index 31fba3ecc334998224e9993fede062f8cb8778e4..6f970f2549d671226e517ce841e076ca5ed00be3 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -4609,6 +4609,14 @@ public abstract class Entity
+         return this.entityData.get(DATA_CUSTOM_NAME).isPresent();
+     }
+ 
++    // Leaves - Carpet /track sends a display-only name and can restore current server metadata.
++    public final net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket carpetNamePacket(final @Nullable Component overlay) {
++        return new net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket(this.getId(), java.util.List.of(
++            SynchedEntityData.DataValue.create(DATA_CUSTOM_NAME, overlay == null ? this.entityData.get(DATA_CUSTOM_NAME) : Optional.of(overlay)),
++            SynchedEntityData.DataValue.create(DATA_CUSTOM_NAME_VISIBLE, overlay != null || this.entityData.get(DATA_CUSTOM_NAME_VISIBLE))
++        ));
++    }
++
+     public void setCustomNameVisible(final boolean visible) {
+         this.entityData.set(DATA_CUSTOM_NAME_VISIBLE, visible);
+     }
+diff --git a/net/minecraft/world/entity/npc/villager/Villager.java b/net/minecraft/world/entity/npc/villager/Villager.java
+index eb91f33763640764e78efa805764e194bd0ff021..a7f720ea84765d7182282e2708271c419dde4d0b 100644
+--- a/net/minecraft/world/entity/npc/villager/Villager.java
++++ b/net/minecraft/world/entity/npc/villager/Villager.java
+@@ -249,6 +249,9 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+ 
+     @Override
+     protected void customServerAiStep(final ServerLevel level) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.villagerHeal && level.getGameTime() % 80L == 0L) {
++            this.heal(1.0F); // Leaves - Carpet Org villagerHeal, respecting EntityRegainHealthEvent
++        }
+         // Paper start - EAR 2
+         this.customServerAiStep(level, false);
+     }
+@@ -281,6 +284,7 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+ 
+     @Override
+     public void tick() {
++        org.leavesmc.leaves.carpet.CarpetMobAI.tick(this); // Leaves - Carpet /track
+         super.tick();
+         if (this.getUnhappyCounter() > 0) {
+             this.setUnhappyCounter(this.getUnhappyCounter() - 1);
+@@ -291,6 +295,7 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+ 
+     @Override
+     public InteractionResult mobInteract(final Player player, final InteractionHand hand) {
++        if (org.leavesmc.leaves.carpet.CarpetMobAI.interact(this, player, hand)) return InteractionResult.FAIL; // Leaves - Carpet /track
+         InteractionResult carpetInventory = org.leavesmc.leaves.carpet.CarpetFakeMenus.villager(player, this); // Leaves - Carpet Org
+         if (carpetInventory != InteractionResult.PASS) return carpetInventory;
+         ItemStack itemStack = player.getItemInHand(hand);
+@@ -855,7 +860,7 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+         return this.countFoodPointsInInventory() < 12;
+     }
+ 
+-    private int countFoodPointsInInventory() {
++    public int countFoodPointsInInventory() { // Leaves - Carpet /track
+         SimpleContainer inventory = this.getInventory();
+         int points = 0;
+ 
+@@ -925,6 +930,7 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
+ 
+     public void spawnGolemIfNeeded(final ServerLevel level, final long timestamp, final int villagersNeededToAgree) {
+         if (this.wantsToSpawnGolem(timestamp)) {
++            org.leavesmc.leaves.carpet.CarpetMobAI.golemCheck(this, level); // Leaves - Carpet /track
+             AABB villagerSearchBox = this.getBoundingBox().inflate(10.0, 10.0, 10.0);
+             List<Villager> nearbyVillagers = level.getEntitiesOfClass(Villager.class, villagerSearchBox);
+             List<Villager> nearbyVillagersThatWantAGolem = nearbyVillagers.stream()

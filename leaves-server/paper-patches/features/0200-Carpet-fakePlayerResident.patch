@@ -1,0 +1,19 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sat, 26 Dec 2026 22:42:46 +0800
+Subject: [PATCH] Carpet fakePlayerResident
+
+
+diff --git a/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java b/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java
+index c299e4195bed169c36efa75bf25095305471c883..4ea125d7e399c6c456e6a561038cddc88dcfec1f 100644
+--- a/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java
++++ b/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java
+@@ -47,7 +47,7 @@ class PaperEventManager {
+         // Leaves end - skip bot
+ 
+         // Leaves start - process bot load/save
+-        if (org.leavesmc.leaves.LeavesConfig.modify.fakeplayer.enable && org.leavesmc.leaves.LeavesConfig.modify.fakeplayer.canResident) {
++        if (org.leavesmc.leaves.bot.BotList.INSTANCE != null) {
+             if (event instanceof org.bukkit.event.world.WorldLoadEvent worldLoadEvent) {
+                 org.leavesmc.leaves.bot.BotList.INSTANCE.loadResume(worldLoadEvent.getWorld().getUID().toString());
+             } else if (event instanceof org.bukkit.event.world.WorldUnloadEvent worldUnloadEvent) {

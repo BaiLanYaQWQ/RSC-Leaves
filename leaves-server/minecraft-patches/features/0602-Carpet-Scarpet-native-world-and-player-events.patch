@@ -1,0 +1,289 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 15:47:04 +0800
+Subject: [PATCH] Carpet Scarpet native world and player events
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
+index 8efabe03c5ae14d31959a76d8066d2046de5c8fa..c3fb48e6d68827590be485c2b7c4f3a99c2ed79c 100644
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
+@@ -454,6 +454,7 @@ public abstract class EntityLookup implements LevelEntityGetter<Entity> {
+ 
+         this.entityStatusChange(entity, slices, Visibility.HIDDEN, getEntityStatus(entity), false, !fromDisk, false);
+         if (entity.carpetLifetimeTarget != null) entity.carpetLifetimeTarget.addedToWorld();
++        carpet.script.external.ScarpetNativeEvents.entityAdded(entity, !fromDisk);
+ 
+         return true;
+     }
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 2e26c61d5a5cebc51487ce42f12a6bf1e1672af1..17dde88205f35551c6090a2b7ffa0da8a52070c6 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -1155,6 +1155,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+                 if (bolt != null) {
+                     bolt.snapTo(Vec3.atBottomCenterOf(pos));
+                     bolt.setVisualOnly(isTrap);
++                    if (carpet.script.external.ScarpetNativeEvents.enabled() && carpet.script.CarpetEventServer.Event.LIGHTNING.isNeeded()) carpet.script.CarpetEventServer.Event.LIGHTNING.onWorldEventFlag(this, pos, isTrap ? 1 : 0);
+                     this.strikeLightning(bolt, org.bukkit.event.weather.LightningStrikeEvent.Cause.WEATHER); // CraftBukkit
+                 }
+             }
+@@ -1775,6 +1776,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+     }
+ 
+     public void unload(final LevelChunk levelChunk) {
++        if (carpet.script.external.ScarpetNativeEvents.enabled()) carpet.script.CarpetEventServer.Event.CHUNK_UNLOADED.onChunkEvent(this, levelChunk.getPos(), false);
+         // Spigot start
+         for (net.minecraft.world.level.block.entity.BlockEntity blockEntity : levelChunk.getBlockEntities().values()) {
+             if (blockEntity instanceof net.minecraft.world.Container) {
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index af742081f06bb8ce2d588b527df1f9ec17e6b528..f92d5961d5924d43fe9d91d9dacd9f0da13f4c99 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -1580,6 +1580,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     }
+ 
+     public void showEndCredits() {
++        if (!this.wonGame) carpet.script.external.ScarpetDimensionEvents.credits(this);
+         org.leavesmc.leaves.carpet.tis.TisPossession.returnToAccount(this);
+         this.unRide();
+         this.level().removePlayerImmediately(this, Entity.RemovalReason.CHANGED_DIMENSION);
+@@ -1639,6 +1640,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+             return this;
+         }
+ 
++        carpet.script.external.ScarpetDimensionEvents.begin(this);
+         this.isChangingDimension = true;
+         LevelData levelData = newLevel.getLevelData();
+         this.connection.restartClientLoadTimerAfterRespawn(); // Paper - reset client world load status on cross-dimension teleport
+@@ -1661,6 +1663,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         this.connection.internalTeleport(PositionMoveRotation.of(transition), transition.relatives()); // CraftBukkit - use internal teleport without event
+         this.connection.resetPosition();
+         newLevel.addDuringTeleport(this);
++        carpet.script.external.ScarpetDimensionEvents.complete(this);
+         profiler.pop();
+         this.triggerDimensionChangeTriggers(oldLevel);
+         this.stopUsingItem();
+@@ -2211,6 +2214,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+ 
+     @Override
+     public void awardStat(final Stat<?> stat, final int count) {
++        if (carpet.script.external.ScarpetNativeEvents.enabled()) carpet.script.CarpetEventServer.Event.STATISTICS.onPlayerStatistic(this, stat, count);
+         this.stats.increment(this, stat, count);
+         this.level().getCraftServer().getScoreboardManager().forAllObjectives(stat, this, score -> score.add(count)); // CraftBukkit - Get our scores instead
+     }
+@@ -2244,6 +2248,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+ 
+     @Override
+     public void jumpFromGround() {
++        if (carpet.script.external.ScarpetNativeEvents.enabled()) carpet.script.CarpetEventServer.Event.PLAYER_JUMPS.onPlayerEvent(this); // Leaves - Carpet, including action packs
+         super.jumpFromGround();
+         this.awardStat(Stats.JUMP);
+         if (this.isSprinting()) {
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+index 6a554757fc46d3ed611d299d91dc520123b2b4b5..81160ae2660a87fef310f67b437adecc4c4ff607 100644
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -537,10 +537,19 @@ public class ServerGamePacketListenerImpl
+             // Technically the player input and the flag is desynced, but this is previous behavior.. so should be fine?
+             if (!event.isCancelled() && this.hasClientLoaded()) {
+                 // Only set the shift key status if the shift input has changed and the event has not been cancelled
++                boolean wasSneaking = this.player.isShiftKeyDown();
+                 this.player.setShiftKeyDown(packet.input().shift());
++                if (wasSneaking != this.player.isShiftKeyDown() && carpet.script.external.ScarpetNativeEvents.enabled()) {
++                    (this.player.isShiftKeyDown() ? carpet.script.CarpetEventServer.Event.PLAYER_STARTS_SNEAKING
++                            : carpet.script.CarpetEventServer.Event.PLAYER_STOPS_SNEAKING).onPlayerEvent(this.player);
++                }
+             }
+         }
+         // Paper end - PlayerToggleSneakEvent
++        if (carpet.script.external.ScarpetNativeEvents.enabled()) {
++            net.minecraft.world.entity.player.Input carpetInput = packet.input();
++            if (this.player.getVehicle() != null && (carpetInput.jump() || carpetInput.shift() || carpetInput.forward() || carpetInput.backward() || carpetInput.left() || carpetInput.right())) carpet.script.CarpetEventServer.Event.PLAYER_RIDES.onMountControls(this.player, carpetInput.left() == carpetInput.right() ? 0 : carpetInput.left() ? -1 : 1, carpetInput.forward() == carpetInput.backward() ? 0 : carpetInput.forward() ? 1 : -1, carpetInput.jump(), carpetInput.shift());
++        }
+         this.player.setLastClientInput(packet.input());
+         if (this.hasClientLoaded()) {
+             this.player.resetLastActionTime();
+@@ -2107,7 +2116,11 @@ public class ServerGamePacketListenerImpl
+ 
+                     return;
+                 case RELEASE_USE_ITEM:
++                    final boolean observeRelease = carpet.script.external.ScarpetNativeEvents.enabled() && carpet.script.CarpetEventServer.Event.PLAYER_RELEASED_ITEM.isNeeded();
++                    final InteractionHand releasedHand = this.player.getUsedItemHand();
++                    final ItemStack releasedStack = observeRelease ? this.player.getUseItem().copy() : ItemStack.EMPTY;
+                     this.player.releaseUsingItem();
++                    if (observeRelease) carpet.script.CarpetEventServer.Event.PLAYER_RELEASED_ITEM.onItemAction(this.player, releasedHand, releasedStack);
+                     if (io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.updateEquipmentOnPlayerActions) this.player.detectEquipmentUpdates(); // Paper - Force update attributes.
+                     return;
+                 case START_DESTROY_BLOCK:
+@@ -2433,6 +2446,7 @@ public class ServerGamePacketListenerImpl
+                 this.player.stopUsingItem();
+             }
+ 
++            if (carpet.script.external.ScarpetNativeEvents.enabled()) carpet.script.CarpetEventServer.Event.PLAYER_SWITCHES_SLOT.onSlotSwitch(this.player, this.player.getInventory().getSelectedSlot(), packet.getSlot());
+             this.player.getInventory().setSelectedSlot(packet.getSlot());
+             this.player.resetLastActionTime();
+             if (io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.updateEquipmentOnPlayerActions) this.player.detectEquipmentUpdates(); // Paper - Force update attributes.
+@@ -2857,12 +2871,15 @@ public class ServerGamePacketListenerImpl
+             this.player.resetLastActionTime();
+             switch (packet.getAction()) {
+                 case START_SPRINTING:
++                    if (carpet.script.external.ScarpetNativeEvents.enabled()) carpet.script.CarpetEventServer.Event.PLAYER_STARTS_SPRINTING.onPlayerEvent(this.player);
+                     this.player.setSprinting(true);
+                     break;
+                 case STOP_SPRINTING:
++                    if (carpet.script.external.ScarpetNativeEvents.enabled()) carpet.script.CarpetEventServer.Event.PLAYER_STOPS_SPRINTING.onPlayerEvent(this.player);
+                     this.player.setSprinting(false);
+                     break;
+                 case STOP_SLEEPING:
++                    if (carpet.script.external.ScarpetNativeEvents.enabled()) (this.player.isSleeping() ? carpet.script.CarpetEventServer.Event.PLAYER_WAKES_UP : carpet.script.CarpetEventServer.Event.PLAYER_ESCAPES_SLEEP).onPlayerEvent(this.player);
+                     if (this.player.isSleeping()) {
+                         this.player.stopSleepInBed(false, true);
+                         this.awaitingPositionFromClient = this.player.position();
+@@ -2887,7 +2904,7 @@ public class ServerGamePacketListenerImpl
+                     }
+                     break;
+                 case START_FALL_FLYING:
+-                    if (!this.player.tryToStartFallFlying()) {
++                    if (!carpet.script.external.ScarpetNativeEvents.startFallFlying(this.player)) {
+                         this.player.stopFallFlying();
+                     }
+                     break;
+diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
+index 071274e0a67de3c7166c3cfb99a9f170104210c8..f3957ded5270b3eca4958c6c1d75dfd3c2fa8208 100644
+--- a/net/minecraft/server/players/PlayerList.java
++++ b/net/minecraft/server/players/PlayerList.java
+@@ -785,6 +785,7 @@ public abstract class PlayerList {
+ 
+     // Paper start - respawn event
+     public ServerPlayer respawn(final ServerPlayer serverPlayer, final boolean keepAllPlayerData, final Entity.RemovalReason removalReason, final org.bukkit.event.player.PlayerRespawnEvent.RespawnReason respawnReason) {
++        if (carpet.script.external.ScarpetNativeEvents.enabled()) carpet.script.CarpetEventServer.Event.PLAYER_RESPAWNS.onPlayerEvent(serverPlayer);
+         ServerPlayer.RespawnResult result = serverPlayer.findRespawnPositionAndUseSpawnBlock0(!keepAllPlayerData, TeleportTransition.DO_NOTHING, respawnReason);
+         if (result == null) { // disconnected player during the respawn event
+             return serverPlayer;
+@@ -1353,6 +1354,8 @@ public abstract class PlayerList {
+         this.broadcastChatMessage(message, isFiltered, senderPlayer, chatType, null);
+     }
+     public void broadcastChatMessage(final PlayerChatMessage message, final Predicate<ServerPlayer> isFiltered, final @Nullable ServerPlayer senderPlayer, final ChatType.Bound chatType, final @Nullable Function<net.kyori.adventure.audience.Audience, Component> unsignedFunction) {
++        if (carpet.script.external.ScarpetChatContinuations.defer(senderPlayer, message, message.signedContent(),
++                () -> this.broadcastChatMessage(message, isFiltered, senderPlayer, chatType, unsignedFunction))) return;
+         // Paper end
+         boolean trusted = this.verifyChatTrusted(message);
+         this.server.logChatMessage((unsignedFunction == null ? message.decoratedContent() : unsignedFunction.apply(this.server.console)), chatType, trusted ? null : "Not Secure"); // Paper
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index 37b3b5b71ea62b450f95d6de99187134d33fc4c8..5287822dc75fe77249e826526bb2e931a368f724 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -884,6 +884,7 @@ public abstract class Entity
+     }
+ 
+     public void tick() {
++        if (this.carpetEvents != null && carpet.script.external.ScarpetNativeEvents.enabled()) this.carpetEvents.onEvent(carpet.script.EntityEventsGroup.Event.ON_TICK);
+         // Paper start - entity despawn time limit
+         if (this.despawnTime >= 0 && this.totalEntityAge >= this.despawnTime) {
+             this.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.DESPAWN);
+@@ -5292,6 +5293,8 @@ public abstract class Entity
+     }
+ 
+     public final void setPosRaw(double x, double y, double z, boolean forceBoundingBoxUpdate) {
++        Vec3 carpetPreviousPosition = this.position;
++        Vec3 carpetPreviousMotion = this.deltaMovement;
+         // Paper start - rewrite chunk system
+         if (this.updatingSectionStatus) {
+             LOGGER.error(
+@@ -5351,6 +5354,7 @@ public abstract class Entity
+             this.setBoundingBox(this.makeBoundingBox());
+         }
+         // Paper end - Block invalid positions and bounding box
++        if (this.carpetEvents != null && carpet.script.external.ScarpetNativeEvents.enabled() && carpetPreviousPosition != this.position && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this)) this.carpetEvents.onEvent(carpet.script.EntityEventsGroup.Event.ON_MOVE, carpetPreviousMotion, carpetPreviousPosition, this.position);
+         // Leaves start - Lithium Sleeping Block Entity
+         if (!org.leavesmc.leaves.LeavesConfig.performance.sleepingBlockEntity) return;
+         if (this instanceof ItemEntity) {
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index d041dfeeee1733fa9ca1db9c3e64a6264ce9f9b5..3287f828590ec5ae992be9b7397f0d23bcacbf1a 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -2710,6 +2710,10 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+     }
+ 
+     public boolean swing(final InteractionHand hand, final SwingAnimation animation, final boolean sendToSwingingEntity) {
++        // Leaves - Carpet: both action pack and network swings enter here.
++        if (this instanceof ServerPlayer player && !this.isSwinging() && carpet.script.external.ScarpetNativeEvents.enabled()) {
++            carpet.script.CarpetEventServer.Event.PLAYER_SWINGS_HAND.onHandAction(player, hand);
++        }
+         if (this.swingState.startIfAble(hand, animation, this.getModifiedSwingDuration(animation))) {
+             if (this.level() instanceof ServerLevel serverLevel) {
+                 ClientboundSwingAnimationPacket packet = new ClientboundSwingAnimationPacket(this, hand, animation);
+diff --git a/net/minecraft/world/entity/player/Inventory.java b/net/minecraft/world/entity/player/Inventory.java
+index 50ed01bb83e64e7c2b75f252b10ecb4555028f05..5b55f98589c72a3b3e6e28992a58c4e86236ef36 100644
+--- a/net/minecraft/world/entity/player/Inventory.java
++++ b/net/minecraft/world/entity/player/Inventory.java
+@@ -366,7 +366,13 @@ public class Inventory implements Container, Nameable {
+     }
+ 
+     public boolean add(final ItemStack itemStack) {
+-        return this.add(NOT_FOUND_INDEX, itemStack);
++        boolean observe = this.player instanceof net.minecraft.server.level.ServerPlayer && carpet.script.external.ScarpetNativeEvents.enabled() && carpet.script.CarpetEventServer.Event.PLAYER_PICKS_UP_ITEM.isNeeded();
++        ItemStack before = observe ? itemStack.copy() : null;
++        boolean result = this.add(NOT_FOUND_INDEX, itemStack);
++        if (before != null && before.getCount() != itemStack.getCount()) {
++            carpet.script.CarpetEventServer.Event.PLAYER_PICKS_UP_ITEM.onItemAction((net.minecraft.server.level.ServerPlayer)this.player, null, before.copyWithCount(before.getCount() - itemStack.getCount()));
++        }
++        return result;
+     }
+ 
+     public boolean add(int slot, final ItemStack itemStack) {
+diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
+index 53366fb14c12f39c931d8a03442964808f18a8d7..b7404e2ed66839c97b6c58727c6df9900f1fb382 100644
+--- a/net/minecraft/world/entity/player/Player.java
++++ b/net/minecraft/world/entity/player/Player.java
+@@ -547,7 +547,8 @@ public abstract class Player extends Avatar implements ContainerUser {
+     public void removeEntitiesOnShoulder() {
+     }
+ 
+-    public void touch(final Entity entity) { // Leaves - private -> public
++    public void touch(final Entity entity) {
++        if (this instanceof ServerPlayer carpetPlayer && carpet.script.external.ScarpetNativeEvents.enabled()) carpet.script.CarpetEventServer.Event.PLAYER_COLLIDES_WITH_ENTITY.onEntityHandAction(carpetPlayer, entity, null);
+         entity.playerTouch(this);
+     }
+ 
+diff --git a/net/minecraft/world/inventory/MerchantResultSlot.java b/net/minecraft/world/inventory/MerchantResultSlot.java
+index 87f27e07212da260fb54099e1d594438f5201529..c32064be0193ee45d6ae877a7e11d9a4f86e2ec0 100644
+--- a/net/minecraft/world/inventory/MerchantResultSlot.java
++++ b/net/minecraft/world/inventory/MerchantResultSlot.java
+@@ -86,6 +86,7 @@ public class MerchantResultSlot extends Slot {
+             ItemStack buyA = this.slots.getItem(0);
+             ItemStack buyB = this.slots.getItem(1);
+             if (offer.take(buyA, buyB) || offer.take(buyB, buyA)) {
++                if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer && carpet.script.external.ScarpetNativeEvents.enabled() && carpet.script.CarpetEventServer.Event.PLAYER_TRADES.isNeeded()) carpet.script.CarpetEventServer.Event.PLAYER_TRADES.onTrade(serverPlayer, this.merchant, offer);
+                 this.merchant.processTrade(offer, event); // Paper - Add PlayerTradeEvent and PlayerPurchaseEvent
+                 player.awardStat(Stats.TRADED_WITH_VILLAGER);
+                 this.slots.setItem(0, buyA);
+diff --git a/net/minecraft/world/item/BlockItem.java b/net/minecraft/world/item/BlockItem.java
+index ec9cf10b18b36ecf78badb340106879b7a0e26ce..f14fae69eb91a28e457d809f45d6abbc6e435411 100644
+--- a/net/minecraft/world/item/BlockItem.java
++++ b/net/minecraft/world/item/BlockItem.java
+@@ -117,6 +117,7 @@ public class BlockItem extends Item {
+             // Paper end - Reset placed block on exception
+                         // Leaves end - we dot not need this
+             placedState.getBlock().setPlacedBy(level, pos, placedState, player, itemStack);
++            if (player instanceof ServerPlayer serverPlayer && carpet.script.external.ScarpetNativeEvents.enabled() && carpet.script.CarpetEventServer.Event.PLAYER_PLACES_BLOCK.isNeeded()) carpet.script.CarpetEventServer.Event.PLAYER_PLACES_BLOCK.onBlockPlaced(serverPlayer, pos, updatedPlaceContext.getHand(), itemStack.copy());
+             // CraftBukkit start - special case for handling block placement with water lilies, frog spawn and snow buckets
+             if (player != null && (this instanceof PlaceOnWaterBlockItem || this instanceof SolidBucketItem)) {
+                 org.bukkit.event.block.BlockPlaceEvent placeEvent = org.bukkit.craftbukkit.event.CraftEventFactory.callBlockPlaceEvent((net.minecraft.server.level.ServerLevel) level, player, updatedPlaceContext.getHand(), previousState, pos);
+diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
+index 450136ac451201801728619364eb7869a4575e1b..13f2a4ce4f61acc161983c03bba577c7add8c5a5 100644
+--- a/net/minecraft/world/level/chunk/LevelChunk.java
++++ b/net/minecraft/world/level/chunk/LevelChunk.java
+@@ -655,6 +655,10 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+ 
+     // CraftBukkit start
+     public void loadCallback() {
++        if (carpet.script.external.ScarpetNativeEvents.enabled()) {
++            carpet.script.CarpetEventServer.Event.CHUNK_LOADED.onChunkEvent(this.level, this.chunkPos, this.needsDecoration);
++            if (this.needsDecoration) carpet.script.CarpetEventServer.Event.CHUNK_GENERATED.onChunkEvent(this.level, this.chunkPos, true);
++        }
+         if (this.loadedTicketLevel) { LOGGER.error("Double calling chunk load!", new Throwable()); } // Paper
+         // Paper start
+         this.loadedTicketLevel = true;

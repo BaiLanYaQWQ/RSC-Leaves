@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sun, 27 Dec 2026 15:02:52 +0800
+Subject: [PATCH] Carpet turtleEggTrampledDisabled
+
+Adapted from Lophine be99dfe (0134-Carpet-TIS-features) for Leaves 26.3.
+
+diff --git a/net/minecraft/world/entity/ai/goal/RemoveBlockGoal.java b/net/minecraft/world/entity/ai/goal/RemoveBlockGoal.java
+index 7f93335c30da56c913e1fbae4b8b82f3c7e051e9..2677dcd917e8035320de31bcb89fe90094f2848a 100644
+--- a/net/minecraft/world/entity/ai/goal/RemoveBlockGoal.java
++++ b/net/minecraft/world/entity/ai/goal/RemoveBlockGoal.java
+@@ -107,6 +107,12 @@ public class RemoveBlockGoal extends MoveToBlockGoal {
+                     return;
+                 }
+                 // CraftBukkit end
++                // Leaves - Carpet: keep the interaction event and retry the stomp in 30 ticks.
++                if (this.blockToRemove == net.minecraft.world.level.block.Blocks.TURTLE_EGG
++                    && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.turtleEggTrampledDisabled) {
++                    this.ticksSinceReachedGoal = 32;
++                    return;
++                }
+                 level.removeBlock(eatPos, false);
+                 if (!level.isClientSide()) {
+                     for (int i = 0; i < 20; i++) {
+diff --git a/net/minecraft/world/level/block/TurtleEggBlock.java b/net/minecraft/world/level/block/TurtleEggBlock.java
+index 47d4673aa97f2a087d3ca29498a8d1468fe9d192..a3505920ca171827f9042bb888513af2606cbc9c 100644
+--- a/net/minecraft/world/level/block/TurtleEggBlock.java
++++ b/net/minecraft/world/level/block/TurtleEggBlock.java
+@@ -82,7 +82,9 @@ public class TurtleEggBlock extends Block {
+                 return;
+             }
+             // CraftBukkit end
+-            this.decreaseEggs(serverLevel, pos, state);
++            if (!org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.turtleEggTrampledDisabled) {
++                this.decreaseEggs(serverLevel, pos, state);
++            }
+         }
+     }
+ 

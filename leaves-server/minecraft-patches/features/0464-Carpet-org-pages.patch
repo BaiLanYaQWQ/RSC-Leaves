@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 13:56:00 +0800
+Subject: [PATCH] Carpet Org pagination and custom clicks
+
+Adapted from Lophine Carpet Org for Leaves 26.3.
+
+diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+index 00f0d4fb0de31c526a8f8f0c4aba81181209f904..09da7a95246087faeacad718e05512b4961db6f9 100644
+--- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+@@ -259,6 +259,9 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+     @Override
+     public void handleCustomClickAction(final ServerboundCustomClickActionPacket packet) {
+         PacketUtils.ensureRunningOnSameThread(packet, this, this.server.packetProcessor());
++        if (this instanceof ServerGamePacketListenerImpl game) {
++            org.leavesmc.leaves.carpet.CarpetOrgPages.customClick(game.player, packet.id(), packet.payload());
++        }
+         this.server.handleCustomClickAction(packet.id(), packet.payload());
+         // Paper start - Implement click callbacks with custom click action
+         final io.papermc.paper.event.player.PaperPlayerCustomClickEvent event = new io.papermc.paper.event.player.PaperPlayerCustomClickEvent(io.papermc.paper.adventure.PaperAdventure.asAdventure(packet.id()), this.getApiConnection(), packet.payload().orElse(null));

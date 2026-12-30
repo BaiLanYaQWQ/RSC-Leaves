@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Carpet mixed experience orbs
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/world/entity/ExperienceOrb.java b/net/minecraft/world/entity/ExperienceOrb.java
+index de9c6d09f4df5d0586290048f64a85901db14de3..bdeb11626ed30f41298c9e671f679abb0e0f85cd 100644
+--- a/net/minecraft/world/entity/ExperienceOrb.java
++++ b/net/minecraft/world/entity/ExperienceOrb.java
+@@ -281,7 +281,17 @@ public class ExperienceOrb extends Entity {
+         List<ExperienceOrb> orbs = level.getEntities(EntityTypeTest.forClass(ExperienceOrb.class), box, orbx -> canMerge(orbx, id, value));
+         if (!orbs.isEmpty()) {
+             ExperienceOrb orb = orbs.get(0);
+-            orb.count++;
++            // Leaves start - Carpet Org
++            if (carpetCombineDifferentValues(orb)) {
++                long total = (long) orb.getValue() * orb.count + value;
++                if (total <= 0L || total > Short.MAX_VALUE) return false;
++                orb.setValue((int) total);
++                orb.count = 1;
++            } else {
++                if (orb.getValue() != value) return false;
++                orb.count++;
++            }
++            // Leaves end - Carpet Org
+             orb.age = 0;
+             return true;
+         } else {
+@@ -293,17 +303,40 @@ public class ExperienceOrb extends Entity {
+         return orb != this && canMerge(orb, this.getId(), this.getValue());
+     }
+ 
++    // Leaves start - Carpet Org: alternate normal grouping and mixed-value merges
++    private static boolean carpetCombineDifferentValues(final ExperienceOrb orb) {
++        return org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.experienceOrbMerge
++            && Math.sin(orb.level().getGameTime() / 10.0D) > 0.0D;
++    }
++
+     private static boolean canMerge(final ExperienceOrb orb, final int id, final int value) {
++        if (carpetCombineDifferentValues(orb)) {
++            return !orb.isRemoved() && value > 0 && orb.getValue() > 0 && (long) orb.getValue() * orb.count + value <= Short.MAX_VALUE;
++        }
++        // Leaves end - Carpet Org
+         return !orb.isRemoved() && (orb.getId() - id) % io.papermc.paper.configuration.GlobalConfiguration.get().misc.xpOrbGroupsPerArea.or(ORB_GROUPS_PER_AREA) == 0 && orb.getValue() == value; // Paper - Configure how many orbs will merge together
+     }
+ 
+     private void merge(final ExperienceOrb orb) {
++        // Leaves - Carpet Org: check full merged stacks as well as new single orbs
++        boolean combine = carpetCombineDifferentValues(this);
++        if (combine && ((long) this.getValue() * this.count + (long) orb.getValue() * orb.count > Short.MAX_VALUE)) return;
+         // Paper start - call orb merge event
+         if (!new com.destroystokyo.paper.event.entity.ExperienceOrbMergeEvent((org.bukkit.entity.ExperienceOrb) this.getBukkitEntity(), (org.bukkit.entity.ExperienceOrb) orb.getBukkitEntity()).callEvent()) {
+             return;
+         }
+         // Paper end - call orb merge event
+-        this.count = this.count + orb.count;
++        // Leaves start - Carpet Org: the plugin may have changed or removed either orb
++        if (combine) {
++            if (this.isRemoved() || orb.isRemoved() || this.getValue() <= 0 || orb.getValue() <= 0) return;
++            long total = (long) this.getValue() * this.count + (long) orb.getValue() * orb.count;
++            if (total <= 0L || total > Short.MAX_VALUE) return;
++            this.setValue((int) total);
++            this.count = 1;
++        } else {
++            this.count = this.count + orb.count;
++        }
++        // Leaves end - Carpet Org
+         this.age = Math.min(this.age, orb.age);
+         orb.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.MERGE); // CraftBukkit - add Bukkit remove cause
+     }

@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Carpet AMS redstone sounds and string updates
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/world/level/block/DaylightDetectorBlock.java b/net/minecraft/world/level/block/DaylightDetectorBlock.java
+index 499f4c240b9d4510821150c15fe75f97aaa29c86..d7fc16186b2dfd1d816dc0eeb40a3e9b04d569da 100644
+--- a/net/minecraft/world/level/block/DaylightDetectorBlock.java
++++ b/net/minecraft/world/level/block/DaylightDetectorBlock.java
+@@ -73,7 +73,10 @@ public class DaylightDetectorBlock extends BaseEntityBlock {
+ 
+         if (!level.isClientSide()) {
+             BlockState newState = state.cycle(INVERTED);
+-            level.setBlock(pos, newState, Block.UPDATE_CLIENTS);
++            if (level.setBlock(pos, newState, Block.UPDATE_CLIENTS)
++                && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.redstoneComponentSound) {
++                level.playSound(null, pos, net.minecraft.sounds.SoundEvents.LEVER_CLICK, net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 0.95F);
++            }
+             level.gameEvent(GameEvent.BLOCK_CHANGE, pos, GameEvent.Context.of(player, newState));
+             updateSignalStrength(newState, level, pos);
+         }
+diff --git a/net/minecraft/world/level/block/RedstoneWireBlock.java b/net/minecraft/world/level/block/RedstoneWireBlock.java
+index 67174c65aa7568ae6e6b05aaa48a336a48dd4ddd..d664f87a42af50313f1d8555dc49cdb82af0131e 100644
+--- a/net/minecraft/world/level/block/RedstoneWireBlock.java
++++ b/net/minecraft/world/level/block/RedstoneWireBlock.java
+@@ -583,7 +583,10 @@ public class RedstoneWireBlock extends Block {
+             newState = newState.setValue(POWER, state.getValue(POWER));
+             newState = this.getConnectionState(level, newState, pos);
+             if (newState != state) {
+-                level.setBlockAndUpdate(pos, newState);
++                if (level.setBlockAndUpdate(pos, newState)
++                    && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.redstoneComponentSound) {
++                    level.playSound(null, pos, net.minecraft.sounds.SoundEvents.SAND_STEP, net.minecraft.sounds.SoundSource.BLOCKS, 0.8F, 2.5F);
++                }
+                 this.updatesOnShapeChange(level, pos, state, newState);
+                 return InteractionResult.SUCCESS;
+             }
+diff --git a/net/minecraft/world/level/block/RepeaterBlock.java b/net/minecraft/world/level/block/RepeaterBlock.java
+index c0d9b95a8e227f71eeeda3fff29ab82baece9ca1..006191db482b5d1291301a694c99c7b40a6b35cc 100644
+--- a/net/minecraft/world/level/block/RepeaterBlock.java
++++ b/net/minecraft/world/level/block/RepeaterBlock.java
+@@ -39,7 +39,10 @@ public class RepeaterBlock extends DiodeBlock {
+             return InteractionResult.PASS;
+         }
+ 
+-        level.setBlockAndUpdate(pos, state.cycle(DELAY));
++        if (level.setBlockAndUpdate(pos, state.cycle(DELAY))
++            && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.redstoneComponentSound) {
++            level.playSound(null, pos, net.minecraft.sounds.SoundEvents.LEVER_CLICK, net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 0.75F);
++        }
+         return InteractionResult.SUCCESS;
+     }
+ 
+diff --git a/net/minecraft/world/level/block/TripWireHookBlock.java b/net/minecraft/world/level/block/TripWireHookBlock.java
+index aecbe897bf2a0d8b316bf526a0c358b8211f9708..3e439775a959c396d786d40ec95b7155c6ac759a 100644
+--- a/net/minecraft/world/level/block/TripWireHookBlock.java
++++ b/net/minecraft/world/level/block/TripWireHookBlock.java
+@@ -199,7 +199,8 @@ public class TripWireHookBlock extends Block {
+                             level.getBlockState(testPos);
+                         } else {
+                         BlockState testPosState = level.getBlockState(testPos);
+-                        if (testPosState.is(Blocks.TRIPWIRE) || testPosState.is(Blocks.TRIPWIRE_HOOK)) {
++                        if (testPosState.is(Blocks.TRIPWIRE) || testPosState.is(Blocks.TRIPWIRE_HOOK)
++                            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.stringDupeReintroduced && testPosState.isAir()) { // Leaves - restore removed strings, never overwrite a plugin's replacement
+                             if (!io.papermc.paper.configuration.GlobalConfiguration.get().blockUpdates.disableTripwireUpdates || !testPosState.is(Blocks.TRIPWIRE)) level.setBlockAndUpdate(testPos, wireData.trySetValue(ATTACHED, attached)); // Paper - prevent tripwire from updating
+                         }
+                         }

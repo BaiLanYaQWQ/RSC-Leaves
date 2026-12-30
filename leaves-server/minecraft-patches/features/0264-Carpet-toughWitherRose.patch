@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sun, 27 Dec 2026 15:02:53 +0800
+Subject: [PATCH] Carpet toughWitherRose
+
+Adapted from Lophine be99dfe (0134-Carpet-TIS-features) for Leaves 26.3.
+
+diff --git a/net/minecraft/world/level/block/WitherRoseBlock.java b/net/minecraft/world/level/block/WitherRoseBlock.java
+index d662c99d5688c13e91739203a4eabf79425bb584..bbfcf2d3b2a410909399d58e698e4ea881786947 100644
+--- a/net/minecraft/world/level/block/WitherRoseBlock.java
++++ b/net/minecraft/world/level/block/WitherRoseBlock.java
+@@ -33,7 +33,8 @@ public class WitherRoseBlock extends FlowerBlock {
+ 
+     @Override
+     protected boolean mayPlaceOn(final BlockState state, final BlockGetter level, final BlockPos pos) {
+-        return state.is(BlockTags.SUPPORTS_WITHER_ROSE);
++        return org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.toughWitherRose
++            || state.is(BlockTags.SUPPORTS_WITHER_ROSE);
+     }
+ 
+     @Override

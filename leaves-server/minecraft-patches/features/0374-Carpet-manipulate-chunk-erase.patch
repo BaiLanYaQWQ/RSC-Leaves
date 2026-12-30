@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] TIS chunk erasure with player and biome preservation
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+
+diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
+index 763f805897cba4eeffd4bd7277773b42e4420318..f3c19e884d8912532ebeda795a463c375344d06a 100644
+--- a/net/minecraft/world/level/chunk/LevelChunk.java
++++ b/net/minecraft/world/level/chunk/LevelChunk.java
+@@ -1075,6 +1075,47 @@
+         }
+     }
+ 
++    /** Called on the server thread by the explicitly requested TIS chunk erase operation. */
++    public int[] carpetEraseContents() {
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this.level, this.getPos(), "Carpet chunk erase");
++        if (this.level.getChunkIfLoaded(this.getPos().x(), this.getPos().z()) != this) {
++            throw new IllegalStateException("Chunk unloaded before erase");
++        }
++        int entities = 0;
++        var slices = this.level.moonrise$getEntityLookup().getChunk(this.getPos().x(), this.getPos().z());
++        if (slices != null) {
++            for (Entity entity : slices.getAllEntities()) {
++                if (entity instanceof net.minecraft.world.entity.player.Player || entity.isRemoved()
++                    || entity.level() != this.level || !this.getPos().equals(entity.chunkPosition())) continue;
++                entity.discard();
++                ++entities;
++            }
++        }
++        var positions = java.util.List.copyOf(this.blockEntities.keySet());
++        for (BlockPos pos : positions) this.level.removeBlockEntity(pos);
++        var bounds = new net.minecraft.world.level.levelgen.structure.BoundingBox(this.getPos().getMinBlockX(), this.getMinY(),
++            this.getPos().getMinBlockZ(), this.getPos().getMaxBlockX(), this.getMaxY(), this.getPos().getMaxBlockZ());
++        int ticks = this.level.getBlockTicks().count() + this.level.getFluidTicks().count();
++        this.level.getBlockTicks().clearArea(bounds);
++        this.level.getFluidTicks().clearArea(bounds);
++        ticks -= this.level.getBlockTicks().count() + this.level.getFluidTicks().count();
++        int events = this.level.carpetRemoveBlockEvents(bounds);
++        var poi = this.level.getPoiManager();
++        for (var record : poi.getInChunk(type -> true, this.getPos(), net.minecraft.world.entity.ai.village.poi.PoiManager.Occupancy.ANY).toList()) {
++            poi.remove(record.getPos());
++        }
++        this.pendingBlockEntities.clear();
++        for (it.unimi.dsi.fastutil.shorts.ShortList list : this.postProcessing) if (list != null) list.clear();
++        LevelChunkSection[] sections = this.getSections();
++        for (int i = 0; i < sections.length; ++i) {
++            sections[i] = new LevelChunkSection(this.level.palettedContainerFactory().createForBlockStates(this.level, this.getPos(),
++                this.getMinSectionY() + i), sections[i].getBiomes().copy());
++        }
++        for (var entry : this.getHeightmaps()) this.setHeightmap(entry.getKey(), new long[entry.getValue().getRawData().length]);
++        this.markUnsaved();
++        return new int[] {entities, positions.size(), ticks, events, sections.length};
++    }
++
+     @FunctionalInterface
+     public interface UnsavedListener {
+         void setUnsaved(ChunkPos chunkPos);

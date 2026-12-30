@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sat, 26 Dec 2026 22:38:48 +0800
+Subject: [PATCH] Carpet pingPlayerListLimit
+
+Adapted from Lophine be99dfe, 0131-Carpet-features (Bacteriawa), for Leaves 26.3.
+
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index 4a2f93207fda9e1407f42a208191c9e5ce6bf813..a44b8dc975864a3999f9dcfdb9126f38a71b2601 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1735,7 +1735,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+             return new ServerStatus.Players(maxPlayers, players.size(), List.of());
+         }
+ 
+-        int sampleSize = Math.min(players.size(), org.spigotmc.SpigotConfig.playerSample); // Paper - PaperServerListPingEvent
++        int sampleLimit = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.pingPlayerListLimit;
++        int sampleSize = Math.min(players.size(), sampleLimit == 12 ? org.spigotmc.SpigotConfig.playerSample : sampleLimit); // Paper - PaperServerListPingEvent
+         ObjectArrayList<NameAndId> sample = new ObjectArrayList<>(sampleSize);
+         int offset = Mth.nextInt(this.random, 0, players.size() - sampleSize);
+ 

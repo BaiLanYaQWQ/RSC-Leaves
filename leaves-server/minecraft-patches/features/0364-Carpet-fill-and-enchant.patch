@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] TIS fill softreplace mode and optional unrestricted enchanting
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+
+diff --git a/net/minecraft/server/commands/EnchantCommand.java b/net/minecraft/server/commands/EnchantCommand.java
+index 8c1721318a8e21f92e53ac900b823a3a99e28fef..e02c20d30b6a1269d5736009bc94abca4d9ab3b7 100644
+--- a/net/minecraft/server/commands/EnchantCommand.java
++++ b/net/minecraft/server/commands/EnchantCommand.java
+@@ -76,7 +76,8 @@
+         final CommandSourceStack source, final Collection<? extends Entity> targets, final Holder<Enchantment> enchantmentHolder, final int level
+     ) throws CommandSyntaxException {
+         Enchantment enchantment = enchantmentHolder.value();
+-        if (level > enchantment.getMaxLevel()) {
++        boolean unrestricted = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.enchantCommandNoRestriction;
++        if (!unrestricted && level > enchantment.getMaxLevel()) {
+             throw ERROR_LEVEL_TOO_HIGH.create(level, enchantment.getMaxLevel());
+         }
+ 
+@@ -86,8 +87,8 @@
+             if (entity instanceof LivingEntity target) {
+                 ItemStack item = target.getMainHandItem();
+                 if (!item.isEmpty()) {
+-                    if (enchantment.canEnchant(item)
+-                        && EnchantmentHelper.isEnchantmentCompatible(EnchantmentHelper.getEnchantmentsForCrafting(item).keySet(), enchantmentHolder)) {
++                    if (unrestricted || (enchantment.canEnchant(item)
++                        && EnchantmentHelper.isEnchantmentCompatible(EnchantmentHelper.getEnchantmentsForCrafting(item).keySet(), enchantmentHolder))) {
+                         item.enchant(enchantmentHolder, level);
+                         tracker.track(entity);
+                     } else if (targets.size() == 1) {
+diff --git a/net/minecraft/server/commands/FillCommand.java b/net/minecraft/server/commands/FillCommand.java
+index 1dc59718b93c122706ce7c46b6a36c7cda7dd869..5a5748dee62d022f8676baed5e58cb19895c81ea 100644
+--- a/net/minecraft/server/commands/FillCommand.java
++++ b/net/minecraft/server/commands/FillCommand.java
+@@ -152,6 +152,16 @@
+                             c.getSource(), BoundingBox.fromCorners(from.apply(c), to.apply(c)), block.apply(c), FillCommand.Mode.REPLACE, filter.apply(c), true
+                         )
+                     )
++            )
++            .then(
++                Commands.literal("softreplace")
++                    .requires(source -> org.leavesmc.leaves.carpet.CarpetCommandPermissions.canUse(source,
++                        org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.fillCommandModeEnhance))
++                    .executes(c -> fillBlocks(c.getSource(), BoundingBox.fromCorners(from.apply(c), to.apply(c)),
++                        block.apply(c), FillCommand.Mode.SOFT_REPLACE, filter.apply(c), false))
++                    .then(Commands.argument("filter", BlockPredicateArgument.blockPredicate(context))
++                        .executes(c -> fillBlocks(c.getSource(), BoundingBox.fromCorners(from.apply(c), to.apply(c)),
++                            block.apply(c), FillCommand.Mode.SOFT_REPLACE, BlockPredicateArgument.getBlockPredicate(c, "filter"), false)))
+             );
+     }
+ 
+@@ -239,6 +249,7 @@
+ 
+     private enum Mode {
+         REPLACE(FillCommand.Affector.NOOP, FillCommand.Filter.NOOP),
++        SOFT_REPLACE(FillCommand.Affector.NOOP, (region, pos, block, level) -> carpetSoftReplace(block, level.getBlockState(pos))),
+         OUTLINE(
+             FillCommand.Affector.NOOP,
+             (r, p, b, l) -> p.getX() != r.minX()
+@@ -272,6 +283,23 @@
+         }
+     }
+ 
++    private static BlockInput carpetSoftReplace(final BlockInput target, final BlockState oldState) {
++        BlockState merged = target.getState();
++        java.util.Set<net.minecraft.world.level.block.state.properties.Property<?>> properties = new java.util.HashSet<>(target.getDefinedProperties());
++        for (net.minecraft.world.level.block.state.properties.Property<?> property : oldState.getProperties()) {
++            if (merged.hasProperty(property) && !target.getDefinedProperties().contains(property)) {
++                merged = carpetCopyProperty(merged, oldState, property);
++                properties.add(property);
++            }
++        }
++        return new BlockInput(merged, properties, target.tag);
++    }
++
++    private static <T extends Comparable<T>> BlockState carpetCopyProperty(final BlockState target, final BlockState oldState,
++        final net.minecraft.world.level.block.state.properties.Property<T> property) {
++        return target.setValue(property, oldState.getValue(property));
++    }
++
+     @FunctionalInterface
+     private interface NullableCommandFunction<T, R> {
+         @Nullable R apply(T t) throws CommandSyntaxException;

@@ -1,0 +1,20 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sat, 26 Dec 2026 23:13:31 +0800
+Subject: [PATCH] Carpet simpleInGameCalculator
+
+Adapted from Lophine be99dfe (0131-Carpet-features) for Leaves 26.3.
+
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+index a5900ff020aafe79c63a978c0a25e5bd1f1462b1..4bb4bd997816eb494371d396cd0bddaadf216b6c 100644
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -2681,7 +2681,7 @@ public class ServerGamePacketListenerImpl
+             this.server.processQueue.add(() -> ServerGamePacketListenerImpl.this.getCraftPlayer().acceptConversationInput(conversationInput));
+         } else if (this.player.getChatVisibility() == ChatVisiblity.SYSTEM) { // Re-add "Command Only" flag check
+             this.send(new ClientboundSystemChatPacket(Component.translatable("chat.cannotSend").withStyle(ChatFormatting.RED), false));
+-        } else {
++        } else if (!org.leavesmc.leaves.carpet.CarpetCalculator.handleChat(this.player, rawMessage)) {
+             this.chat(rawMessage, message, true);
+         }
+         // this.server.getPlayerList().broadcastChatMessage(message, this.player, ChatType.bind(ChatType.CHAT, this.player));

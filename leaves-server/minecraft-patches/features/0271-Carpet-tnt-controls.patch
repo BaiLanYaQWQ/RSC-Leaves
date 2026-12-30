@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Mon, 28 Dec 2026 17:17:07 +0800
+Subject: [PATCH] Carpet TNT controls
+
+Adapted from Lophine be99dfe (0131, 0132 and 0134) for Leaves 26.3.
+Apply defaults once per entity and gate both redstone paths before Paper events.
+
+diff --git a/net/minecraft/world/entity/item/PrimedTnt.java b/net/minecraft/world/entity/item/PrimedTnt.java
+index f3f15cd4b93e31a16e6cc62d802b316ae9b95251..884e15ca794d24302577c1dcad7d1bde00cc4cfe 100644
+--- a/net/minecraft/world/entity/item/PrimedTnt.java
++++ b/net/minecraft/world/entity/item/PrimedTnt.java
+@@ -80,6 +80,12 @@ public class PrimedTnt extends Entity implements TraceableEntity {
+     public PrimedTnt(final EntityType<? extends PrimedTnt> type, final Level level) {
+         super(type, level);
+         this.blocksBuilding = true;
++        // Leaves - Carpet TNT defaults. Keep the vanilla synced-data baseline for clients.
++        double power = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.tntPowerController;
++        if (power >= 0.0 && power <= 128.0) {
++            this.explosionPower = (float)power;
++        }
++        this.setFuse(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.normalizedTntFuseDuration());
+     }
+ 
+     public PrimedTnt(final Level level, final double x, final double y, final double z, final @Nullable LivingEntity owner) {
+@@ -93,7 +99,6 @@ public class PrimedTnt extends Entity implements TraceableEntity {
+         } else {
+             this.setDeltaMovement(-Math.sin(rot) * 0.02, 0.2F, -Math.cos(rot) * 0.02);
+         }
+-        this.setFuse(80);
+         this.xo = x;
+         this.yo = y;
+         this.zo = z;
+@@ -262,7 +267,7 @@ public class PrimedTnt extends Entity implements TraceableEntity {
+ 
+     @Override
+     protected void readAdditionalSaveData(final ValueInput input) {
+-        this.setFuse(input.getShortOr("fuse", (short)80));
++        this.setFuse(input.getShortOr("fuse", (short)org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.normalizedTntFuseDuration()));
+         this.setBlockState(input.read("block_state", BlockState.CODEC).orElse(DEFAULT_BLOCK_STATE));
+         this.explosionPower = Mth.clamp(input.getFloatOr("explosion_power", 4.0F), 0.0F, 128.0F);
+         this.owner = EntityReference.read(input, "owner");
+diff --git a/net/minecraft/world/level/block/TntBlock.java b/net/minecraft/world/level/block/TntBlock.java
+index 05f3ef4b4950e6eda3505b9ed15cfccc4c8de6a6..48df95ede7481e4c07f45f7de8e82cf55afdf7ae 100644
+--- a/net/minecraft/world/level/block/TntBlock.java
++++ b/net/minecraft/world/level/block/TntBlock.java
+@@ -44,7 +44,7 @@ public class TntBlock extends Block {
+     protected void onPlace(final BlockState state, final Level level, final BlockPos pos, final BlockState oldState, final boolean movedByPiston) {
+         if (!oldState.is(state.getBlock())) {
+             if (!org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.tntDoNotUpdate
+-                && !org.leavesmc.leaves.LeavesConfig.modify.noTNTPlaceUpdate && level.hasNeighborSignal(pos) && prime(level, pos, () -> org.bukkit.craftbukkit.event.CraftEventFactory.callTNTPrimeEvent(level, pos, org.bukkit.event.block.TNTPrimeEvent.PrimeCause.REDSTONE, null, null))) { // CraftBukkit - TNTPrimeEvent // Leaves - prevent update
++                && !org.leavesmc.leaves.LeavesConfig.modify.noTNTPlaceUpdate && shouldPrimeFromRedstone(level, pos)) {
+                 level.removeBlock(pos, false);
+             }
+         }
+@@ -54,11 +54,18 @@ public class TntBlock extends Block {
+     protected void neighborChanged(
+         final BlockState state, final Level level, final BlockPos pos, final Block block, final @Nullable Orientation orientation, final boolean movedByPiston
+     ) {
+-        if (level.hasNeighborSignal(pos) && prime(level, pos, () -> org.bukkit.craftbukkit.event.CraftEventFactory.callTNTPrimeEvent(level, pos, org.bukkit.event.block.TNTPrimeEvent.PrimeCause.REDSTONE, null, null))) { // CraftBukkit - TNTPrimeEvent
++        if (shouldPrimeFromRedstone(level, pos)) {
+             level.removeBlock(pos, false);
+         }
+     }
+ 
++    private static boolean shouldPrimeFromRedstone(final Level level, final BlockPos pos) {
++        return level.hasNeighborSignal(pos)
++            && !org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.tntIgnoreRedstoneSignal
++            && prime(level, pos, () -> org.bukkit.craftbukkit.event.CraftEventFactory.callTNTPrimeEvent(
++                level, pos, org.bukkit.event.block.TNTPrimeEvent.PrimeCause.REDSTONE, null, null));
++    }
++
+     @Override
+     public BlockState playerWillDestroy(final Level level, final BlockPos pos, final BlockState state, final Player player) {
+         if (!level.isClientSide() && !player.getAbilities().instabuild && state.getValue(UNSTABLE)) {

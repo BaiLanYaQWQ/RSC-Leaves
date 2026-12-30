@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sat, 26 Dec 2026 23:33:45 +0800
+Subject: [PATCH] Carpet desertShrubs
+
+Adapted from Lophine be99dfe (0131-Carpet-features) for Leaves 26.3.
+
+diff --git a/net/minecraft/world/level/block/SaplingBlock.java b/net/minecraft/world/level/block/SaplingBlock.java
+index 5564a54f23aab158b9506325953ec70cab55c961..c48d719fe22d666b0f203ce69d6ed02aca258455 100644
+--- a/net/minecraft/world/level/block/SaplingBlock.java
++++ b/net/minecraft/world/level/block/SaplingBlock.java
+@@ -45,6 +45,22 @@ public class SaplingBlock extends VegetationBlock implements BonemealableBlock {
+         if (state.getValue(STAGE) == 0) {
+             level.setBlock(pos, state.cycle(STAGE), Block.UPDATE_NONE);
+         } else {
++            if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.desertShrubs
++                && level.getBiome(pos).is(net.minecraft.tags.BiomeTags.HAS_DESERT_PYRAMID)) {
++                boolean watered = false;
++                for (BlockPos nearby : BlockPos.betweenClosed(pos.offset(-4, -4, -4), pos.offset(4, 1, 4))) {
++                    BlockState neighbour = level.getBlockStateIfLoaded(nearby);
++                    if (neighbour == null) return; // Don't load adjacent chunks or assume they are dry.
++                    if (neighbour.getFluidState().is(net.minecraft.tags.FluidTags.WATER)) {
++                        watered = true;
++                        break;
++                    }
++                }
++                if (!watered) {
++                    org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockGrowEvent(level, pos, Blocks.DEAD_BUSH.defaultBlockState(), Block.UPDATE_ALL);
++                    return;
++                }
++            }
+             // CraftBukkit start
+             if (level.captureTreeGeneration) {
+                 this.treeGrower.growTree(level, level.getChunkSource().getGenerator(), pos, state, random);

@@ -1,0 +1,127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sun, 27 Dec 2026 00:50:39 +0800
+Subject: [PATCH] Carpet rotatorBlock
+
+Adapted from Lophine be99dfe (0131/0135) for Leaves 26.3.
+Based on fabric-carpet f358000b175ddbcf1dd0bc59641c715fb0545664,
+carpet.helpers.BlockRotator (LGPL-3.0-only).
+
+diff --git a/net/minecraft/world/level/block/DispenserBlock.java b/net/minecraft/world/level/block/DispenserBlock.java
+index 2eb7c1139848c4fc0aaa0cbf631fbd123814898d..a183712540920946b6baeb9d173afa3a86ad997f 100644
+--- a/net/minecraft/world/level/block/DispenserBlock.java
++++ b/net/minecraft/world/level/block/DispenserBlock.java
+@@ -11,6 +11,7 @@ import net.minecraft.core.dispenser.BlockSource;
+ import net.minecraft.core.dispenser.DefaultDispenseItemBehavior;
+ import net.minecraft.core.dispenser.DispenseItemBehavior;
+ import net.minecraft.core.dispenser.EquipmentDispenseItemBehavior;
++import net.minecraft.core.dispenser.OptionalDispenseItemBehavior;
+ import net.minecraft.core.dispenser.ProjectileDispenseBehavior;
+ import net.minecraft.core.dispenser.SpawnEggItemBehavior;
+ import net.minecraft.core.dispenser.SulfurCubeBlockDispenseItemBehavior;
+@@ -24,6 +25,7 @@ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.inventory.AbstractContainerMenu;
+ import net.minecraft.world.item.Item;
+ import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.Items;
+ import net.minecraft.world.item.SpawnEggItem;
+ import net.minecraft.world.item.context.BlockPlaceContext;
+ import net.minecraft.world.level.ItemLike;
+@@ -32,6 +34,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.entity.BlockEntityTypes;
+ import net.minecraft.world.level.block.entity.DispenserBlockEntity;
+ import net.minecraft.world.level.block.entity.DropperBlockEntity;
++import net.minecraft.world.level.block.piston.PistonBaseBlock;
+ import net.minecraft.world.level.block.state.BlockBehaviour;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.block.state.StateDefinition;
+@@ -111,10 +114,72 @@ public class DispenserBlock extends BaseEntityBlock {
+             return DEFAULT_BEHAVIOR;
+         }
+ 
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.rotatorBlock && itemStack.is(Items.CACTUS)) {
++            return new CactusDispenseBehavior();
++        }
++
+         DispenseItemBehavior behavior = DISPENSER_REGISTRY.get(itemStack.getItem());
+         return behavior != null ? behavior : getDefaultDispenseMethod(itemStack);
+     }
+ 
++    // Carpet rotatorBlock: one behavior per activation, since OptionalDispenseItemBehavior holds mutable state.
++    private static final class CactusDispenseBehavior extends OptionalDispenseItemBehavior {
++        // A plugin can replace cactus -> another item -> cactus, with a fresh behavior at every step.
++        private static final ThreadLocal<Boolean> FORWARDING = new ThreadLocal<>();
++
++        @Override
++        protected ItemStack execute(final BlockSource source, final ItemStack stack) {
++            if (FORWARDING.get() != null) return stack;
++            if (!org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.rotatorBlock) return super.execute(source, stack);
++            ServerLevel level = source.level();
++            org.bukkit.event.block.BlockDispenseEvent event = new org.bukkit.event.block.BlockDispenseEvent(
++                org.bukkit.craftbukkit.block.CraftBlock.at(level, source.pos()),
++                org.bukkit.craftbukkit.inventory.CraftItemStack.asBukkitCopy(stack.copyWithCount(1)), new org.bukkit.util.Vector());
++            if (!event.callEvent() || level.getBlockState(source.pos()) != source.state() || level.getBlockEntity(source.pos()) != source.blockEntity()) {
++                this.setSuccess(false);
++                return stack;
++            }
++            // Re-route a replacement like Paper does, but never recurse on a metadata-only cactus change.
++            ItemStack selected = org.bukkit.craftbukkit.inventory.CraftItemStack.asNMSCopy(event.getItem());
++            if (!selected.is(Items.CACTUS)) {
++                if (!selected.isEmpty()) {
++                    FORWARDING.set(Boolean.TRUE);
++                    try {
++                        getDispenseBehavior(source, selected).dispense(source, selected);
++                    } finally {
++                        FORWARDING.remove();
++                    }
++                }
++                return stack;
++            }
++            Direction axis = source.state().getValue(FACING);
++            BlockPos pos = source.pos().relative(axis);
++            BlockState state = level.getBlockState(pos);
++            Block block = state.getBlock();
++            // Multipart targets must not receive even the extra neighbor notification below.
++            if (org.leavesmc.leaves.carpet.CarpetBlockRotator.isProtectedTarget(block)) return stack;
++            if (block instanceof DirectionalBlock || block instanceof DispenserBlock) {
++                if (block instanceof PistonBaseBlock piston && !piston.carpetCanRotate(level, pos, state)) return stack;
++                Direction facing = state.getValue(FACING);
++                Direction rotated = facing.getClockWise(axis.getAxis());
++                if (axis.getAxisDirection() == Direction.AxisDirection.NEGATIVE || rotated == facing) {
++                    rotated = rotated.getOpposite();
++                }
++                level.setBlock(pos, state.setValue(FACING, rotated), Block.UPDATE_ALL);
++            } else if (block instanceof HorizontalDirectionalBlock) {
++                Direction facing = state.getValue(HorizontalDirectionalBlock.FACING);
++                Direction rotated = axis == Direction.DOWN ? facing.getCounterClockWise() : facing.getClockWise();
++                level.setBlock(pos, state.setValue(HorizontalDirectionalBlock.FACING, rotated), Block.UPDATE_ALL);
++            } else if (block instanceof HopperBlock) {
++                Direction facing = state.getValue(HopperBlock.FACING);
++                if (facing != Direction.DOWN) level.setBlock(pos, state.setValue(HopperBlock.FACING, facing.getClockWise()), Block.UPDATE_ALL);
++            }
++            // Unlike a hand flip, Carpet also notifies the target itself (even for a no-op).
++            level.neighborChanged(pos, block, null);
++            return stack;
++        }
++    }
++
+     private static DispenseItemBehavior getDefaultDispenseMethod(final ItemStack itemStack) {
+         if (itemStack.has(DataComponents.EQUIPPABLE)) {
+             return EquipmentDispenseItemBehavior.INSTANCE;
+diff --git a/net/minecraft/world/level/block/piston/PistonBaseBlock.java b/net/minecraft/world/level/block/piston/PistonBaseBlock.java
+index 73e49874e66ffdd20fda248baaf1fff97348c010..0870624912e731de098f8aad4e54a026e280e6a7 100644
+--- a/net/minecraft/world/level/block/piston/PistonBaseBlock.java
++++ b/net/minecraft/world/level/block/piston/PistonBaseBlock.java
+@@ -120,6 +120,12 @@ public class PistonBaseBlock extends DirectionalBlock {
+         }
+     }
+ 
++    public boolean carpetCanRotate(final Level level, final BlockPos pos, final BlockState state) {
++        Direction facing = state.getValue(FACING);
++        return !state.getValue(EXTENDED) && !(this.getNeighborSignal(level, pos, facing)
++            && new PistonStructureResolver(level, pos, facing, true).resolve());
++    }
++
+     private boolean getNeighborSignal(final SignalGetter level, final BlockPos pos, final Direction pushDirection) {
+         for (Direction direction : Direction.values()) {
+             if (direction != pushDirection && level.hasSignal(pos.relative(direction), direction)) {

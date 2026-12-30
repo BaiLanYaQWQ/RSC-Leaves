@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 17:18:00 +0800
+Subject: [PATCH] Carpet Org private inventory custody
+
+Store server-only inventory transaction metadata beside the native player slots.
+
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index 86daa5db49b1c6fe80613f997188ea1e9417c301..3129c60df24b5c9cb2fa4bc3b179233489184883 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -529,6 +529,7 @@
+         input.read("post_effects", Codec.list(Identifier.CODEC)).ifPresent(this.postEffects::addAll);
+         this.setShoulderEntityLeft(input.read("ShoulderEntityLeft", CompoundTag.CODEC).orElseGet(CompoundTag::new));
+         this.setShoulderEntityRight(input.read("ShoulderEntityRight", CompoundTag.CODEC).orElseGet(CompoundTag::new));
++        org.leavesmc.leaves.carpet.CarpetOrgInventoryData.load(this, input);
+     }
+ 
+     // Paper start - Expand PlayerGameModeChangeEvent
+@@ -569,6 +570,7 @@
+         if (!this.getShoulderEntityRight().isEmpty()) {
+             output.store("ShoulderEntityRight", CompoundTag.CODEC, this.getShoulderEntityRight());
+         }
++        org.leavesmc.leaves.carpet.CarpetOrgInventoryData.save(this, output);
+         this.getBukkitEntity().setExtraData(output); // CraftBukkit
+     }
+ 

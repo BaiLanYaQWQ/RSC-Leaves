@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sun, 27 Dec 2026 15:15:00 +0800
+Subject: [PATCH] Carpet scheduled random ticks for plants
+
+Adapted from Lophine be99dfe (0132-Carpet-AMS-features) for Leaves 26.3.
+Share the existing zero-tick branch so overlapping rules run growth once.
+
+diff --git a/net/minecraft/world/level/block/BambooStalkBlock.java b/net/minecraft/world/level/block/BambooStalkBlock.java
+index da58399b39e9e3fdef179eb2acbd2785da365e8c..27e167a2cda1c423d7eb61746ca113b2def62fad 100644
+--- a/net/minecraft/world/level/block/BambooStalkBlock.java
++++ b/net/minecraft/world/level/block/BambooStalkBlock.java
+@@ -102,7 +102,9 @@ public class BambooStalkBlock extends Block implements BonemealableBlock {
+         if (!state.canSurvive(level, pos)) {
+             level.destroyBlock(pos, true);
+         // Leaves start - zero tick plants
+-        } else if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.zeroTickPlants) {
++        } else if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.zeroTickPlants
++            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.scheduledRandomTickBamboo
++            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.scheduledRandomTickAllPlants) {
+             this.randomTick(state, level, pos, random);
+         // Leaves end - zero tick plants
+         }
+diff --git a/net/minecraft/world/level/block/CactusBlock.java b/net/minecraft/world/level/block/CactusBlock.java
+index 9b4e9fe1cdffeed339f57f15cb95691dce30a3c9..54cd9e97d21a03237ab996796d135a9fa996d4b9 100644
+--- a/net/minecraft/world/level/block/CactusBlock.java
++++ b/net/minecraft/world/level/block/CactusBlock.java
+@@ -41,7 +41,9 @@ public class CactusBlock extends Block {
+         if (!state.canSurvive(level, pos)) {
+             level.destroyBlock(pos, true);
+         // Leaves start - zero tick plants
+-        } else if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.zeroTickPlants) {
++        } else if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.zeroTickPlants
++            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.scheduledRandomTickCactus
++            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.scheduledRandomTickAllPlants) {
+             this.randomTick(state, level, pos, random);
+         // Leaves end - zero tick plants
+         }
+diff --git a/net/minecraft/world/level/block/ChorusFlowerBlock.java b/net/minecraft/world/level/block/ChorusFlowerBlock.java
+index 43d227f20018df818cde01ad0b90810dac57b2dd..f5b36b4611f35f0cad8b6cea52f6317f1be2c2df 100644
+--- a/net/minecraft/world/level/block/ChorusFlowerBlock.java
++++ b/net/minecraft/world/level/block/ChorusFlowerBlock.java
+@@ -37,7 +37,9 @@ public class ChorusFlowerBlock extends Block {
+         if (!state.canSurvive(level, pos)) {
+             level.destroyBlock(pos, true);
+         // Leaves start - zero tick plants
+-        } else if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.zeroTickPlants) {
++        } else if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.zeroTickPlants
++            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.scheduledRandomTickChorusFlower
++            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.scheduledRandomTickAllPlants) {
+             this.randomTick(state, level, pos, random);
+         // Leaves end - zero tick plants
+         }
+diff --git a/net/minecraft/world/level/block/GrowingPlantHeadBlock.java b/net/minecraft/world/level/block/GrowingPlantHeadBlock.java
+index bad9d3d32aaeefbc0a72b88edb92ae5091b73861..a79d53723482e9e7c59f3520cce17038752711d1 100644
+--- a/net/minecraft/world/level/block/GrowingPlantHeadBlock.java
++++ b/net/minecraft/world/level/block/GrowingPlantHeadBlock.java
+@@ -162,7 +162,9 @@ public abstract class GrowingPlantHeadBlock extends GrowingPlantBlock implements
+     protected void tick(final BlockState state, final ServerLevel level, final BlockPos pos, final RandomSource random) {
+         if (!state.canSurvive(level, pos)) {
+             level.destroyBlock(pos, true);
+-        } else if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.zeroTickPlants) {
++        } else if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.zeroTickPlants
++            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.scheduledRandomTickStem
++            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.scheduledRandomTickAllPlants) {
+             this.randomTick(state, level, pos, random);
+         }
+     }
+diff --git a/net/minecraft/world/level/block/SugarCaneBlock.java b/net/minecraft/world/level/block/SugarCaneBlock.java
+index 393c0b1631efc0f686a520fefa816a45773103e5..c4f11297d60aa308867f5f6c73ff7796cecf5181 100644
+--- a/net/minecraft/world/level/block/SugarCaneBlock.java
++++ b/net/minecraft/world/level/block/SugarCaneBlock.java
+@@ -37,7 +37,9 @@ public class SugarCaneBlock extends Block {
+         if (!state.canSurvive(level, pos)) {
+             level.destroyBlock(pos, true);
+         // Leaves start - zero tick plants
+-        } else if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.zeroTickPlants) {
++        } else if (org.leavesmc.leaves.LeavesConfig.modify.oldMC.zeroTickPlants
++            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.scheduledRandomTickSugarCane
++            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.scheduledRandomTickAllPlants) {
+             this.randomTick(state, level, pos, random);
+         // Leaves end - zero tick plants
+         }

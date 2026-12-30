@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 13:56:00 +0800
+Subject: [PATCH] Carpet player shadow logout handoff
+
+Adapted from Lophine Carpet for Leaves 26.3.
+
+diff --git a/net/minecraft/world/level/storage/PlayerDataStorage.java b/net/minecraft/world/level/storage/PlayerDataStorage.java
+index 142a34eb046c87f16b73023c83218d8752922fbe..be6044db5dd9fee362439ffb4ec4e99800222d39 100644
+--- a/net/minecraft/world/level/storage/PlayerDataStorage.java
++++ b/net/minecraft/world/level/storage/PlayerDataStorage.java
+@@ -31,6 +31,7 @@ public class PlayerDataStorage {
+     }
+ 
+     public void save(final Player player) {
++        if (player instanceof org.leavesmc.leaves.bot.ServerBot bot && bot.isCarpetShadow()) return; // Leaves - ephemeral identity
+         if (org.spigotmc.SpigotConfig.disablePlayerDataSaving) return; // Spigot
+         try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(player.problemPath(), LOGGER)) {
+             TagValueOutput output = TagValueOutput.createWithContext(reporter, player.registryAccess());
+@@ -42,6 +43,7 @@ public class PlayerDataStorage {
+             Path realFile = playerDirPath.resolve(player.getStringUUID() + ".dat");
+             Path oldFile = playerDirPath.resolve(player.getStringUUID() + ".dat_old");
+             Util.safeReplaceFile(realFile, tmpFile, oldFile);
++            org.leavesmc.leaves.carpet.CarpetFakeShadow.recorded(player, dataToStore); // Leaves - verify the logout snapshot before shadowing
+         } catch (Exception ignored) {
+             LOGGER.warn("Failed to save player data for {}", player.getPlainTextName(), ignored); // Paper - Print exception
+         }

@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] TIS block event, explosion and block update packet settings
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+
+diff --git a/net/minecraft/server/level/ChunkHolder.java b/net/minecraft/server/level/ChunkHolder.java
+index cd5a325d37f617431ceb568a655701601618198f..f131eba80a27b00a278d6f2f3d44a447d274004c 100644
+--- a/net/minecraft/server/level/ChunkHolder.java
++++ b/net/minecraft/server/level/ChunkHolder.java
+@@ -290,6 +290,11 @@
+ 
+             if (this.hasChangedSections) {
+                 List<ServerPlayer> players = this.moonrise$getPlayers(false); // Paper - rewrite chunk system
++                if (!players.isEmpty() && this.carpetSendFullUpdate(chunk, players)) {
++                    java.util.Arrays.fill(this.changedBlocksPerSection, null);
++                    this.hasChangedSections = false;
++                    return;
++                }
+ 
+                 for (int sectionIndex = 0; sectionIndex < this.changedBlocksPerSection.length; sectionIndex++) {
+                     ShortSet changedBlocks = this.changedBlocksPerSection[sectionIndex];
+@@ -318,6 +323,27 @@
+         }
+     }
+ 
++    private boolean carpetSendFullUpdate(final LevelChunk chunk, final List<ServerPlayer> players) {
++        int threshold = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.chunkUpdatePacketThreshold;
++        // Keep 26.3's section update behavior at the Lophine default.
++        if (threshold == 64 || threshold < 2 || !(chunk.getLevel() instanceof ServerLevel level)) return false;
++        int changes = 0;
++        for (ShortSet section : this.changedBlocksPerSection) {
++            if (section == null) continue;
++            changes += section.size();
++            if (changes < threshold) continue;
++            // A refresh must follow each recipient's anti-xray policy. It does not start
++            // a new watch, so avoid emitting a second PlayerChunkLoadEvent.
++            for (ServerPlayer player : players) {
++                boolean modify = level.chunkPacketBlockController.shouldModify(player, chunk);
++                player.connection.send(new net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket(
++                    chunk, level.getLightEngine(), null, null, modify));
++            }
++            return true;
++        }
++        return false;
++    }
++
+     private void broadcastBlockEntityIfNeeded(final List<ServerPlayer> players, final Level level, final BlockPos pos, final BlockState state) {
+         if (state.hasBlockEntity()) {
+             this.broadcastBlockEntity(players, level, pos);
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 2353a0f1e42d84a5f6085e0d2bfdf60e53afd78d..1cae857f9be8257001a4669af1c4431d46e9fdf4 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -2105,8 +2105,11 @@
+         // CraftBukkit end
+         ParticleOptions explosionParticle = explosion.isSmall() ? smallExplosionParticles : largeExplosionParticles;
+ 
++        double radius = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.explosionPacketRange;
++        if (!Double.isFinite(radius) || radius < 0.0D) radius = 64.0D;
++        double radiusSquared = radius * radius;
+         for (ServerPlayer player : this.players) {
+-            if (player.distanceToSqr(center) < 4096.0) {
++            if (player.distanceToSqr(center) < radiusSquared) {
+                 Optional<Vec3> playerKnockback = Optional.ofNullable(explosion.getHitPlayers().get(player));
+                 player.connection
+                     .send(
+@@ -2147,7 +2150,7 @@
+                             eventData.pos().getX(),
+                             eventData.pos().getY(),
+                             eventData.pos().getZ(),
+-                            64.0,
++                            Math.max(0.0D, org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.blockEventPacketRange),
+                             this.dimension(),
+                             new ClientboundBlockEventPacket(eventData.pos(), eventData.block(), eventData.paramA(), eventData.paramB())
+                         );

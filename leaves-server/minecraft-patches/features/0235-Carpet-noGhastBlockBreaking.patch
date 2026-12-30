@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sat, 26 Dec 2026 23:13:31 +0800
+Subject: [PATCH] Carpet noGhastBlockBreaking
+
+Adapted from Lophine be99dfe (0131-Carpet-features) for Leaves 26.3.
+
+diff --git a/net/minecraft/world/entity/projectile/hurtingprojectile/LargeFireball.java b/net/minecraft/world/entity/projectile/hurtingprojectile/LargeFireball.java
+index bca3e1717212143f47b4f4826481bffa6053acb8..37739feaf7ac297e1e7161fc50200239ff8c1114 100644
+--- a/net/minecraft/world/entity/projectile/hurtingprojectile/LargeFireball.java
++++ b/net/minecraft/world/entity/projectile/hurtingprojectile/LargeFireball.java
+@@ -39,7 +39,8 @@ public class LargeFireball extends Fireball {
+             org.bukkit.event.entity.ExplosionPrimeEvent event = new org.bukkit.event.entity.ExplosionPrimeEvent((org.bukkit.entity.Explosive) this.getBukkitEntity());
+             if (event.callEvent()) {
+                 this.level().explode(this, this.getX(), this.getY(), this.getZ(), event.getRadius(),
+-                    event.getFire() && !org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.disableGhastFire, Level.ExplosionInteraction.MOB);
++                    event.getFire() && !org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.disableGhastFire,
++                    org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.noGhastBlockBreaking ? Level.ExplosionInteraction.NONE : Level.ExplosionInteraction.MOB);
+             }
+             // CraftBukkit end - fire ExplosionPrimeEvent
+             this.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.HIT); // CraftBukkit - add Bukkit remove cause

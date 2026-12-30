@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Carpet villager trades and leashes
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/world/entity/Leashable.java b/net/minecraft/world/entity/Leashable.java
+index 98034a4c96bf2972316078d3b3a49140921aab50..26068b823525f2fb7e5f5eaa8abc5f6f9e82112c 100644
+--- a/net/minecraft/world/entity/Leashable.java
++++ b/net/minecraft/world/entity/Leashable.java
+@@ -189,12 +189,13 @@ public interface Leashable {
+ 
+     // Paper start - Configurable max leash distance
+     default double leashSnapDistanceOrConfig() {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.strongLeash) return Double.MAX_VALUE;
+         if (!(this instanceof final Entity entity)) return leashSnapDistance();
+         return entity.level().paperConfig().misc.maxLeashDistance.or(leashSnapDistance());
+     }
+     // Paper end - Configurable max leash distance
+     default double leashSnapDistance() {
+-        return 12.0;
++        return org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.strongLeash ? Double.MAX_VALUE : 12.0;
+     }
+ 
+     default double leashElasticDistance() {
+diff --git a/net/minecraft/world/entity/ai/gossip/GossipContainer.java b/net/minecraft/world/entity/ai/gossip/GossipContainer.java
+index 2325660a74aa6ad667586d4ed9467e4064ee7cbe..997e8df82fafac293b00bea40f74cee51f6d0fab 100644
+--- a/net/minecraft/world/entity/ai/gossip/GossipContainer.java
++++ b/net/minecraft/world/entity/ai/gossip/GossipContainer.java
+@@ -123,7 +123,8 @@ public class GossipContainer {
+     public int getReputation(final UUID entity, final Predicate<GossipType> types) {
+         GossipContainer.EntityGossips entry = this.gossips.get(entity);
+         // Leaves start - sharedVillagerDiscounts
+-        if (org.leavesmc.leaves.LeavesConfig.modify.sharedVillagerDiscounts && types.test(GossipType.MAJOR_POSITIVE)) {
++        if ((org.leavesmc.leaves.LeavesConfig.modify.sharedVillagerDiscounts
++            || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.sharedVillagerDiscounts) && types.test(GossipType.MAJOR_POSITIVE)) {
+             int otherRep = 0;
+             if (entry != null) {
+                 otherRep = entry.weightedValue(v -> types.test(v) && !v.equals(GossipType.MAJOR_POSITIVE));
+diff --git a/net/minecraft/world/entity/animal/happyghast/HappyGhast.java b/net/minecraft/world/entity/animal/happyghast/HappyGhast.java
+index 266a6749834513b61bea42e729b861ac5a367b81..2f24380d8a7597fc271d0c45561cb8527337d19d 100644
+--- a/net/minecraft/world/entity/animal/happyghast/HappyGhast.java
++++ b/net/minecraft/world/entity/animal/happyghast/HappyGhast.java
+@@ -517,7 +517,7 @@ public class HappyGhast extends Animal {
+ 
+     @Override
+     public double leashSnapDistance() {
+-        return 16.0;
++        return org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.strongLeash ? Double.MAX_VALUE : 16.0;
+     }
+ 
+     @Override
+diff --git a/net/minecraft/world/entity/monster/zombie/ZombieVillager.java b/net/minecraft/world/entity/monster/zombie/ZombieVillager.java
+index 60c66dba6c868578a49f468da70c1abe973f64f2..cba5c08f69cbd09eee4ae536ce1b84971ce96ab6 100644
+--- a/net/minecraft/world/entity/monster/zombie/ZombieVillager.java
++++ b/net/minecraft/world/entity/monster/zombie/ZombieVillager.java
+@@ -150,6 +150,9 @@ public class ZombieVillager extends Zombie implements VillagerDataHolder {
+ 
+     @Override
+     public void tick() {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.superZombieDoctor && this.isConverting()) {
++            this.villagerConversionTime = 0;
++        }
+         if (!this.level().isClientSide() && this.isAlive() && this.isConverting()) {
+             int amount = this.getConversionProgress();
+             this.villagerConversionTime -= amount;
+diff --git a/net/minecraft/world/entity/npc/villager/AbstractVillager.java b/net/minecraft/world/entity/npc/villager/AbstractVillager.java
+index c4cd64b3aae590b270edc0527b7ed150ba584a40..eae75fb12cac623df7ab009b5832c68a8e827e4b 100644
+--- a/net/minecraft/world/entity/npc/villager/AbstractVillager.java
++++ b/net/minecraft/world/entity/npc/villager/AbstractVillager.java
+@@ -269,6 +269,7 @@ public abstract class AbstractVillager extends AgeableMob implements Npc, Mercha
+ 
+     @Override
+     public boolean canBeLeashed() {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.superLeash) return true;
+         return false;
+     }
+ 
+@@ -382,6 +383,9 @@ public abstract class AbstractVillager extends AgeableMob implements Npc, Mercha
+ 
+     @Override
+     public boolean stillValid(final Player player) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.villagerVoidTrading) {
++            return this.getTradingPlayer() == player;
++        }
+         return this.getTradingPlayer() == player && this.isAlive() && player.isWithinEntityInteractionRange(this, 4.0);
+     }
+ }
+diff --git a/net/minecraft/world/item/FireworkRocketItem.java b/net/minecraft/world/item/FireworkRocketItem.java
+index 0c048e020778b47a1e36ca6161b5bd9c35d39f27..c38f390d5b1f74f0797b83e16dbde3c131ef8ab7 100644
+--- a/net/minecraft/world/item/FireworkRocketItem.java
++++ b/net/minecraft/world/item/FireworkRocketItem.java
+@@ -99,7 +99,10 @@ public class FireworkRocketItem extends Item implements ProjectileItem {
+                 if (event.callEvent() && delayed.attemptSpawn()) {
+                     carpetLaunchCooldown(player, itemStack);
+                     player.awardStat(Stats.ITEM_USED.get(this)); // Moved up from below
+-                    if (!org.leavesmc.leaves.LeavesConfig.modify.oldMC.keepLeashConnectWhenUseFirework && player.dropAllLeashConnections(player, hand)) { // Leaves - Keep leash connection when using firework // Paper - PlayerUnleashEntityEvent
++                    if (!org.leavesmc.leaves.LeavesConfig.modify.oldMC.keepLeashConnectWhenUseFirework
++                        && !org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.strongLeash
++                        && !org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.elytraFireworkKeepLeashConnection
++                        && player.dropAllLeashConnections(player, hand)) { // Leaves - Keep leash connection when using firework // Paper - PlayerUnleashEntityEvent
+                         level.playSound(null, player, SoundEvents.LEAD_BREAK, SoundSource.NEUTRAL, 1.0F, 1.0F);
+                     }
+                     if (event.shouldConsume() && !player.hasInfiniteMaterials()) {

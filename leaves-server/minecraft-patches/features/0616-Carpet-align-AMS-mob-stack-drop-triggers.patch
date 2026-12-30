@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 21:12:23 +0800
+Subject: [PATCH] Carpet align AMS mob stack drop triggers
+
+Keep Lophine 0132 drop timing and Paper drop capture without adding flags to every entity.
+
+diff --git a/net/minecraft/world/entity/animal/golem/IronGolem.java b/net/minecraft/world/entity/animal/golem/IronGolem.java
+index d517d59dc3e05be34dbeebb640a038dc13f4dfb6..88e7ae64550f576fd86c5770b4b068a6661503c8 100644
+--- a/net/minecraft/world/entity/animal/golem/IronGolem.java
++++ b/net/minecraft/world/entity/animal/golem/IronGolem.java
+@@ -34,6 +34,7 @@ import net.minecraft.world.entity.ai.goal.target.DefendVillageTargetGoal;
+ import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+ import net.minecraft.world.entity.ai.goal.target.ResetUniversalAngerTargetGoal;
++import net.minecraft.world.entity.item.ItemEntity;
+ import net.minecraft.world.entity.monster.Creeper;
+ import net.minecraft.world.entity.monster.Enemy;
+ import net.minecraft.world.entity.player.Player;
+@@ -60,6 +61,16 @@ public class IronGolem extends AbstractGolem implements NeutralMob {
+     private long persistentAngerEndTime;
+     private @Nullable EntityReference<LivingEntity> persistentAngerTarget;
+ 
++    // Leaves start - Carpet AMS: also cover direct stack drops outside normal death loot
++    @Override
++    public @Nullable ItemEntity spawnAtLocation(final ServerLevel level, final ItemStack itemStack) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.ironGolemNoDropFlower && itemStack.is(net.minecraft.world.item.Items.POPPY)) {
++            return null;
++        }
++        return super.spawnAtLocation(level, itemStack);
++    }
++    // Leaves end - Carpet AMS
++
+     public IronGolem(final EntityType<? extends IronGolem> type, final Level level) {
+         super(type, level);
+     }
+diff --git a/net/minecraft/world/entity/monster/zombie/ZombifiedPiglin.java b/net/minecraft/world/entity/monster/zombie/ZombifiedPiglin.java
+index a5148eeeaa103935a0026e9fbcb9091d857374d8..a3cc30cabc2a8e6a23a261da3ac1e61b54b5763c 100644
+--- a/net/minecraft/world/entity/monster/zombie/ZombifiedPiglin.java
++++ b/net/minecraft/world/entity/monster/zombie/ZombifiedPiglin.java
+@@ -32,6 +32,7 @@ import net.minecraft.world.entity.ai.goal.ZombieAttackGoal;
+ import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+ import net.minecraft.world.entity.ai.goal.target.ResetUniversalAngerTargetGoal;
++import net.minecraft.world.entity.item.ItemEntity;
+ import net.minecraft.world.entity.player.Player;
+ import net.minecraft.world.item.ItemStack;
+ import net.minecraft.world.item.Items;
+@@ -63,6 +64,23 @@ public class ZombifiedPiglin extends Zombie implements NeutralMob {
+     private int ticksUntilNextAlert;
+     private HurtByTargetGoal hurtByTargetGoal; // Paper - fix PigZombieAngerEvent cancellation
+ 
++    // Leaves start - Carpet AMS: one chance on the first actual stack drop, not on an empty loot table
++    private boolean carpetRolledNetheriteScrap;
++
++    @Override
++    public @Nullable ItemEntity spawnAtLocation(final ServerLevel level, final ItemStack itemStack) {
++        var original = super.spawnAtLocation(level, itemStack);
++        double chance = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.renewableNetheriteScrap;
++        if (chance > 0.0 && !this.isBaby() && !this.carpetRolledNetheriteScrap && !itemStack.isEmpty()) {
++            this.carpetRolledNetheriteScrap = true;
++            if (Math.random() < chance) {
++                super.spawnAtLocation(level, new ItemStack(Items.NETHERITE_SCRAP));
++            }
++        }
++        return original;
++    }
++    // Leaves end - Carpet AMS
++
+     public ZombifiedPiglin(final EntityType<? extends ZombifiedPiglin> type, final Level level) {
+         super(type, level);
+         this.setPathfindingMalus(PathType.LAVA, 8.0F);

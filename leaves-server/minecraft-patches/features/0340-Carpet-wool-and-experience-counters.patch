@@ -1,0 +1,152 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Carpet wool and experience counters
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+index 6cb1f266247eac06f4d2e7b2c4ecc4fd35fec7b7..8d41b354e2cb35e227244f0160f97d6fba17f3df 100644
+--- a/net/minecraft/world/level/block/entity/HopperBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+@@ -220,42 +220,42 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+         }
+ 
+         if (!entity.isOnCooldown() && state.getValue(HopperBlock.ENABLED)) {
++            // Leaves start - Carpet hopper counters
++            boolean allowIntake = !org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.hopperSuctionDisabled;
++            if (allowIntake && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.hopperXpCounters) {
++                org.leavesmc.leaves.carpet.tis.TisXpCounter.tickHopper(entity);
++                if (entity.isRemoved()) return false;
++            }
++            // Leaves end - Carpet hopper counters
+             boolean changed = false;
+             final int fullState = getFullState(entity); // Paper - Perf: Optimize Hoppers
+             if (fullState != HOPPER_EMPTY) { // Paper - Perf: Optimize Hoppers
+                 changed = ejectItems(level, pos, entity);
+             }
+ 
+-            // Block intake, including entityInside and the unlimited counter loop, but keep output enabled.
+-            boolean allowIntake = !org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.hopperSuctionDisabled;
+             if (allowIntake && (changed || fullState != HOPPER_IS_FULL)) { // Paper - Perf: Optimize Hoppers
+                 changed |= action.getAsBoolean();
+             }
+ 
+-            // Leaves start - Wool hopper counter
+-            if (allowIntake && org.leavesmc.leaves.LeavesConfig.modify.hopperCounter.unlimitedSpeed && org.leavesmc.leaves.util.HopperCounter.isEnabled()) {
+-                net.minecraft.world.item.DyeColor woolColor = org.leavesmc.leaves.util.WoolUtils.getWoolColorAtPosition(level, entity.getBlockPos().relative(state.getValue(HopperBlock.FACING)));
+-                if (woolColor != null) {
+-                    for (int unlimited = 0; unlimited < Short.MAX_VALUE; unlimited++) {
+-                        changed |= suckInItems(level, entity);
+-                        if (!changed) {
+-                            break;
+-                        } else {
+-                            woolHopperCounter(level, pos, state, HopperBlockEntity.getContainerAt(level, pos));
+-                        }
+-                    }
+-                }
+-            }
+-            // Leaves end - Wool hopper counter
+-
+             if (changed) {
+                 entity.setCooldown(level.spigotConfig.hopperTransfer); // Spigot
+-                // Leaves start - Wool hopper counter
+-                if (org.leavesmc.leaves.LeavesConfig.modify.hopperCounter.unlimitedSpeed && org.leavesmc.leaves.util.HopperCounter.isEnabled() && woolHopperCounter(level, pos, state, HopperBlockEntity.getContainerAt(level, pos))) {
+-                    entity.setCooldown(0);
+-                    return true;
++                // Leaves start - Carpet unlimited wool counters. Test each pass independently.
++                if (org.leavesmc.leaves.LeavesConfig.modify.hopperCounter.unlimitedSpeed
++                    && org.leavesmc.leaves.util.HopperCounter.isEnabled() && !entity.isRemoved()) {
++                    boolean pulled = !entity.isEmpty();
++                    if (woolHopperCounter(level, pos, state, entity)) {
++                        // A cancelled Paper move may return true with no items transferred.
++                        if (allowIntake && pulled) {
++                            for (int pass = 0; pass < Short.MAX_VALUE; pass++) {
++                                if (!suckInItems(level, entity) || entity.isRemoved() || entity.isEmpty()) break;
++                                if (!woolHopperCounter(level, pos, state, entity)) break;
++                            }
++                        }
++                        if (entity.isRemoved()) return true;
++                        entity.setCooldown(0);
++                    }
+                 }
+-                // Leaves end - Wool hopper counter
++                // Leaves end - Carpet unlimited wool counters
+                 setChanged(level, pos, state);
+                     // Leaves start - pca
+                     if (org.leavesmc.leaves.LeavesConfig.protocol.pca.enable) {
+@@ -294,6 +294,7 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+ 
+     private static boolean hopperPush(final Level level, final Container destination, final Direction direction, final HopperBlockEntity hopper) {
+         skipPushModeEventFire = skipHopperEvents;
++        final boolean retainSource = carpetNoItemCost(level, hopper.getBlockPos());
+         final long disallowedSlots = callPrepareTransferEvent(level, hopper, destination, true); // Paper - Add PrepareHopperTransferEvent
+         boolean foundItem = false;
+         for (int i = 0; i < hopper.getContainerSize(); ++i) {
+@@ -301,7 +302,8 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+             final ItemStack item = hopper.getItem(i);
+             if (!item.isEmpty()) {
+                 foundItem = true;
+-                ItemStack origItemStack = item;
++                // A plugin can change or cancel the offered stack. Leave the source untouched in copy mode.
++                ItemStack origItemStack = retainSource ? item.copy() : item;
+                 ItemStack movedItem = origItemStack;
+ 
+                 final int originalItemCount = origItemStack.getCount();
+@@ -321,12 +323,14 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+                 final ItemStack remainingItem = addItem(hopper, destination, movedItem, direction);
+                 final int remainingItemCount = remainingItem.getCount();
+                 if (remainingItemCount != movedItemCount) {
+-                    origItemStack = origItemStack.copy(true);
+-                    origItemStack.setCount(originalItemCount);
+-                    if (!origItemStack.isEmpty()) {
+-                        origItemStack.setCount(originalItemCount - movedItemCount + remainingItemCount);
++                    if (!retainSource) {
++                        origItemStack = origItemStack.copy(true);
++                        origItemStack.setCount(originalItemCount);
++                        if (!origItemStack.isEmpty()) {
++                            origItemStack.setCount(originalItemCount - movedItemCount + remainingItemCount);
++                        }
++                        hopper.setItem(i, origItemStack);
+                     }
+-                    hopper.setItem(i, origItemStack);
+                     destination.setChanged();
+                     return true;
+                 }
+@@ -514,7 +518,7 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+ 
+         Direction direction = self.facing.getOpposite();
+         // Leaves start - Lithium Sleeping Block Entity
+-        if (org.leavesmc.leaves.LeavesConfig.performance.sleepingBlockEntity) {
++        if (org.leavesmc.leaves.LeavesConfig.performance.sleepingBlockEntity && !carpetNoItemCost(level, blockPos)) {
+             Boolean res = lithiumInsert(level, blockPos, self, container);
+             if (res != null) {
+                 return res;
+@@ -529,11 +533,17 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+     }
+ 
+     // Leaves start - hopper counter
++    private static boolean carpetNoItemCost(final Level level, final BlockPos pos) {
++        return org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.hopperNoItemCost
++            && org.leavesmc.leaves.util.WoolUtils.getWoolColorAtPosition(level, pos.above()) != null;
++    }
++
+     private static boolean woolHopperCounter(final Level level, final BlockPos blockPos, final BlockState state, final @Nullable Container container) {
+-        if (container == null) {
++        BlockPos target = blockPos.relative(state.getValue(HopperBlock.FACING));
++        if (container == null || !level.spigotConfig.hopperCanLoadChunks && !level.hasChunkAt(target)) {
+             return false;
+         }
+-        net.minecraft.world.item.DyeColor woolColor = org.leavesmc.leaves.util.WoolUtils.getWoolColorAtPosition(level, blockPos.relative(state.getValue(HopperBlock.FACING)));
++        net.minecraft.world.item.DyeColor woolColor = org.leavesmc.leaves.util.WoolUtils.getWoolColorAtPosition(level, target);
+         if (woolColor != null) {
+             for (int i = 0; i < container.getContainerSize(); ++i) {
+                 if (!container.getItem(i).isEmpty()) {
+@@ -994,6 +1004,7 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+     private boolean shouldCheckSleep;
+ 
+     private void checkSleepingConditions() {
++        if (org.leavesmc.leaves.carpet.tis.TisXpCounter.isCounterHopper(this)) return; // XP orbs do not wake item trackers
+         if (this.cooldownTime > 0 || this.getLevel() == null || skipNextSleepCheckAfterCooldown) {
+             return;
+         }

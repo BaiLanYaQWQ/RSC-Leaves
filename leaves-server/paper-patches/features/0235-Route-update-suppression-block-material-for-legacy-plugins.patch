@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 17:34:00 +0800
+Subject: [PATCH] Route update suppression block material for legacy plugins
+
+Support the Leaves UpdateSuppressionEvent getter through the same null-safe conversion as other block materials.
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/legacy/MaterialRerouting.java b/src/main/java/org/bukkit/craftbukkit/legacy/MaterialRerouting.java
+index a76e89c12afdf68aadc2742136d008a3f1b2e9aa..c468c8a0443a1b272dee387a6bd5aeed9e39dfb7 100644
+--- a/src/main/java/org/bukkit/craftbukkit/legacy/MaterialRerouting.java
++++ b/src/main/java/org/bukkit/craftbukkit/legacy/MaterialRerouting.java
+@@ -278,6 +278,11 @@ public class MaterialRerouting {
+         return MaterialRerouting.transformFromItemType(playerBucketEvent.getBucket(), version);
+     }
+ 
++    // Leaves - the material is derived from the suppressed source block, which may be absent.
++    public static Material getMaterial(org.leavesmc.leaves.event.player.UpdateSuppressionEvent event, @InjectPluginVersion ApiVersion version) {
++        return MaterialRerouting.transformFromBlockType(event.getMaterial(), version);
++    }
++
+     public static Material getMaterial(PlayerInteractEvent playerInteractEvent, @InjectPluginVersion ApiVersion version) {
+         return MaterialRerouting.transformFromItemType(playerInteractEvent.getMaterial(), version);
+     }

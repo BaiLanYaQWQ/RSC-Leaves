@@ -1,0 +1,93 @@
+RSC-Leaves 26.3 / port/carpet-26.3 / 2026-12-29 / JDK 25
+Lophine ver/26.3 7225891d0a68f87adcf2a5729cca796abb5cfe12
+Intermediate checkpoint. Separate artifacts were exercised in isolated loopback worlds.
+Production files and main at carpet-267 were left in place.
+
+Earlier build c126ef4. Gradle build passed, API/server 10739 passed, 24 skipped, 0 failed.
+Used verified local Paper and Mojang caches and the annotations source mirror.
+Pending final acceptance: rebuild and run all modes including storage and clip together.
+
+Earlier 15-start storage suite. Extra backup-fallback tests were added afterwards.
+PASS bundled plugin API references and language files
+PASS compiled probes against the bundler
+PASS legacy bot save
+PASS legacy bot verify
+PASS mail draft save
+PASS mail draft verify
+PASS mail draft recheck
+PASS mail draft inventorySave
+PASS mail draft inventoryVerify
+PASS mail draft inventoryRecheck
+PASS mail draft shadowSave
+PASS mail draft shadowVerify
+PASS mail draft shadowRecheck
+PASS mail draft shadowConflict
+PASS mail draft dropSave
+PASS mail draft dropVerify
+PASS mail draft dropRecheck
+PASS storage
+
+c164274 / Leavesclip and matching Bundler, applyAllPatches and createLeavesclipJar passed
+SHA256 a9d591154f0a669248fc83c2bd67ec49a8f173846fc867748f9e53349b35c9a2 integration38-clip.jar
+PASS bundled plugin API references and language files
+PASS batch2wire-CarpetGuest-protocol
+PASS matching Leavesclip, installed server, settings, Scarpet, fake player and guest protocol
+PASS clip
+
+0dc3a3a / Bundler, test runner c867a03 / full mode
+SHA256 cf505b10193963b05859e0b109b94344d543250baefbb7ec3def2f59392c9203 integration39.jar
+PASS bundled Carpet resources: 34 entries
+PASS all 16 Lophine class references resolve to bundled API classes
+PASS 521 Lophine and 358 Leaves manager/rule pairs 83136 bytes
+PASS 36 recent rules on wire, permissions and typed updates CarpetGuest
+PASS fakePlayer* full sync 23 including fakePlayerAutoFish and fakePlayerAutoReplenishmentFormShulkerBox
+PASS CarpetGuest
+PASS bundled plugin API references and language files
+PASS compiled probes against the bundler
+PASS empty world, all 487 independent defaults, clean shutdown
+PASS Paper startup, config, API, rule inventory, fake players and in-world probes
+PASS compat_log-CarpetTester-logs
+PASS compat_log-CarpetTester-tick
+PASS compat_log-CarpetTester-tis
+PASS batch2wire-CarpetTester-protocol
+PASS batch2wire-CarpetTester-commands
+PASS batch2wire-CarpetTester-gate
+PASS batch2wire-CarpetGuest-protocol
+PASS batch2wire-CarpetGuest-commands
+PASS batch2wire-CarpetGuest-scriptwire
+PASS batch2wire-CarpetTester-scriptfull
+PASS batch2wire-CarpetTester-scriptwire
+PASS batch2wire-CarpetTester-playerhelp
+PASS compat_ams
+PASS compat_scarpet_sessions
+PASS compat_scarpet_dimensions
+PASS compat_scarpet_lifecycle
+PASS compat_scarpet_bundled
+PASS compat_scarpet_lock
+PASS compat_scarpet_actors
+PASS compat_scarpet-events
+PASS compat_scarpet-decisions
+PASS compat_scarpet-interactions
+PASS compat_scarpet-explosions
+PASS compat_scarpet-damage
+PASS compat_scarpet-vetoes
+PASS compat_fake_shadow
+PASS batch2wire-UpdateTester-updates
+PASS batch2wire-UpdateTester-pistons
+PASS batch2wire-UpdateTester-redstone
+PASS batch2wire-UpdateTester-containers
+PASS batch2wire-UpdateTester-effects
+PASS batch2wire-CarpetGuest-scriptguest
+PASS batch2wire-CarpetTester-menu
+PASS batch2wire-CarpetTester-languages
+PASS app data and Carpet rule persistence through cold restart
+PASS full
+
+0dc3a3a / Bundler, test runner c867a03 / bot mode
+PASS bundled plugin API references and language files
+PASS compiled probes against the bundler
+PASS compat_fake_org_wire
+PASS compat_org_selectors
+PASS compat_log_possession
+PASS compat_fake_shadow
+PASS bots

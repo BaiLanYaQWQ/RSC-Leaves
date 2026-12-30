@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Carpet Guardian lifetime conversion reasons
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/world/entity/monster/Guardian.java b/net/minecraft/world/entity/monster/Guardian.java
+index d4035a3a71ac97770562c999c34d3b4c0ba3cf75..00d23f93731710cff46ee73cea7dbd1de3c1df25 100644
+--- a/net/minecraft/world/entity/monster/Guardian.java
++++ b/net/minecraft/world/entity/monster/Guardian.java
+@@ -455,7 +455,12 @@ public class Guardian extends Monster {
+                 elderGuardian.setCustomNameVisible(this.isCustomNameVisible());
+             }
+ 
++            // Leaves - this conversion bypasses Mob.convertTo. Count removal only after Paper admits the elder.
++            org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawn(elderGuardian, "mob_conversion",
++                org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.related(this, "fromType"));
+             if (level.addFreshEntity(elderGuardian, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.LIGHTNING)) {
++                org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.removed(this, "mob_conversion",
++                    org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.related(elderGuardian, "toType"));
+                 this.discard();
+             } else {
+                 // Spawn was vetoed: keep the guardian and process the normal lightning strike.

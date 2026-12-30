@@ -1,0 +1,20 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 20:56:08 +0800
+Subject: [PATCH] Use current Paper chunk packet for photographers
+
+Use the same explicit Anti-Xray option as player login and the previous delegating constructor.
+
+diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
+index f3957ded5270b3eca4958c6c1d75dfd3c2fa8208..fc2a970f423e5444b3a71a6c17802b6fe4fbcd1e 100644
+--- a/net/minecraft/server/players/PlayerList.java
++++ b/net/minecraft/server/players/PlayerList.java
+@@ -270,7 +270,7 @@ public abstract class PlayerList {
+                     .getOrThrow(net.minecraft.world.level.biome.Biomes.PLAINS);
+             player.connection.send(new net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket(
+                     new net.minecraft.world.level.chunk.EmptyLevelChunk(worldserver1, player.chunkPosition(), plains),
+-                    worldserver1.getLightEngine(), null, null)
++                    worldserver1.getLightEngine(), null, null, true) // Paper - Anti-Xray
+             );
+         }
+     }

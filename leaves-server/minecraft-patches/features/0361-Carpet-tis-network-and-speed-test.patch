@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Negotiate TISCM metrics and preserve raw speed-test payload sizes
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+
+diff --git a/net/minecraft/network/CompressionEncoder.java b/net/minecraft/network/CompressionEncoder.java
+index ac095f59d9f17d8239d6493d1c1e3942139b039f..2e2926a0f7e4f5a61ab2421da57e27106738b6e1 100644
+--- a/net/minecraft/network/CompressionEncoder.java
++++ b/net/minecraft/network/CompressionEncoder.java
+@@ -35,7 +35,9 @@
+             throw new IllegalArgumentException("Packet too big (is " + uncompressedLength + ", should be less than 8388608)");
+         }
+ 
+-        if (uncompressedLength < this.threshold) {
++        boolean speedTest = ctx.channel().hasAttr(org.leavesmc.leaves.carpet.tis.TisSpeedTestCommand.SKIP_COMPRESSION)
++            && Boolean.TRUE.equals(ctx.channel().attr(org.leavesmc.leaves.carpet.tis.TisSpeedTestCommand.SKIP_COMPRESSION).getAndSet(false));
++        if (speedTest || uncompressedLength < this.threshold) {
+             VarInt.write(out, 0);
+             out.writeBytes(uncompressed);
+         } else {
+diff --git a/net/minecraft/network/PacketEncoder.java b/net/minecraft/network/PacketEncoder.java
+index 27316db9eb78660c6f54e1d1ea4dc7d584c7bb55..450c90a710398a0e030f512628bfd3543f4500db 100644
+--- a/net/minecraft/network/PacketEncoder.java
++++ b/net/minecraft/network/PacketEncoder.java
+@@ -25,6 +25,11 @@
+         try {
+             ADVENTURE_LOCALE.set(ctx.channel().attr(io.papermc.paper.adventure.PaperAdventure.LOCALE_ATTRIBUTE).get()); // Paper - adventure; set player's locale
+             this.protocolInfo.codec().encode(output, packet);
++            if (packet instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket custom
++                    && custom.payload() instanceof org.leavesmc.leaves.protocol.tiscm.TISCMProtocol.TISCMPayload tis
++                    && "speed_test_download_payload".equals(tis.packetId())) {
++                ctx.channel().attr(org.leavesmc.leaves.carpet.tis.TisSpeedTestCommand.SKIP_COMPRESSION).set(true);
++            }
+             int writtenBytes = output.readableBytes();
+             if (LOGGER.isDebugEnabled()) {
+                 LOGGER.debug(
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index b001cc44e373ed42e92e9496e3932106f3009bf8..4485d035fc25adc075c2543abd3440d858ca61c2 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1662,6 +1662,7 @@
+         this.aggregatedTickTimesNanos = this.aggregatedTickTimesNanos - this.tickTimesNanos[tickIndex];
+         this.aggregatedTickTimesNanos += tickTime;
+         this.tickTimesNanos[tickIndex] = tickTime;
++        org.leavesmc.leaves.protocol.tiscm.TISCMProtocol.broadcastMsptSample(this.tickCount, tickTime);
+         this.smoothedTickTimeMillis = this.smoothedTickTimeMillis * 0.8F + (float)tickTime / (float)TimeUtil.NANOSECONDS_PER_MILLISECOND * 0.19999999F;
+         this.logTickMethodTime(nano);
+         profiler.pop();

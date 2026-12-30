@@ -1,0 +1,4 @@
+name: LeavesSelfTest
+version: 1.0
+main: leavestest.TestPlugin
+api-version: '1.21'

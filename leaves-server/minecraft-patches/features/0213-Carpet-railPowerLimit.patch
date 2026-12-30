@@ -1,0 +1,20 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sat, 26 Dec 2026 22:38:48 +0800
+Subject: [PATCH] Carpet railPowerLimit
+
+Adapted from Lophine be99dfe, 0131-Carpet-features (Bacteriawa), for Leaves 26.3.
+
+diff --git a/net/minecraft/world/level/block/PoweredRailBlock.java b/net/minecraft/world/level/block/PoweredRailBlock.java
+index e6b32bfb66a7dad18d9d42abf833937796287780..a2c46f9284567de6b649b18ed9f209934c8946fe 100644
+--- a/net/minecraft/world/level/block/PoweredRailBlock.java
++++ b/net/minecraft/world/level/block/PoweredRailBlock.java
+@@ -21,7 +21,7 @@ public class PoweredRailBlock extends BaseRailBlock {
+     }
+ 
+     protected boolean findPoweredRailSignal(final Level level, final BlockPos pos, final BlockState state, final boolean forward, final int searchDepth) {
+-        if (searchDepth >= 8) {
++        if (searchDepth >= org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.railPowerLimit - 1) {
+             return false;
+         }
+ 

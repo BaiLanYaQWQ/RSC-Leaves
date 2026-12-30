@@ -1,0 +1,140 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 00:16:22 +0800
+Subject: [PATCH] Carpet experience
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+Control orb tracking, furnace experience and inventory-wide mending.
+
+diff --git a/net/minecraft/world/entity/ExperienceOrb.java b/net/minecraft/world/entity/ExperienceOrb.java
+index a75d15686c11e306663fd3f15b8758063b1999c0..de9c6d09f4df5d0586290048f64a85901db14de3 100644
+--- a/net/minecraft/world/entity/ExperienceOrb.java
++++ b/net/minecraft/world/entity/ExperienceOrb.java
+@@ -199,9 +199,11 @@ public class ExperienceOrb extends Entity {
+     }
+ 
+     private void followNearbyPlayer() {
++        double trackingDistance = Math.clamp(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.xpTrackingDistance, 0.0, 128.0);
+         Player prevTarget = this.followingPlayer; // CraftBukkit - store old target
+-        if (this.followingPlayer == null || this.followingPlayer.isSpectator() || this.followingPlayer.distanceToSqr(this) > 64.0) {
+-            Player nearestPlayer = this.level().getNearestPlayer(this, 8.0);
++        if (this.followingPlayer == null || this.followingPlayer.isSpectator() || trackingDistance == 0.0
++            || this.followingPlayer.distanceToSqr(this) > trackingDistance * trackingDistance) {
++            Player nearestPlayer = trackingDistance > 0.0 ? this.level().getNearestPlayer(this, trackingDistance) : null;
+             if (nearestPlayer != null && !nearestPlayer.isCreativeFlyOrSpectator() && !nearestPlayer.isDeadOrDying()) { // Leaves - creative no clip
+                 this.followingPlayer = nearestPlayer;
+             } else {
+@@ -225,7 +227,7 @@ public class ExperienceOrb extends Entity {
+             }
+         }
+ 
+-        if (this.followingPlayer != null && !cancelled) {
++        if (this.followingPlayer != null && !cancelled && trackingDistance > 0.0) {
+             // CraftBukkit end
+             Vec3 delta = new Vec3(
+                 this.followingPlayer.getX() - this.getX(),
+@@ -233,7 +235,9 @@ public class ExperienceOrb extends Entity {
+                 this.followingPlayer.getZ() - this.getZ()
+             );
+             double length = delta.lengthSqr();
+-            double power = 1.0 - Math.sqrt(length) / 8.0;
++            double power = 1.0 - Math.sqrt(length) / trackingDistance;
++            // Selection uses the feet, attraction aims higher. Tiny radii must not amplify the impulse.
++            if (trackingDistance != 8.0) power = Math.max(0.0, power);
+             this.setDeltaMovement(this.getDeltaMovement().add(delta.normalize().scale(power * power * 0.1)));
+         }
+     }
+@@ -386,6 +390,10 @@ public class ExperienceOrb extends Entity {
+     }
+ 
+     private int repairPlayerItems(final ServerPlayer player, final int amount) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.powerfulExpMending) {
++            return this.repairInventory(player, amount);
++        }
++
+         Optional<EnchantedItemInUse> selected = EnchantmentHelper.getRandomItemWith(EnchantmentEffectComponents.REPAIR_WITH_XP, player, ItemStack::isDamaged);
+         if (selected.isPresent()) {
+             ItemStack itemStack = selected.get().itemStack();
+@@ -415,6 +423,51 @@ public class ExperienceOrb extends Entity {
+         }
+     }
+ 
++    // Leaves start - Carpet powerfulExpMending
++    private int repairInventory(final ServerPlayer player, int remaining) {
++        var inventory = player.getInventory();
++        List<Integer> slots = new java.util.ArrayList<>();
++        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
++            ItemStack stack = inventory.getItem(slot);
++            if (stack.isDamaged() && EnchantmentHelper.has(stack, EnchantmentEffectComponents.REPAIR_WITH_XP)) {
++                slots.add(slot);
++            }
++        }
++
++        java.util.Collections.shuffle(slots);
++        for (int slot : slots) {
++            if (remaining <= 0) {
++                break;
++            }
++            ItemStack stack = inventory.getItem(slot);
++            if (!stack.isDamaged() || !EnchantmentHelper.has(stack, EnchantmentEffectComponents.REPAIR_WITH_XP)) {
++                continue;
++            }
++            int capacity = EnchantmentHelper.modifyDurabilityToRepairFromXp(player.level(), stack, remaining);
++            int repair = Math.min(capacity, stack.getDamageValue());
++            if (repair <= 0) {
++                continue;
++            }
++
++            // Bukkit has no equipment slot for stored items. Use HAND and pass the actual stack.
++            EquipmentSlot equipment = net.minecraft.world.entity.player.Inventory.EQUIPMENT_SLOT_MAPPING.getOrDefault(slot, EquipmentSlot.MAINHAND);
++            int cost = (int)Math.ceilDiv((long)repair * remaining, capacity);
++            var event = org.bukkit.craftbukkit.event.CraftEventFactory.callPlayerItemMendEvent(player, this, stack, equipment, repair, cost);
++            if (event.isCancelled()) {
++                return remaining;
++            }
++            if (inventory.getItem(slot) != stack || !stack.isDamaged()) {
++                continue;
++            }
++            repair = Math.clamp(event.getRepairAmount(), 0, Math.min(capacity, stack.getDamageValue()));
++            stack.setDamageValue(stack.getDamageValue() - repair);
++            // Round up so a single XP cannot repair arbitrarily many slightly damaged items.
++            remaining -= (int)Math.ceilDiv((long)repair * remaining, capacity);
++        }
++        return remaining;
++    }
++    // Leaves end - Carpet powerfulExpMending
++
+     public int getValue() {
+         return this.entityData.get(DATA_VALUE);
+     }
+diff --git a/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java b/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java
+index fe78411b0f60b96c93472afe74eea46c8c986c2c..0913e1bd7569a62df853840c9d4973f56e02eadf 100644
+--- a/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java
+@@ -507,12 +507,16 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
+     }
+ 
+     private static void createExperience(final ServerLevel level, final Vec3 position, final int amount, final float value, final BlockPos blockPos, final ServerPlayer player, final ItemStack itemStack, final int removeCount) {
++        boolean disableExperience = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.disableFurnaceDropExperience;
+         int xpReward = Mth.floor(amount * value);
+         float xpFraction = Mth.frac(amount * value);
+         if (xpFraction != 0.0F && level.getRandom().nextFloat() < xpFraction) {
+             xpReward++;
+         }
+ 
++        if (disableExperience) {
++            xpReward = 0;
++        }
+         // CraftBukkit start - fire FurnaceExtractEvent / BlockExpEvent
+         org.bukkit.event.block.BlockExpEvent event;
+         if (removeCount != 0) {
+@@ -530,6 +534,9 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
+             );
+         }
+         event.callEvent();
++        if (disableExperience) {
++            return;
++        }
+         xpReward = event.getExpToDrop();
+         // CraftBukkit end
+ 

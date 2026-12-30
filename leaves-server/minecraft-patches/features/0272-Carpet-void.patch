@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Mon, 28 Dec 2026 01:10:00 +0800
+Subject: [PATCH] Carpet void
+
+Adapted from Lophine be99dfe (0134-Carpet-TIS-features) for Leaves 26.3.
+
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index 75fd8177a79d2ec5013102530d4fe84a9bc8586e..31fba3ecc334998224e9993fede062f8cb8778e4 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -975,8 +975,12 @@ public abstract class Entity
+ 
+     public void checkBelowWorld() {
+         if (!this.level.getWorld().isVoidDamageEnabled()) return; // Paper - check if void damage is enabled on the world
++        double altitude = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.voidRelatedAltitude;
++        double voidY = altitude < 0.0 && altitude != -64.0
++            ? this.level.getMinY() - Math.min(Math.round(-altitude), Integer.MAX_VALUE)
++            : this.level.getMinY() + this.level.getWorld().getVoidDamageMinBuildHeightOffset();
+         // Paper start - Configurable nether ceiling damage
+-        if (this.getY() < (this.level.getMinY() + this.level.getWorld().getVoidDamageMinBuildHeightOffset()) || (this.level.getWorld().getEnvironment() == org.bukkit.World.Environment.NETHER // Paper - use configured min build height offset
++        if (this.getY() < voidY || (this.level.getWorld().getEnvironment() == org.bukkit.World.Environment.NETHER
+             && this.level.paperConfig().environment.netherCeilingVoidDamageHeight.test(v -> this.getY() >= v)
+             && (!(this instanceof Player player) || !player.getAbilities().invulnerable))) {
+             // Paper end - Configurable nether ceiling damage
+diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
+index f67a4d21756cf0eed2ca3f4aa86bb91c43bd88e3..85011b463fe9e05321b40e6b1925c9ab98ae7387 100644
+--- a/net/minecraft/world/entity/LivingEntity.java
++++ b/net/minecraft/world/entity/LivingEntity.java
+@@ -2823,7 +2823,16 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+ 
+     @Override
+     protected void onBelowWorld() {
+-        this.hurt(this.damageSources().fellOutOfWorld(), this.level().getWorld().getVoidDamageAmount()); // Paper - use configured void damage amount
++        if (this instanceof net.minecraft.server.level.ServerPlayer player) {
++            String ignoredModes = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.voidDamageIgnorePlayer;
++            if ("true".equals(ignoredModes) || ignoredModes != null && !"false".equals(ignoredModes)
++                && java.util.Arrays.asList(ignoredModes.split(",")).contains(player.gameMode().getName())) {
++                return;
++            }
++        }
++        double amount = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.voidDamageAmount;
++        float damage = amount >= 0.0 && amount != 4.0 ? (float) amount : this.level().getWorld().getVoidDamageAmount();
++        this.hurt(this.damageSources().fellOutOfWorld(), damage);
+     }
+ 
+     @Override

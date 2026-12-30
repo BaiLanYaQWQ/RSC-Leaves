@@ -1,0 +1,138 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 13:56:00 +0800
+Subject: [PATCH] Carpet AMS player interaction reach
+
+Adapted from Lophine Carpet AMS for Leaves 26.3.
+
+diff --git a/net/minecraft/server/commands/AttributeCommand.java b/net/minecraft/server/commands/AttributeCommand.java
+index c7d9d16ea5625070b99c756f63c05fc5a059cb7a..4753f1c79b7419c998072445370780559ffca04b 100644
+--- a/net/minecraft/server/commands/AttributeCommand.java
++++ b/net/minecraft/server/commands/AttributeCommand.java
+@@ -305,7 +305,14 @@ public class AttributeCommand {
+     }
+ 
+     private static int setAttributeBase(final CommandSourceStack source, final Entity target, final Holder<Attribute> attribute, final double value) throws CommandSyntaxException {
+-        getAttributeInstance(target, attribute).setBaseValue(value);
++        var instance = getAttributeInstance(target, attribute);
++        String controlled = org.leavesmc.leaves.carpet.CarpetAmsPlayer.controlledAttribute(attribute);
++        if (controlled == null) {
++            instance.setBaseValue(value);
++        } else {
++            source.sendSuccess(() -> org.leavesmc.leaves.carpet.ams.AmsTranslations.message(source, "rule." + controlled + ".disable_command")
++                .withStyle(net.minecraft.ChatFormatting.RED), false);
++        }
+         source.sendSuccess(
+             () -> Component.translatable("commands.attribute.base_value.set.success", getAttributeDescription(attribute), target.getDisplayName(), value),
+             false
+diff --git a/net/minecraft/world/entity/ai/attributes/AttributeInstance.java b/net/minecraft/world/entity/ai/attributes/AttributeInstance.java
+index 82fb9b7092ee37bb4b46ad9a352df64821259ddc..2b0ab0c0995a77c67813b67397d549b91748fda7 100644
+--- a/net/minecraft/world/entity/ai/attributes/AttributeInstance.java
++++ b/net/minecraft/world/entity/ai/attributes/AttributeInstance.java
+@@ -27,6 +27,8 @@ public class AttributeInstance {
+     private boolean dirty = true;
+     private double cachedValue;
+     private final Consumer<AttributeInstance> onDirty;
++    private double carpetInteractionRange = -1.0D;
++    private boolean carpetGlobalInteractionRange;
+ 
+     public AttributeInstance(final Holder<Attribute> attribute, final Consumer<AttributeInstance> onDirty) {
+         this.attribute = attribute;
+@@ -39,7 +41,31 @@ public class AttributeInstance {
+     }
+ 
+     public double getBaseValue() {
+-        return this.baseValue;
++        double range = this.carpetConfiguredInteractionRange();
++        return range != -1.0D && this.carpetUsesGlobalInteractionRange() ? range : this.baseValue;
++    }
++
++    private double carpetConfiguredInteractionRange() {
++        if (this.attribute.equals(Attributes.BLOCK_INTERACTION_RANGE)) return org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.maxPlayerBlockInteractionRange;
++        if (this.attribute.equals(Attributes.ENTITY_INTERACTION_RANGE)) return org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.maxPlayerEntityInteractionRange;
++        return -1.0D;
++    }
++
++    private boolean carpetUsesGlobalInteractionRange() {
++        if (this.attribute.equals(Attributes.BLOCK_INTERACTION_RANGE)) return "global".equals(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.maxPlayerBlockInteractionRangeScope);
++        if (this.attribute.equals(Attributes.ENTITY_INTERACTION_RANGE)) return "global".equals(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.maxPlayerEntityInteractionRangeScope);
++        return false;
++    }
++
++    // Only live player attributes have a mutable change listener. Never dirty a default supplier.
++    public void carpetRefreshInteractionRange() {
++        double configured = this.carpetConfiguredInteractionRange();
++        boolean global = this.carpetUsesGlobalInteractionRange();
++        if (Double.compare(configured, this.carpetInteractionRange) != 0 || global != this.carpetGlobalInteractionRange) {
++            this.carpetInteractionRange = configured;
++            this.carpetGlobalInteractionRange = global;
++            this.setDirty();
++        }
+     }
+ 
+     public void setBaseValue(final double baseValue) {
+@@ -137,6 +163,8 @@ public class AttributeInstance {
+     }
+ 
+     public double getValue() {
++        double configured = this.carpetConfiguredInteractionRange();
++        if (configured != -1.0D) return configured;
+         if (this.dirty) {
+             this.cachedValue = this.calculateValue();
+             this.dirty = false;
+diff --git a/net/minecraft/world/entity/ai/attributes/RangedAttribute.java b/net/minecraft/world/entity/ai/attributes/RangedAttribute.java
+index dc4debd4f9e6b0612595b3ae5e38cd98995554b7..38bf5867a38f2263fbe86e12cb13c64209289d71 100644
+--- a/net/minecraft/world/entity/ai/attributes/RangedAttribute.java
++++ b/net/minecraft/world/entity/ai/attributes/RangedAttribute.java
+@@ -33,6 +33,14 @@ public class RangedAttribute extends Attribute {
+ 
+     @Override
+     public double sanitizeValue(final double value) {
++        final double configured = switch (this.getDescriptionId()) {
++            case "attribute.name.block_interaction_range" -> org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.maxPlayerBlockInteractionRange;
++            case "attribute.name.entity_interaction_range" -> org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.maxPlayerEntityInteractionRange;
++            default -> -1.0D;
++        };
++        if (configured != -1.0D) {
++            return configured;
++        }
+         return Double.isNaN(value) ? this.minValue : Mth.clamp(value, this.minValue, this.maxValue);
+     }
+ }
+diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
+index f85b4f9b52e5a163e9ecb57556a203e803fa505e..4c988656f1110508e84610c7739ed0979303d70c 100644
+--- a/net/minecraft/world/entity/player/Player.java
++++ b/net/minecraft/world/entity/player/Player.java
+@@ -244,6 +244,10 @@ public abstract class Player extends Avatar implements ContainerUser {
+ 
+     @Override
+     public void tick() {
++        if (this instanceof net.minecraft.server.level.ServerPlayer) {
++            this.getAttribute(Attributes.BLOCK_INTERACTION_RANGE).carpetRefreshInteractionRange();
++            this.getAttribute(Attributes.ENTITY_INTERACTION_RANGE).carpetRefreshInteractionRange();
++        }
+         this.noPhysics = this.isCreativeFlyOrSpectator(); // Leaves - creative no clip
+         if (this.isCreativeFlyOrSpectator() || this.isPassenger()) { // Leaves - creative no clip
+             this.setOnGround(false);
+@@ -2321,7 +2325,9 @@ public abstract class Player extends Avatar implements ContainerUser {
+     }
+ 
+     public boolean isWithinEntityInteractionRange(final AABB aabb, final double buffer) {
+-        double maxRange = this.entityInteractionRange() + buffer;
++        double maxRange = (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.maxPlayerEntityInteractionRange != -1.0D
++            && "server".equals(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.maxPlayerEntityInteractionRangeScope)
++            ? org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.maxPlayerEntityInteractionRange : this.entityInteractionRange()) + buffer;
+         double distanceToSq = aabb.distanceToSqr(this.getEyePosition());
+         if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.antiCheatDisabled
+             && maxRange * maxRange < 1024.0 && distanceToSq < 1024.0) {
+@@ -2335,7 +2341,9 @@ public abstract class Player extends Avatar implements ContainerUser {
+     }
+ 
+     public boolean isWithinBlockInteractionRange(final BlockPos pos, final double buffer) {
+-        double maxRange = this.blockInteractionRange() + buffer;
++        double maxRange = (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.maxPlayerBlockInteractionRange != -1.0D
++            && "server".equals(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.maxPlayerBlockInteractionRangeScope)
++            ? org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.maxPlayerBlockInteractionRange : this.blockInteractionRange()) + buffer;
+         if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.antiCheatDisabled
+             && maxRange * maxRange < 1024.0
+             && this.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) < 1024.0) {

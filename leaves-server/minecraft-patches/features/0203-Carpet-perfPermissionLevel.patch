@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sat, 26 Dec 2026 22:38:48 +0800
+Subject: [PATCH] Carpet perfPermissionLevel
+
+Adapted from Lophine be99dfe, 0131-Carpet-features (Bacteriawa), for Leaves 26.3.
+
+diff --git a/net/minecraft/server/commands/PerfCommand.java b/net/minecraft/server/commands/PerfCommand.java
+index f881d6c20487569c0408fbb33e5d9d09363d7cbc..2ad07418a688c47ef1daa9a9fb4c5f6975ae1c41 100644
+--- a/net/minecraft/server/commands/PerfCommand.java
++++ b/net/minecraft/server/commands/PerfCommand.java
+@@ -35,7 +35,9 @@ public class PerfCommand {
+     public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
+         dispatcher.register(
+             Commands.literal("perf")
+-                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
++                .requires(source -> source.hasPermission(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.perfPermissionLevel == 2
++                    ? net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER
++                    : net.minecraft.server.permissions.Permissions.COMMANDS_OWNER, "minecraft.command.perf"))
+                 .then(Commands.literal("start").executes(c -> startProfilingDedicatedServer(c.getSource())))
+                 .then(Commands.literal("stop").executes(c -> stopProfilingDedicatedServer(c.getSource())))
+         );

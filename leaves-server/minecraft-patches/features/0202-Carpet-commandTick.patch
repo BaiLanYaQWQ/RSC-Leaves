@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sat, 26 Dec 2026 22:38:48 +0800
+Subject: [PATCH] Carpet commandTick
+
+Adapted from Lophine be99dfe, 0131-Carpet-features (Bacteriawa), for Leaves 26.3.
+
+diff --git a/net/minecraft/server/commands/TickCommand.java b/net/minecraft/server/commands/TickCommand.java
+index a3cc2a2d02d516f04631525c5f454ec7c4cd7efd..25c3047434134992fe0f33af16d6595b50244e9d 100644
+--- a/net/minecraft/server/commands/TickCommand.java
++++ b/net/minecraft/server/commands/TickCommand.java
+@@ -32,7 +32,8 @@ public class TickCommand {
+     public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
+         dispatcher.register(
+             Commands.literal("tick")
+-                .requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
++                .requires(source -> org.leavesmc.leaves.carpet.CarpetCommandPermissions.canTick(source))
++                .executes(c -> tickQuery(c.getSource()))
+                 .then(Commands.literal("query").executes(c -> tickQuery(c.getSource())))
+                 .then(
+                     Commands.literal("rate")

@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 16:40:00 +0800
+Subject: [PATCH] Discard unsubscribed light queue ticks without allocating samples
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/ca/spottedleaf/moonrise/patches/starlight/light/StarLightInterface.java b/ca/spottedleaf/moonrise/patches/starlight/light/StarLightInterface.java
+index 742fd0d0f02e61a21b5f4874ca676091dbe23e31..baa625d4b0cd8afd19bd090d1b8246c4d7866987 100644
+--- a/ca/spottedleaf/moonrise/patches/starlight/light/StarLightInterface.java
++++ b/ca/spottedleaf/moonrise/patches/starlight/light/StarLightInterface.java
+@@ -779,6 +779,12 @@
+         private final java.util.concurrent.atomic.AtomicLong carpetExecutedTasks = new java.util.concurrent.atomic.AtomicLong();
+         private final java.util.concurrent.atomic.AtomicLong carpetQueueSize = new java.util.concurrent.atomic.AtomicLong();
+ 
++        // Discard this tick's activity without sampling or resetting outstanding work.
++        public void carpetDiscardLightStatistics() {
++            this.carpetEnqueuedTasks.set(0L);
++            this.carpetExecutedTasks.set(0L);
++        }
++
+         public long[] carpetDrainLightStatistics() {
+             return new long[] {this.carpetEnqueuedTasks.getAndSet(0L), this.carpetExecutedTasks.getAndSet(0L), this.carpetQueueSize.get()};
+         }

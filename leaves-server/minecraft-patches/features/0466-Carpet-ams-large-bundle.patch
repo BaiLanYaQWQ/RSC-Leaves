@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 13:56:00 +0800
+Subject: [PATCH] Carpet AMS large bundles
+
+Adapted from Lophine Carpet AMS for Leaves 26.3.
+
+diff --git a/net/minecraft/world/inventory/Slot.java b/net/minecraft/world/inventory/Slot.java
+index 1873b9376df57ff73d2a1583b60a512cfff7b998..7a9b9d1c8f09b97e6d6e6b5838a51a8fef3067ac 100644
+--- a/net/minecraft/world/inventory/Slot.java
++++ b/net/minecraft/world/inventory/Slot.java
+@@ -42,6 +42,7 @@ public class Slot {
+     }
+ 
+     public boolean mayPlace(final ItemStack itemStack) {
++        if (this.container instanceof org.leavesmc.leaves.carpet.CarpetAmsPlayerBundle) return this.container.canPlaceItem(this.slot, itemStack);
+         return true;
+     }
+ 
+diff --git a/net/minecraft/world/item/BundleItem.java b/net/minecraft/world/item/BundleItem.java
+index a9f29eb86784c1b846ef7540f1229dcdd76c662c..b1c16cef78c4209c4e18073fbe3edcd6edf2f779 100644
+--- a/net/minecraft/world/item/BundleItem.java
++++ b/net/minecraft/world/item/BundleItem.java
+@@ -58,6 +58,9 @@ public class BundleItem extends Item {
+ 
+     @Override
+     public boolean overrideStackedOnOther(final ItemStack self, final Slot slot, final ClickAction clickAction, final Player player) {
++        if (!"false".equals(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.largeBundle)) {
++            return false;
++        }
+         BundleContents initialContents = self.get(DataComponents.BUNDLE_CONTENTS);
+         if (initialContents == null) {
+             return false;
+@@ -98,6 +101,9 @@ public class BundleItem extends Item {
+     public boolean overrideOtherStackedOnMe(
+         final ItemStack self, final ItemStack other, final Slot slot, final ClickAction clickAction, final Player player, final SlotAccess carriedItem
+     ) {
++        if (!"false".equals(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.largeBundle)) {
++            return false;
++        }
+         if (clickAction == ClickAction.PRIMARY && other.isEmpty()) {
+             toggleSelectedItem(self, BundleContents.NO_SELECTED_ITEM_INDEX);
+             return false;
+@@ -139,6 +145,15 @@ public class BundleItem extends Item {
+ 
+     @Override
+     public InteractionResult use(final Level level, final Player player, final InteractionHand hand) {
++        if (!"false".equals(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.largeBundle)) {
++            if (!level.isClientSide()) {
++                ItemStack stack = player.getItemInHand(hand);
++                if (stack.getCount() != 1) return InteractionResult.FAIL;
++                level.playSound(player, player.blockPosition(), SoundEvents.BUNDLE_DROP_CONTENTS, SoundSource.PLAYERS, 1.5F, 1.35F);
++                player.openMenu(org.leavesmc.leaves.carpet.CarpetAmsPlayerBundle.menuProvider(stack));
++            }
++            return InteractionResult.SUCCESS;
++        }
+         player.startUsingItem(hand);
+         return InteractionResult.SUCCESS;
+     }
+@@ -191,6 +206,9 @@ public class BundleItem extends Item {
+     }
+ 
+     private boolean dropContent(final ItemStack bundle, final Player player) {
++        if (!"false".equals(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.largeBundle)) {
++            return false;
++        }
+         BundleContents contents = bundle.get(DataComponents.BUNDLE_CONTENTS);
+         if (contents != null && !contents.isEmpty()) {
+             Optional<ItemStack> itemStack = removeOneItemFromBundle(bundle, player, contents);

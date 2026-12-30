@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Respect the Carpet entity tracker distance override in Spigot
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+
+diff --git a/src/main/java/org/spigotmc/TrackingRange.java b/src/main/java/org/spigotmc/TrackingRange.java
+index c4384fd7ca7dc0895967dd7902dfa906bebe4e8b..5aeb1a6ee21f9c5a56273f88080ff7b27a2814cc 100644
+--- a/src/main/java/org/spigotmc/TrackingRange.java
++++ b/src/main/java/org/spigotmc/TrackingRange.java
+@@ -24,6 +24,9 @@
+         if (defaultRange == 0) {
+             return defaultRange;
+         }
++
++        // A positive Carpet override was already converted from chunks to blocks by the caller.
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.entityTrackerDistance > 0) return defaultRange;
+ 
+         final SpigotWorldConfig config = entity.level().spigotConfig;
+         if (entity instanceof ServerPlayer) {

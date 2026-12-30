@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Simulate update skipping and rail and sculk sensor suppression
+
+Adapted from Lophine be99dfe for Leaves 26.3.
+
+diff --git a/net/minecraft/world/level/block/PoweredRailBlock.java b/net/minecraft/world/level/block/PoweredRailBlock.java
+index 13e83a136dccd756902eebf13ea2cc8e88c5e50e..69f4504b20868839082e9f8c3d26b2c371834076 100644
+--- a/net/minecraft/world/level/block/PoweredRailBlock.java
++++ b/net/minecraft/world/level/block/PoweredRailBlock.java
+@@ -119,6 +119,15 @@
+                 return;
+             }
+             // Paper end - Call BlockRedstoneEvent
++            if (!shouldPower) {
++                if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.updateSkippingSimulator && level.getBlockState(pos.below()).is(Blocks.DEEPSLATE_LAPIS_ORE)) {
++                    level.carpetSuppressUpdates(0);
++                    return;
++                }
++                if (!"false".equals(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.updateSuppressionSimulator) && level.getBlockState(pos.below()).is(Blocks.LAPIS_ORE)) {
++                    org.leavesmc.leaves.carpet.tis.TisSimulationRules.suppress(level, pos);
++                }
++            }
+             level.setBlockAndUpdate(pos, state.setValue(POWERED, shouldPower));
+             try (var carpetMicroScope = org.leavesmc.leaves.carpet.tis.TisMicroTiming.active()
+                     ? org.leavesmc.leaves.carpet.tis.TisMicroTiming.begin(level, pos, this, "emit_block_update", "method=updateBlockState", false, false)
+diff --git a/net/minecraft/world/level/block/entity/SculkSensorBlockEntity.java b/net/minecraft/world/level/block/entity/SculkSensorBlockEntity.java
+index 66a9883eddfcb8d469866b84064874639e66b4be..52449ef63ddf527d67cdcf48a9e7dca3d2fcc483 100644
+--- a/net/minecraft/world/level/block/entity/SculkSensorBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/SculkSensorBlockEntity.java
+@@ -130,6 +130,10 @@
+             final float receivingDistance
+         ) {
+             BlockState state = SculkSensorBlockEntity.this.getBlockState();
++            if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.soundSuppressionSimulator
++                && level.getBlockState(this.blockPos.below()).is(net.minecraft.world.level.block.Blocks.LAPIS_ORE)) {
++                org.leavesmc.leaves.carpet.tis.TisSimulationRules.sound(level, this.blockPos);
++            }
+             if (SculkSensorBlock.canActivate(state, pos)) { // Leaves - Sound update suppression
+                 int eventFrequency = VibrationSystem.getGameEventFrequency(event);
+                 SculkSensorBlockEntity.this.setLastVibrationFrequency(eventFrequency);

@@ -1,0 +1,359 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Sun, 27 Dec 2026 13:51:17 +0800
+Subject: [PATCH] Carpet movableBlockEntities
+
+Adapted from Lophine be99dfe (0131/0134) for Leaves 26.3.
+
+diff --git a/net/minecraft/world/level/block/piston/MovingPistonBlock.java b/net/minecraft/world/level/block/piston/MovingPistonBlock.java
+index affcb817cc17b4b66891fd95b5ebb7216e1d4ea5..4c70e3ca9749aa83bf1e83814fc729d6cf9676e8 100644
+--- a/net/minecraft/world/level/block/piston/MovingPistonBlock.java
++++ b/net/minecraft/world/level/block/piston/MovingPistonBlock.java
+@@ -100,7 +100,12 @@ public class MovingPistonBlock extends BaseEntityBlock {
+     @Override
+     protected List<ItemStack> getDrops(final BlockState state, final LootParams.Builder params) {
+         PistonMovingBlockEntity entity = this.getBlockEntity(params.getLevel(), BlockPos.containing(params.getParameter(LootContextParams.ORIGIN)));
+-        return entity == null ? Collections.emptyList() : entity.getMovedState().getDrops(params);
++        if (entity == null) return Collections.emptyList();
++        if (entity.carpetCargo != null) {
++            entity.carpetCargo.setLevel(params.getLevel());
++            params.withParameter(LootContextParams.BLOCK_ENTITY, entity.carpetCargo);
++        }
++        return entity.getMovedState().getDrops(params);
+     }
+ 
+     @Override
+diff --git a/net/minecraft/world/level/block/piston/PistonBaseBlock.java b/net/minecraft/world/level/block/piston/PistonBaseBlock.java
+index 0870624912e731de098f8aad4e54a026e280e6a7..da920a19f7e2f435065e7ba19fc499ddfb0fe1f4 100644
+--- a/net/minecraft/world/level/block/piston/PistonBaseBlock.java
++++ b/net/minecraft/world/level/block/piston/PistonBaseBlock.java
+@@ -40,6 +40,8 @@ import net.minecraft.world.phys.shapes.CollisionContext;
+ import net.minecraft.world.phys.shapes.Shapes;
+ import net.minecraft.world.phys.shapes.VoxelShape;
+ import org.jspecify.annotations.Nullable;
++import org.leavesmc.leaves.carpet.CarpetPistonMove;
++import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
+ 
+ public class PistonBaseBlock extends DirectionalBlock {
+     public static final BooleanProperty EXTENDED = BlockStateProperties.EXTENDED;
+@@ -211,7 +213,7 @@ public class PistonBaseBlock extends DirectionalBlock {
+                     if (b0 != TRIGGER_CONTRACT
+                         || movingState.isAir()
+                         || !isPushable(movingState, level, twoPos, direction.getOpposite(), false, direction)
+-                        || movingState.getPistonPushReaction() != PushReaction.PUSH_PULL
++                        || carpetReaction(movingState) != PushReaction.PUSH_PULL
+                             && !movingState.is(Blocks.PISTON)
+                             && !movingState.is(Blocks.STICKY_PISTON)) {
+                         // Paper start - Fix sticky pistons and BlockPistonRetractEvent; fire BlockPistonRetractEvent for sticky pistons retracting nothing (air)
+@@ -280,11 +282,11 @@ public class PistonBaseBlock extends DirectionalBlock {
+         }
+ 
+         if (!state.is(Blocks.PISTON) && !state.is(Blocks.STICKY_PISTON)) {
+-            if (state.getDestroySpeed(level, pos) == -1.0F) {
++            if (state.is(Blocks.BEDROCK) || state.getDestroySpeed(level, pos) == -1.0F) {
+                 return false;
+             }
+ 
+-            switch (state.getPistonPushReaction()) {
++            switch (carpetReaction(state)) {
+                 case IMMOVEABLE:
+                     return false;
+                 case POPPED:
+@@ -296,7 +298,13 @@ public class PistonBaseBlock extends DirectionalBlock {
+             return false;
+         }
+ 
+-        return !state.hasBlockEntity();
++        return !state.hasBlockEntity() || CarpetPistonMove.movable(state);
++    }
++
++    private static PushReaction carpetReaction(BlockState state) {
++        // Keep hardness, world bounds and protected technical blocks intact.
++        if (GeneralCompatConfig.movableBlockEntities && state.is(Blocks.GRINDSTONE)) return PushReaction.PUSH_PULL;
++        return state.getPistonPushReaction();
+     }
+ 
+     private boolean moveBlocks(final Level level, final BlockPos pistonPos, final Direction direction, final boolean extending) {
+@@ -313,10 +321,12 @@ public class PistonBaseBlock extends DirectionalBlock {
+         Map<BlockPos, BlockState> deleteAfterMove = Maps.newHashMap();
+         List<BlockPos> toPush = resolver.getToPush();
+         List<BlockState> toPushShapes = Lists.newArrayList();
++        boolean carrying = false;
+ 
+         for (BlockPos pos : toPush) {
+             BlockState state = level.getBlockState(pos);
+             toPushShapes.add(state);
++            carrying |= state.hasBlockEntity() && GeneralCompatConfig.movableBlockEntities;
+             deleteAfterMove.put(pos, state);
+         }
+ 
+@@ -358,7 +368,10 @@ public class PistonBaseBlock extends DirectionalBlock {
+                 bukkitBlock, blocks, org.bukkit.craftbukkit.block.CraftBlock.notchToBlockFace(pushDirection)
+             );
+         }
+-        if (!event.callEvent()) {
++        // The common no-cargo path needs no snapshots unless a listener could insert a container.
++        CarpetPistonMove move = carrying || GeneralCompatConfig.movableBlockEntities && event.getHandlers().getRegisteredListeners().length != 0
++            ? new CarpetPistonMove(level, pistonPos, armPos, pushDirection, toPush, toDestroy) : null;
++        if (!event.callEvent() || move != null && !move.intact(level)) {
+             for (BlockPos brokenPos : broken) {
+                 level.sendBlockUpdated(brokenPos, Blocks.AIR.defaultBlockState(), level.getBlockState(brokenPos), Block.UPDATE_ALL);
+             }
+@@ -376,18 +389,26 @@ public class PistonBaseBlock extends DirectionalBlock {
+             BlockState state = level.getBlockState(pos);
+             BlockEntity blockEntity = state.hasBlockEntity() ? level.getBlockEntity(pos) : null;
+             dropResources(state, level, pos, blockEntity, pistonPos); // Paper - Add BlockBreakBlockEvent
++            // Loot has already been emitted. Finish removing the broken block unless a listener replaced it.
++            if (move != null && (level.getBlockState(pos) != state
++                || blockEntity != null && level.getBlockEntity(pos) != blockEntity)) return false;
+             if (!state.is(BlockTags.FIRE) && level.isClientSide()) {
+                 level.levelEvent(LevelEvent.PARTICLES_AND_SOUND_DESTROY_BLOCK, pos, getId(state));
+             }
+ 
+             level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+             level.gameEvent(GameEvent.BLOCK_DESTROY, pos, GameEvent.Context.of(state));
++            if (move != null) {
++                move.destroyed(pos);
++                if (!move.intact(level)) return false;
++            }
+             toUpdate[updateIndex++] = state;
+         }
+ 
++        if (carrying && !move.prepare(level, pushDirection)) return false;
+         for (int i = toPush.size() - 1; i >= 0; i--) {
+             // Paper start - fix a variety of piston desync dupes
+-            boolean allowDesync = io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.allowPistonDuplication;
++            boolean allowDesync = !carrying && io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.allowPistonDuplication;
+             BlockPos oldPos = toPush.get(i);
+             BlockPos pos = oldPos;
+             BlockState blockState = allowDesync ? level.getBlockState(oldPos) : null;
+@@ -395,17 +416,29 @@ public class PistonBaseBlock extends DirectionalBlock {
+             pos = pos.relative(pushDirection);
+             deleteAfterMove.remove(pos);
+             BlockState actualState = Blocks.MOVING_PISTON.defaultBlockState().setValue(FACING, direction);
+-            level.setBlock(pos, actualState, Block.UPDATE_NONE | Block.UPDATE_MOVE_BY_PISTON);
++            // Do not run intermediate shape updates against the other half of a chest or a later source.
++            if (carrying) {
++                if (!move.ready(level, oldPos) || !level.getBlockState(pos).isAir() || !level.setBlock(pos, actualState,
++                    Block.UPDATE_NONE | Block.UPDATE_MOVE_BY_PISTON | Block.UPDATE_KNOWN_SHAPE)) return false;
++            } else {
++                level.setBlock(pos, actualState, Block.UPDATE_NONE | Block.UPDATE_MOVE_BY_PISTON);
++            }
+             // Paper start - fix a variety of piston desync dupes
+             if (!allowDesync) {
+                 blockState = level.getBlockState(oldPos);
+                 deleteAfterMove.replace(oldPos, blockState);
+             }
+-            level.setBlockEntity(
+-                MovingPistonBlock.newMovingBlockEntity(pos, actualState, allowDesync ? toPushShapes.get(i) : blockState, direction, extending, false)
+-            );
++            PistonMovingBlockEntity moving = new PistonMovingBlockEntity(pos, actualState,
++                allowDesync ? toPushShapes.get(i) : blockState, direction, extending, false);
++            if (carrying) moving.carpetCargo = move.cargo(oldPos);
++            if (moving.carpetCargo != null) {
++                // Also detach for Leaves' legacy onRemove, which does not inspect the skip-side-effects flag.
++                level.removeBlockEntity(oldPos);
++            }
++            level.setBlockEntity(moving);
+             if (!allowDesync) {
+-                level.setBlock(oldPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_MOVE_BY_PISTON | Block.UPDATE_SKIP_ON_PLACE); // set air to prevent later physics updates from seeing this block
++                level.setBlock(oldPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_MOVE_BY_PISTON | Block.UPDATE_SKIP_ON_PLACE
++                    | (moving.carpetCargo != null ? Block.UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS : 0)); // set air to prevent later physics updates from seeing this block
+             }
+             // Paper end - fix a variety of piston desync dupes
+             toUpdate[updateIndex++] = blockState;
+@@ -418,6 +451,7 @@ public class PistonBaseBlock extends DirectionalBlock {
+                 .defaultBlockState()
+                 .setValue(MovingPistonBlock.FACING, direction)
+                 .setValue(MovingPistonBlock.TYPE, this.isSticky ? PistonType.STICKY : PistonType.DEFAULT);
++            if (carrying && !level.getBlockState(armPos).isAir()) return false;
+             deleteAfterMove.remove(armPos);
+             level.setBlock(armPos, blockState, Block.UPDATE_NONE | Block.UPDATE_MOVE_BY_PISTON);
+             level.setBlockEntity(MovingPistonBlock.newMovingBlockEntity(armPos, blockState, state, direction, true, true));
+@@ -425,7 +459,8 @@ public class PistonBaseBlock extends DirectionalBlock {
+ 
+         BlockState air = Blocks.AIR.defaultBlockState();
+ 
+-        for (BlockPos pos : deleteAfterMove.keySet()) {
++        // The non-desync path already cleared each source. Do not erase a plugin replacement a second time.
++        if (!carrying) for (BlockPos pos : deleteAfterMove.keySet()) {
+             level.setBlock(pos, air, Block.UPDATE_MOVE_BY_PISTON | Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+         }
+ 
+diff --git a/net/minecraft/world/level/block/piston/PistonMovingBlockEntity.java b/net/minecraft/world/level/block/piston/PistonMovingBlockEntity.java
+index e8dd3f5993a0d542bc8ce67afed48b041c02d86b..0a46b7a29e6ab9f0f738635abf57d4288dfecd6d 100644
+--- a/net/minecraft/world/level/block/piston/PistonMovingBlockEntity.java
++++ b/net/minecraft/world/level/block/piston/PistonMovingBlockEntity.java
+@@ -13,6 +13,9 @@ import net.minecraft.world.level.BlockGetter;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.level.block.EntityBlock;
++import org.jspecify.annotations.Nullable;
++import org.leavesmc.leaves.carpet.CarriedBlockEntityPlacement;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.entity.BlockEntityTypes;
+ import net.minecraft.world.level.block.state.BlockState;
+@@ -44,6 +47,7 @@ public class PistonMovingBlockEntity extends BlockEntity {
+     private float progressO = 0.0F;
+     private long lastTicked;
+     private int deathTicks;
++    @Nullable BlockEntity carpetCargo;
+ 
+     public PistonMovingBlockEntity(final BlockPos worldPosition, final BlockState blockState) {
+         super(BlockEntityTypes.PISTON, worldPosition, blockState);
+@@ -264,7 +268,27 @@ public class PistonMovingBlockEntity extends BlockEntity {
+         return this.movedState;
+     }
+ 
++    private void carpetPlace(Level level, BlockPos pos, BlockState state, int flags) {
++        BlockEntity cargo = this.carpetCargo;
++        this.carpetCargo = null;
++        if (cargo == null) level.setBlock(pos, state, flags);
++        else CarriedBlockEntityPlacement.place(level, pos, state, flags, cargo);
++    }
++
+     public void finalTick() {
++        if (this.carpetCargo != null && this.isRemoved()) return;
++        // LevelChunk has already written the replacement. Never overwrite it to recover a container.
++        if (this.carpetCargo != null && this.level != null
++            && !this.level.getBlockState(this.worldPosition).is(Blocks.MOVING_PISTON)) {
++            BlockEntity cargo = this.carpetCargo;
++            this.carpetCargo = null;
++            this.level.removeBlockEntity(this.worldPosition);
++            if (!this.level.isClientSide()) {
++                cargo.setLevel(this.level);
++                cargo.preRemoveSideEffects(this.worldPosition, this.movedState);
++            }
++            return;
++        }
+         if (this.level != null && (this.progressO < 1.0F || this.level.isClientSide())) {
+             this.progress = 1.0F;
+             this.progressO = this.progress;
+@@ -278,7 +302,12 @@ public class PistonMovingBlockEntity extends BlockEntity {
+                     newState = Block.updateFromNeighbourShapes(this.movedState, this.level, this.worldPosition);
+                 }
+ 
+-                this.level.setBlockAndUpdate(this.worldPosition, newState);
++                if (this.carpetCargo != null && newState.isAir()) {
++                    this.carpetPlace(this.level, this.worldPosition, this.movedState, Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_MOVE_BY_PISTON);
++                    Block.updateOrDestroy(this.movedState, newState, this.level, this.worldPosition, Block.UPDATE_ALL);
++                } else {
++                    this.carpetPlace(this.level, this.worldPosition, newState, Block.UPDATE_ALL);
++                }
+                 this.level
+                     .neighborChanged(
+                         this.worldPosition, newState.getBlock(), ExperimentalRedstoneUtils.initialOrientation(this.level, this.getPushDirection(), null)
+@@ -308,14 +337,14 @@ public class PistonMovingBlockEntity extends BlockEntity {
+                 if (level.getBlockState(pos).is(Blocks.MOVING_PISTON)) {
+                     BlockState newState = Block.updateFromNeighbourShapes(entity.movedState, level, pos);
+                     if (newState.isAir()) {
+-                        level.setBlock(pos, entity.movedState, Block.UPDATE_NONE | Block.UPDATE_MOVE_BY_PISTON | Block.UPDATE_KNOWN_SHAPE | (io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.allowPistonDuplication ? 0 : Block.UPDATE_CLIENTS)); // Paper - fix a variety of piston desync dupes; force notify (flag 2), it's possible the set type by the piston block (which doesn't notify) set this block to air
++                        entity.carpetPlace(level, pos, entity.movedState, Block.UPDATE_NONE | Block.UPDATE_MOVE_BY_PISTON | Block.UPDATE_KNOWN_SHAPE | (io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.allowPistonDuplication ? 0 : Block.UPDATE_CLIENTS)); // Paper - fix a variety of piston desync dupes; force notify (flag 2), it's possible the set type by the piston block (which doesn't notify) set this block to air
+                         Block.updateOrDestroy(entity.movedState, newState, level, pos, Block.UPDATE_ALL);
+                     } else {
+                         if (newState.hasProperty(BlockStateProperties.WATERLOGGED) && newState.getValue(BlockStateProperties.WATERLOGGED)) {
+                             newState = newState.setValue(BlockStateProperties.WATERLOGGED, false);
+                         }
+ 
+-                        level.setBlock(pos, newState, Block.UPDATE_ALL | Block.UPDATE_MOVE_BY_PISTON);
++                        entity.carpetPlace(level, pos, newState, Block.UPDATE_ALL | Block.UPDATE_MOVE_BY_PISTON);
+                         level.neighborChanged(pos, newState.getBlock(), ExperimentalRedstoneUtils.initialOrientation(level, entity.getPushDirection(), null));
+                     }
+                 }
+@@ -340,6 +369,24 @@ public class PistonMovingBlockEntity extends BlockEntity {
+         this.progressO = this.progress;
+         this.extending = input.getBooleanOr("extending", false);
+         this.isSourcePiston = input.getBooleanOr("source", false);
++        this.carpetCargo = null;
++        // Finish a saved move even if the rule has since been switched off.
++        if (!this.isSourcePiston && !this.movedState.is(Blocks.MOVING_PISTON) && this.movedState.getBlock() instanceof EntityBlock block) {
++            input.child("carriedTileEntityCM").ifPresent(child -> {
++                BlockEntity cargo = block.newBlockEntity(this.worldPosition, this.movedState);
++                if (cargo != null) {
++                    cargo.loadWithComponents(child);
++                    this.carpetCargo = cargo;
++                }
++            });
++        }
++    }
++
++    // getUpdateTag uses saveCustomOnly: the carried inventory belongs in chunk saves, not client packets.
++    @Override
++    public void saveWithoutMetadata(final ValueOutput output) {
++        super.saveWithoutMetadata(output);
++        if (this.carpetCargo != null) this.carpetCargo.saveWithoutMetadata(output.child("carriedTileEntityCM"));
+     }
+ 
+     @Override
+diff --git a/net/minecraft/world/level/block/piston/PistonStructureResolver.java b/net/minecraft/world/level/block/piston/PistonStructureResolver.java
+index b19c55e2d30ffe05d4397a678e1051aa820a20da..7874649fe9da052aebedaaae4e49cbeaaf2efc95 100644
+--- a/net/minecraft/world/level/block/piston/PistonStructureResolver.java
++++ b/net/minecraft/world/level/block/piston/PistonStructureResolver.java
+@@ -8,8 +8,10 @@ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.block.Block;
+ import net.minecraft.world.level.block.Blocks;
+ import net.minecraft.world.level.block.ChainBlock;
++import net.minecraft.world.level.block.ChestBlock;
+ import net.minecraft.world.level.block.EndRodBlock;
+ import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.block.state.properties.ChestType;
+ import net.minecraft.world.level.material.PushReaction;
+ 
+ public class PistonStructureResolver {
+@@ -60,16 +62,39 @@ public class PistonStructureResolver {
+                 }
+             }
+ 
++            // addBlockLine normally skips an immovable side branch. A double chest must move as a pair.
++            if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.movableBlockEntities) {
++                for (BlockPos pos : this.toPush) {
++                    BlockState state = this.level.getBlockState(pos);
++                    if (doubleChest(state)) {
++                        Direction side = ChestBlock.getConnectedDirection(state);
++                        BlockPos other = pos.relative(side);
++                        if (!this.toPush.contains(other) || !paired(state, this.level.getBlockState(other), side)) return false;
++                    }
++                }
++            }
+             return true;
+         }
+     }
+ 
++    private static boolean doubleChest(BlockState state) {
++        return state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE;
++    }
++
++    private static boolean paired(BlockState from, BlockState to, Direction direction) {
++        return to.is(from.getBlock()) && doubleChest(to) && ChestBlock.getConnectedDirection(from) == direction
++            && from.getValue(ChestBlock.FACING) == to.getValue(ChestBlock.FACING)
++            && ChestBlock.getConnectedDirection(to) == direction.getOpposite();
++    }
++
+     private static boolean isSticky(final BlockState state) {
+         return state.is(Blocks.SLIME_BLOCK) || state.is(Blocks.HONEY_BLOCK)
++            || (doubleChest(state) && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.movableBlockEntities)
+             || (state.getBlock() instanceof ChainBlock && !"false".equals(org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.chainStone));
+     }
+ 
+     private boolean canStickToNeighbour(final BlockState from, final BlockPos pos, final BlockState neighbour, final Direction direction) {
++        if (doubleChest(from)) return paired(from, neighbour, direction);
+         if (!(from.getBlock() instanceof ChainBlock)) return canStickToEachOther(from, neighbour);
+         Direction.Axis axis = from.getValue(ChainBlock.AXIS);
+         if (axis != direction.getAxis()) return false;
+diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
+index bd61b608caf286558cc0bd9b17bf8767cf3ea986..763f805897cba4eeffd4bd7277773b42e4420318 100644
+--- a/net/minecraft/world/level/chunk/LevelChunk.java
++++ b/net/minecraft/world/level/chunk/LevelChunk.java
+@@ -436,6 +436,11 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+             return null;
+         }
+ 
++        if (state.hasBlockEntity() && oldState.is(Blocks.MOVING_PISTON)) {
++            BlockEntity cargo = org.leavesmc.leaves.carpet.CarriedBlockEntityPlacement.take(this.level, pos, state);
++            if (cargo != null) this.addAndRegisterBlockEntity(cargo);
++        }
++
+         if (!this.level.isClientSide() && (flags & Block.UPDATE_SKIP_ON_PLACE) == 0 && (!this.level.captureBlockStates || newBlock instanceof net.minecraft.world.level.block.BaseEntityBlock)) { // CraftBukkit - Don't place while processing the BlockPlaceEvent, unless it's a BlockContainer. Prevents blocks such as TNT from activating when cancelled.
+             state.onPlace(this.level, pos, oldState, movedByPiston);
+         }

@@ -1,0 +1,98 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Carpet AMS flowers and foliage
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/world/item/BoneMealItem.java b/net/minecraft/world/item/BoneMealItem.java
+index 12c63bbe2d25566746a6903e6cf61aac96f10173..6982220f30dd11164d0d85d5db25f8e63daf442f 100644
+--- a/net/minecraft/world/item/BoneMealItem.java
++++ b/net/minecraft/world/item/BoneMealItem.java
+@@ -70,6 +70,14 @@ public class BoneMealItem extends Item {
+ 
+     public static boolean growCrop(final ItemStack itemStack, final Level level, final BlockPos pos) {
+         BlockState state = level.getBlockState(pos);
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.fertilizableSmallFlower
++                && state.getBlock() instanceof net.minecraft.world.level.block.SporeBlossomBlock) {
++            if (level instanceof ServerLevel serverLevel) {
++                net.minecraft.world.level.block.Block.popResource(serverLevel, pos, new ItemStack(state.getBlock()));
++                itemStack.shrink(1);
++            }
++            return true;
++        }
+         if (state.getBlock() instanceof BonemealableBlock block && block.isValidBonemealTarget(level, pos, state, BonemealSource.INTERACTION)) {
+             if (level instanceof ServerLevel serverLevel) {
+                 if (block.isBonemealSuccess(level, level.getRandom(), pos, state, BonemealSource.INTERACTION)) {
+diff --git a/net/minecraft/world/level/block/FlowerBlock.java b/net/minecraft/world/level/block/FlowerBlock.java
+index 3da5421d5b85a7bcd4f29b0b047f4ebd3b8e067c..c8ce1f5ab78a08b09b3b524b2ebde4ae67f9df97 100644
+--- a/net/minecraft/world/level/block/FlowerBlock.java
++++ b/net/minecraft/world/level/block/FlowerBlock.java
+@@ -14,7 +14,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
+ import net.minecraft.world.phys.shapes.VoxelShape;
+ import org.jspecify.annotations.Nullable;
+ 
+-public class FlowerBlock extends VegetationBlock implements SuspiciousEffectHolder {
++public class FlowerBlock extends VegetationBlock implements SuspiciousEffectHolder, BonemealableBlock {
+     private static final VoxelShape SHAPE = Block.column(6.0, 0.0, 10.0);
+     private final SuspiciousStewEffects suspiciousStewEffects;
+ 
+@@ -44,4 +44,21 @@ public class FlowerBlock extends VegetationBlock implements SuspiciousEffectHold
+     public @Nullable MobEffectInstance getBeeInteractionEffect() {
+         return null;
+     }
++
++    @Override
++    public boolean isValidBonemealTarget(net.minecraft.world.level.LevelReader level, BlockPos pos, BlockState state, BonemealSource source) {
++        return org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.fertilizableSmallFlower;
++    }
++
++    @Override
++    public boolean isBonemealSuccess(net.minecraft.world.level.Level level, net.minecraft.util.RandomSource random, BlockPos pos, BlockState state, BonemealSource source) {
++        return org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.fertilizableSmallFlower;
++    }
++
++    @Override
++    public void performBonemeal(net.minecraft.server.level.ServerLevel level, net.minecraft.util.RandomSource random, BlockPos pos, BlockState state, BonemealSource source) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.fertilizableSmallFlower) {
++            Block.popResource(level, pos, new net.minecraft.world.item.ItemStack(state.getBlock(), 1));
++        }
++    }
+ }
+diff --git a/net/minecraft/world/level/levelgen/feature/HugeFungusFeature.java b/net/minecraft/world/level/levelgen/feature/HugeFungusFeature.java
+index 953afe35a364f31809b56f27a4db58404a4c1413..26853ae5623557b3e2cc33776ec57b91397f74ac 100644
+--- a/net/minecraft/world/level/levelgen/feature/HugeFungusFeature.java
++++ b/net/minecraft/world/level/levelgen/feature/HugeFungusFeature.java
+@@ -112,6 +112,9 @@ public record HugeFungusFeature(
+     }
+ 
+     private void placeHat(final WorldGenLevel level, final RandomSource random, final BlockPos surfaceOrigin, final int totalHeight, final boolean isHuge) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.foliageGenerateDisabled) {
++            return;
++        }
+         BlockPos.MutableBlockPos blockPos = new BlockPos.MutableBlockPos();
+         boolean placeVines = this.hatState.is(Blocks.NETHER_WART_BLOCK);
+         int hatHeight = Math.min(random.nextInt(1 + totalHeight / 3) + 5, totalHeight);
+@@ -187,6 +190,9 @@ public record HugeFungusFeature(
+     }
+ 
+     private static void tryPlaceWeepingVines(final BlockPos hatBlockPos, final LevelAccessor level, final RandomSource random) {
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.foliageGenerateDisabled) {
++            return;
++        }
+         BlockPos.MutableBlockPos placePos = hatBlockPos.mutable().move(Direction.DOWN);
+         if (level.isEmptyBlock(placePos)) {
+             int goalVineHeight = Mth.nextInt(random, 1, 5);
+diff --git a/net/minecraft/world/level/levelgen/feature/foliageplacers/FoliagePlacer.java b/net/minecraft/world/level/levelgen/feature/foliageplacers/FoliagePlacer.java
+index e4bd972f63b5b2c90ad77fce8d1325f7f69589e4..8e5395c31c8c1fb2a51c22a476e4e92e34316615 100644
+--- a/net/minecraft/world/level/levelgen/feature/foliageplacers/FoliagePlacer.java
++++ b/net/minecraft/world/level/levelgen/feature/foliageplacers/FoliagePlacer.java
+@@ -46,6 +46,8 @@ public abstract class FoliagePlacer {
+         final int foliageHeight,
+         final int leafRadius
+     ) {
++        // Leaves - guard the shared entry point, including placers that do not call placeLeavesRow.
++        if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.foliageGenerateDisabled) return;
+         this.createFoliage(level, foliageSetter, random, tree, treeHeight, foliageAttachment, foliageHeight, leafRadius, this.offset(random));
+     }
+ 

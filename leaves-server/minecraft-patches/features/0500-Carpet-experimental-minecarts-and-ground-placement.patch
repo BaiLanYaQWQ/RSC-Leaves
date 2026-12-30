@@ -1,0 +1,205 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 14:00:00 +0800
+Subject: [PATCH] Carpet experimental minecarts and ground placement
+
+Adapted from Lophine 211e647 for Leaves 26.3.
+
+diff --git a/net/minecraft/server/commands/GameRuleCommand.java b/net/minecraft/server/commands/GameRuleCommand.java
+index c06cfff90e3c8336a70d286efd558a6ee2f9dfad..efe78d183f3ae827b1ad670d2fd26bd96bcd2476 100644
+--- a/net/minecraft/server/commands/GameRuleCommand.java
++++ b/net/minecraft/server/commands/GameRuleCommand.java
+@@ -30,6 +30,14 @@ public class GameRuleCommand {
+                 base.then(GameRuleCommand.buildRuleArguments(gameRule, unqualified)).then(GameRuleCommand.buildRuleArguments(gameRule, qualified));
+             }
+         });
++        // Leaves start - Carpet AMS: expose only this command dynamically, without advertising a client feature
++        if (!context.enabledFeatures().contains(net.minecraft.world.flag.FeatureFlags.MINECART_IMPROVEMENTS)) {
++            GameRule<Integer> speed = GameRules.MAX_MINECART_SPEED;
++            for (String id : java.util.List.of(speed.id(), speed.getIdentifier().toString())) {
++                base.then(buildRuleArguments(speed, Commands.literal(id).requires(source -> org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.experimentalMinecartEnabled)));
++            }
++        }
++        // Leaves end - Carpet AMS
+         dispatcher.register(base);
+     }
+ 
+@@ -42,6 +50,15 @@ public class GameRuleCommand {
+ 
+     private static <T> int setRule(final CommandContext<CommandSourceStack> context, final GameRule<T> gameRule) throws CommandSyntaxException {
+         CommandSourceStack source = context.getSource();
++        // Leaves start - Carpet AMS
++        if (gameRule == GameRules.MAX_MINECART_SPEED && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.experimentalMinecartEnabled) {
++            if (org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.experimentalMinecartSpeed >= 0) {
++                source.sendFailure(Component.literal("This game rule is controlled by the experimentalMinecartSpeed Carpet rule."));
++                return 0;
++            }
++            if (!source.getLevel().getGameRules().rules.has(gameRule)) source.getLevel().getGameRules().rules.reset(gameRule);
++        }
++        // Leaves end - Carpet AMS
+         T value = context.getArgument("value", gameRule.valueClass());
+         GameRules gameRules = source.getLevel().getGameRules();
+         String seralizedValue = gameRule.serialize(value);
+@@ -55,7 +72,8 @@ public class GameRuleCommand {
+     }
+ 
+     private static <T> int queryRule(final CommandSourceStack source, final GameRule<T> gameRule) {
+-        T value = source.getLevel().getGameRules().get(gameRule);
++        T value = gameRule == GameRules.MAX_MINECART_SPEED && !source.getLevel().getGameRules().rules.has(gameRule)
++            ? gameRule.defaultValue() : source.getLevel().getGameRules().get(gameRule); // Leaves - Carpet AMS live toggles
+         source.sendSuccess(() -> Component.translatable("commands.gamerule.query", gameRule.id(), gameRule.serialize(value)), false);
+         return gameRule.getCommandResult(value);
+     }
+diff --git a/net/minecraft/server/level/ServerEntity.java b/net/minecraft/server/level/ServerEntity.java
+index 8f3e733b6fe13528149486cc5d3a66a48fb6c1ef..4367a5f14193af31217d3eda5c1422e8bb249765 100644
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -169,7 +169,8 @@ public class ServerEntity {
+                 this.positionCodec.setBase(currentPosition);
+                 this.sendDirtyEntityData();
+                 this.wasRiding = true;
+-            } else if (this.entity instanceof AbstractMinecart minecart && minecart.getBehavior() instanceof NewMinecartBehavior newMinecartBehavior) {
++            } else if (this.entity instanceof AbstractMinecart minecart && minecart.getBehavior() instanceof NewMinecartBehavior newMinecartBehavior
++                && minecart.level().enabledFeatures().contains(net.minecraft.world.flag.FeatureFlags.MINECART_IMPROVEMENTS)) { // Leaves - Carpet server-side experiments
+                 this.handleMinecartPosRot(newMinecartBehavior, yRotn, xRotn, shouldSendRotation);
+             } else {
+                 this.teleportDelay++;
+diff --git a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
+index eb0e55082f6cce430a9accb5a0e424602974d605..fe2d099f1f08c93c4552ec962ff8381b1069a188 100644
+--- a/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
++++ b/net/minecraft/world/entity/vehicle/minecart/AbstractMinecart.java
+@@ -60,7 +60,7 @@ public abstract class AbstractMinecart extends VehicleEntity {
+     private static final boolean DEFAULT_FLIPPED_ROTATION = false;
+     private boolean onRails;
+     private boolean flipped = false;
+-    private final MinecartBehavior behavior;
++    private MinecartBehavior behavior; // Leaves - update on Carpet movement rule changes
+     private static final Map<RailShape, Pair<Vec3i, Vec3i>> EXITS = Maps.newEnumMap(
+         Util.make(
+             () -> {
+@@ -309,7 +309,22 @@ public abstract class AbstractMinecart extends VehicleEntity {
+         this.checkBelowWorld();
+         this.computeSpeed();
+         if (org.leavesmc.leaves.LeavesConfig.fix.vanillaPortalHandle) this.handlePortal(); // CraftBukkit - handled in postTick // Leaves - vanilla
++        // Leaves start - Carpet AMS: keep existing carts consistent with newly created carts
++        boolean experimental = useExperimentalMovement(this.level());
++        if (experimental != (this.behavior instanceof NewMinecartBehavior)) {
++            this.behavior = experimental ? new NewMinecartBehavior(this) : new OldMinecartBehavior(this);
++            if (!this.firstTick && this.behavior instanceof NewMinecartBehavior fresh) {
++                BlockPos rail = this.getCurrentBlockPosOrRailBelow();
++                BlockState state = this.level().getBlockState(rail);
++                this.setOnRails(BaseRailBlock.isRail(state));
++                fresh.adjustToRails(rail, state, true);
++            }
++        }
+         this.behavior.tick();
++        if (this.behavior instanceof NewMinecartBehavior modern && !this.level().enabledFeatures().contains(FeatureFlags.MINECART_IMPROVEMENTS)) {
++            modern.lerpSteps.clear(); // Non-experimental clients receive the ordinary movement packets.
++        }
++        // Leaves end - Carpet AMS
+         // CraftBukkit start
+         org.bukkit.World bworld = this.level().getWorld();
+         org.bukkit.Location from = new org.bukkit.Location(bworld, prevX, prevY, prevZ, prevYaw, prevPitch);
+@@ -671,7 +686,8 @@ public abstract class AbstractMinecart extends VehicleEntity {
+     }
+ 
+     public static boolean useExperimentalMovement(final Level level) {
+-        return level.enabledFeatures().contains(FeatureFlags.MINECART_IMPROVEMENTS);
++        return org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.experimentalMinecartEnabled
++            || level.enabledFeatures().contains(FeatureFlags.MINECART_IMPROVEMENTS); // Leaves - Carpet AMS
+     }
+ 
+     @Override
+diff --git a/net/minecraft/world/entity/vehicle/minecart/NewMinecartBehavior.java b/net/minecraft/world/entity/vehicle/minecart/NewMinecartBehavior.java
+index eacf2358d0eeb9a4b07181bb01e78e781c2d069d..bff0e001bd84095ea3befb218c56e064198f048c 100644
+--- a/net/minecraft/world/entity/vehicle/minecart/NewMinecartBehavior.java
++++ b/net/minecraft/world/entity/vehicle/minecart/NewMinecartBehavior.java
+@@ -490,7 +490,13 @@ public class NewMinecartBehavior extends MinecartBehavior {
+             return this.minecart.isInWater() ? maxSpeed / 2.0 : maxSpeed;
+         }
+         // CraftBukkit end
+-        return level.getGameRules().get(GameRules.MAX_MINECART_SPEED).intValue() * (this.minecart.isInWater() ? 0.5 : 1.0) / 20.0;
++        // Leaves start - Carpet AMS: preserve per-entity plugin limits, then override the world rule
++        int configured = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.experimentalMinecartSpeed;
++        Integer worldSpeed = level.getGameRules().rules.get(GameRules.MAX_MINECART_SPEED);
++        int speed = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.experimentalMinecartEnabled && configured >= 0
++            ? configured : worldSpeed == null ? GameRules.MAX_MINECART_SPEED.defaultValue() : worldSpeed;
++        return speed * (this.minecart.isInWater() ? 0.5 : 1.0) / 20.0;
++        // Leaves end - Carpet AMS
+     }
+ 
+     private boolean isDecending(final Vec3 movement, final RailShape shape) {
+diff --git a/net/minecraft/world/entity/vehicle/minecart/OldMinecartBehavior.java b/net/minecraft/world/entity/vehicle/minecart/OldMinecartBehavior.java
+index eece08119c52628d0918d90b595276210062b5ed..a5b296a650e9583dd0293a771068919647490015 100644
+--- a/net/minecraft/world/entity/vehicle/minecart/OldMinecartBehavior.java
++++ b/net/minecraft/world/entity/vehicle/minecart/OldMinecartBehavior.java
+@@ -358,7 +358,9 @@ public class OldMinecartBehavior extends MinecartBehavior {
+     @Override
+     public boolean pushAndPickupEntities() {
+         AABB hitbox = this.minecart.getBoundingBox().inflate(0.2F, 0.0, 0.2F);
+-        if (this.minecart.isRideable() && this.getDeltaMovement().horizontalDistanceSqr() >= 0.01) {
++        // Leaves - Carpet TIS: retain the exact vanilla threshold, including at the 0.1 boundary
++        double speed = Math.max(0.0, org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.minecartTakePassengerMinVelocity);
++        if (this.minecart.isRideable() && this.getDeltaMovement().horizontalDistanceSqr() >= (speed == 0.1 ? 0.01 : speed * speed)) {
+             List<Entity> entities = this.level().getEntities(this.minecart, hitbox, EntitySelector.pushableBy(this.minecart));
+             if (!entities.isEmpty()) {
+                 for (Entity entity : entities) {
+diff --git a/net/minecraft/world/item/MinecartItem.java b/net/minecraft/world/item/MinecartItem.java
+index f181fdd248d91317b82e4ef60e7cfe02be1546a8..874523e8aa52d47b0b00eb892bde65f0cd677b8d 100644
+--- a/net/minecraft/world/item/MinecartItem.java
++++ b/net/minecraft/world/item/MinecartItem.java
+@@ -29,9 +29,15 @@ public class MinecartItem extends Item {
+         Level level = context.getLevel();
+         BlockPos pos = context.getClickedPos();
+         BlockState blockState = level.getBlockState(pos);
+-        if (!blockState.is(BlockTags.RAILS)) {
+-            return InteractionResult.FAIL;
++        // Leaves start - Carpet TIS
++        boolean groundPlacement = !blockState.is(BlockTags.RAILS);
++        boolean ignoreCollision = groundPlacement && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.entityPlacementIgnoreCollision;
++        if (groundPlacement) {
++            if (!org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.minecartPlaceableOnGround) return InteractionResult.FAIL;
++            if (!blockState.canBeReplaced()) pos = pos.relative(context.getClickedFace());
++            if (!level.isInWorldBounds(pos) || !level.getWorldBorder().isWithinBounds(pos)) return InteractionResult.FAIL;
+         }
++        // Leaves end - Carpet TIS
+ 
+         ItemStack itemStack = context.getItemInHand();
+         RailShape shape = blockState.getBlock() instanceof BaseRailBlock
+@@ -50,7 +56,11 @@ public class MinecartItem extends Item {
+             return InteractionResult.FAIL;
+         }
+ 
+-        if (AbstractMinecart.useExperimentalMovement(level)) {
++        if (groundPlacement) {
++            if (context.getPlayer() != null) cart.setYRot(context.getPlayer().getYRot());
++            if (!ignoreCollision && !level.noCollision(cart, cart.getBoundingBox())) return InteractionResult.FAIL;
++        }
++        if (AbstractMinecart.useExperimentalMovement(level) && !ignoreCollision) {
+             for (Entity entity : level.getEntities(null, cart.getBoundingBox())) {
+                 if (entity instanceof AbstractMinecart) {
+                     return InteractionResult.FAIL;
+@@ -67,7 +77,8 @@ public class MinecartItem extends Item {
+             // CraftBukkit end
+             org.leavesmc.leaves.carpet.tis.TisLifetimeTracker.markSpawn(cart, "item");
+             if (!serverLevel.addFreshEntity(cart)) return InteractionResult.PASS; // CraftBukkit
+-            serverLevel.gameEvent(GameEvent.ENTITY_PLACE, pos, GameEvent.Context.of(context.getPlayer(), serverLevel.getBlockState(pos.below())));
++            serverLevel.gameEvent(GameEvent.ENTITY_PLACE, pos, groundPlacement ? GameEvent.Context.of(context.getPlayer())
++                : GameEvent.Context.of(context.getPlayer(), serverLevel.getBlockState(pos.below()))); // Leaves - Carpet TIS
+         }
+ 
+         itemStack.shrink(1);
+diff --git a/net/minecraft/world/level/gamerules/GameRules.java b/net/minecraft/world/level/gamerules/GameRules.java
+index 49801f8b037913de5896d4e31a1e36d7ce597875..c143c5f433699cbc5474221604d748b38699fd99 100644
+--- a/net/minecraft/world/level/gamerules/GameRules.java
++++ b/net/minecraft/world/level/gamerules/GameRules.java
+@@ -98,7 +98,8 @@ public class GameRules {
+ 
+     public GameRules(final FeatureFlagSet enabledFeatures, final GameRuleMap map) {
+         BuiltInRegistries.GAME_RULE.stream().forEach(gameRule -> {
+-            if (gameRule.isEnabled(enabledFeatures)) {
++            if (gameRule.isEnabled(enabledFeatures)
++                || gameRule == MAX_MINECART_SPEED && org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.experimentalMinecartEnabled) { // Leaves - Carpet AMS
+                 if (!map.has((GameRule<?>)gameRule)) {
+                     map.reset((GameRule<?>)gameRule);
+                 }

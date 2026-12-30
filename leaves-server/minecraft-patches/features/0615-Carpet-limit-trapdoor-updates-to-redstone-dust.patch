@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Tue, 29 Dec 2026 21:07:00 +0800
+Subject: [PATCH] Limit the TIS trapdoor rule to redstone dust
+
+Match Lophine 26.3 211e647, 0134, while retaining the Leaves and Org diode settings.
+
+diff --git a/net/minecraft/world/level/block/ComparatorBlock.java b/net/minecraft/world/level/block/ComparatorBlock.java
+index 39d0bf89575a6823c1bf9f0f42db1b13d2e9c028..a6da5617d0d0747189d7232025dfcea395ec2736 100644
+--- a/net/minecraft/world/level/block/ComparatorBlock.java
++++ b/net/minecraft/world/level/block/ComparatorBlock.java
+@@ -52,7 +52,7 @@
+         final BlockState neighbourState,
+         final RandomSource random
+     ) {
+-        if (directionToNeighbour == Direction.DOWN && (org.leavesmc.leaves.carpet.CarpetUpdateSuppression.ignoreUpwards()
++        if (directionToNeighbour == Direction.DOWN && (org.leavesmc.leaves.carpet.CarpetUpdateSuppression.ignoreDiodeSupportUpdate()
+             || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.redstoneDustRepeaterComparatorIgnoreUpwardsStateUpdate)) {
+             return state;
+         }
+diff --git a/net/minecraft/world/level/block/RepeaterBlock.java b/net/minecraft/world/level/block/RepeaterBlock.java
+index 8dc56c476e96d4d92d4e2afb7a30c56686872327..0beed50784fa17ce9972e365e68d16f2c1e74ead 100644
+--- a/net/minecraft/world/level/block/RepeaterBlock.java
++++ b/net/minecraft/world/level/block/RepeaterBlock.java
+@@ -68,7 +68,7 @@
+         final BlockState neighbourState,
+         final RandomSource random
+     ) {
+-        if (directionToNeighbour == Direction.DOWN && (org.leavesmc.leaves.carpet.CarpetUpdateSuppression.ignoreUpwards()
++        if (directionToNeighbour == Direction.DOWN && (org.leavesmc.leaves.carpet.CarpetUpdateSuppression.ignoreDiodeSupportUpdate()
+             || org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.redstoneDustRepeaterComparatorIgnoreUpwardsStateUpdate)) {
+             return state;
+         }
