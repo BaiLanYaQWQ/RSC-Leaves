@@ -35,11 +35,57 @@ class Client(Wire):
         marker = str(self.serial)
         self.send({'clientCommand': {'id': marker, 'command': command}})
         reply = read_tag(self.receive())['clientCommand']
-        assert reply['id'] == marker and (reply['return'] > 0) == ok, (command, reply)
+        assert reply['id'] == marker and (ok is None or (reply['return'] > 0) == ok), (command, reply)
         text = '\n'.join(reply.get('output', ()))
         assert all(term in text for term in contains), (command, contains, text)
-        print('OK' if ok else 'BLOCKED', command, reply['return'])
+        print('PROBE' if ok is None else 'OK' if ok else 'BLOCKED', command, reply['return'])
         return reply
+
+
+def dig(op):
+    def await_air(z):
+        until = time.monotonic() + 8
+        while time.monotonic() < until:
+            if op.run(f'execute if block 12 176 {z} air', None)['return'] > 0:
+                return
+            time.sleep(0.14)
+        raise AssertionError(('fake player did not finish mining', z))
+
+    op.run('fill 12 174 12 12 174 18 stone keep')
+    op.run('fill 12 176 15 12 176 16 stone keep')
+    op.run('player DigActor spawn at 12.5 175 12.5 facing 0 0 in minecraft:overworld in survival')
+    op.run('item replace entity DigActor weapon.mainhand with diamond_pickaxe')
+    op.run('player DigActor attack continuous')
+    await_air(16)
+    op.run('player DigActor stop')
+    op.run('execute if block 12 176 15 air')
+    op.run('execute if items entity DigActor weapon.mainhand minecraft:diamond_pickaxe[minecraft:damage=2]')
+    op.run('execute positioned 12 176 15 if entity @e[type=item,distance=..4,nbt={Item:{id:"minecraft:cobblestone"}}]')
+    op.run('setblock 12 176 15 obsidian')
+    op.run('player DigActor mine continuous')
+    time.sleep(0.35)
+    op.run('gamemode spectator DigActor')
+    op.run('execute if block 12 176 15 obsidian')
+    op.run('setblock 12 176 15 stone')
+    time.sleep(0.7)
+    op.run('execute if block 12 176 15 stone')
+    op.run('execute positioned 12.5 175 12.5 if entity @a[name=DigActor,gamemode=spectator,distance=..0.01]')
+    op.run('player DigActor stop')
+    op.command('fakePlayerTicksLikeRealPlayer true', 'fakePlayerTicksLikeRealPlayer', 'true')
+    op.run('gamemode survival DigActor')
+    op.run('player DigActor mine continuous')
+    await_air(15)
+    op.run('player DigActor stop')
+    op.run('execute if items entity DigActor weapon.mainhand minecraft:diamond_pickaxe[minecraft:damage=3]')
+    op.run('gamemode creative DigActor')
+    op.run('fill 12 176 15 12 176 16 stone')
+    op.run('player DigActor attack once')
+    await_air(15)
+    op.run('execute if block 12 176 16 stone')
+    op.run('execute if items entity DigActor weapon.mainhand minecraft:diamond_pickaxe[minecraft:damage=3]')
+    op.run('player DigActor kill')
+    op.command('fakePlayerTicksLikeRealPlayer false', 'fakePlayerTicksLikeRealPlayer', 'false')
+    print('PASS fake survival continuous attack and mine, item drops and durability, spectator abort and creative once')
 
 
 def exercise(op, guest):
@@ -171,6 +217,7 @@ def main():
         raise SystemExit('run verify.py --mode gameplay')
     op = Client(port)
     try:
+        dig(op)
         guest = Client(port, 'CarpetGuest')
         try:
             exercise(op, guest)

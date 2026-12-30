@@ -42,11 +42,13 @@ final class PhaseTwoPlayerSpawnTest implements Listener {
     private GameMode joinedMode;
     private boolean veto;
     private int modeEvents;
+    private boolean vetoSpectator;
 
     @EventHandler public void mode(PlayerGameModeChangeEvent event) {
         if (!event.getPlayer().getName().equals("P2Mode")) return;
         modeEvents++;
-        if (event.getNewGameMode() == GameMode.ADVENTURE) event.setCancelled(true);
+        if (event.getNewGameMode() == GameMode.ADVENTURE
+            || vetoSpectator && event.getNewGameMode() == GameMode.SPECTATOR) event.setCancelled(true);
     }
 
     static void run() throws Exception {
@@ -176,7 +178,15 @@ final class PhaseTwoPlayerSpawnTest implements Listener {
         check(bot.interact(player, InteractionHand.MAIN_HAND, Vec3.ZERO) == InteractionResult.SUCCESS
             && player.containerMenu != player.inventoryMenu && player.containerMenu.stillValid(player), "open survival inventory");
         var opened = player.containerMenu;
-        check(bot.setGameMode(GameType.SPECTATOR) && modeEvents == 2 && bot.isSpectator()
+        var movement = new Vec3(0.125, -0.0784, 0.25);
+        bot.setDeltaMovement(movement);
+        vetoSpectator = true;
+        check(!bot.setGameMode(GameType.SPECTATOR) && modeEvents == 2 && bot.gameMode() == GameType.SURVIVAL
+            && bot.getDeltaMovement().equals(movement) && !bot.getAbilities().flying && opened.stillValid(player),
+            "vetoed spectator transition changed movement or inventory");
+        vetoSpectator = false;
+        check(bot.setGameMode(GameType.SPECTATOR) && modeEvents == 3 && bot.isSpectator()
+            && bot.getDeltaMovement().equals(movement.multiply(1.0, 0.0, 1.0))
             && bot.getAbilities().flying && !bot.getAbilities().mayBuild, "live spectator switch");
         check(!opened.stillValid(player), "survival inventory still usable after switching to spectator");
         player.closeContainer();
@@ -184,9 +194,9 @@ final class PhaseTwoPlayerSpawnTest implements Listener {
         check(bot.noPhysics && !bot.onGround() && bot.isInvisible(),
             "spectator noPhysics=" + bot.noPhysics + ", ground=" + bot.onGround() + ", invisible=" + bot.isInvisible());
         reject(ordinary, "P2Mode use");
-        check(bot.setGameMode(GameType.CREATIVE) && modeEvents == 3 && bot.getAbilities().instabuild
+        check(bot.setGameMode(GameType.CREATIVE) && modeEvents == 4 && bot.getAbilities().instabuild
             && bot.gameMode.getPreviousGameModeForPlayer() == GameType.SPECTATOR, "live creative switch");
-        check(bot.setGameMode(GameType.SURVIVAL) && modeEvents == 4 && !bot.getAbilities().flying
+        check(bot.setGameMode(GameType.SURVIVAL) && modeEvents == 5 && !bot.getAbilities().flying
             && !bot.getAbilities().invulnerable && !bot.getAbilities().instabuild, "return to survival");
         bot.doTick();
         check(!bot.noPhysics && !bot.isInvisible(), "survival collision and visibility");

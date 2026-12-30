@@ -247,6 +247,17 @@ public class ServerBot extends ServerPlayer {
         }
 
         @Override
+        protected void setGameModeForPlayer(GameType mode, @Nullable GameType previous) {
+            super.setGameModeForPlayer(mode, previous);
+            if (mode == GameType.SPECTATOR && previous != GameType.SPECTATOR) {
+                // A grounded player still has negative Y velocity after travel. Without a client
+                // position correction a flying bot drifts into the floor, then falls on returning.
+                this.player.setDeltaMovement(this.player.getDeltaMovement().multiply(1.0, 0.0, 1.0));
+                this.player.resetFallDistance();
+            }
+        }
+
+        @Override
         public boolean destroyBlock(BlockPos pos) {
             return this.level.mayInteract(this.player, pos) && super.destroyBlock(pos);
         }
