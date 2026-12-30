@@ -352,6 +352,11 @@ anticheat:
                         print(line, flush=True)
                 self.client('compat_rule_status')
                 self.client('compat_rule_commands')
+                self.client('compat_rule_sessions')
+                self.process.wait(timeout=65)  # Confirmed second player /stop must stop this test server.
+                require(self.check_log().count('CarpetTester issued server command: /minecraft:stop') == 2,
+                        'Expected an initial stop request and a second confirmation')
+                print('PASS confirmed player stop and clean shutdown', flush=True)
             return
         if self.case == 'rules':
             self.write('rule-test-only', 'disposable')
