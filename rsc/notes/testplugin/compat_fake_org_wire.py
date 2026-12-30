@@ -15,10 +15,10 @@ try:
     try:
         if os.getenv("COMPAT_ORG_PERMISSION_FIXTURE"):
             check("customCommandPermissionLevel list", "playerAction: 3", "playerManager: 1", "playerNoNetherPortalTeleport: 4")
-            check('customCommandPermissionLevel remove "carpet:playernonetherportalteleport"', "playerNoNetherPortalTeleport")
-        check('customCommandPermissionLevel set "carpet:pa" 2', "playerAction")
+            check('customCommandPermissionLevel remove "carpet:playernonetherportalteleport"', "playerNoNetherPortalTeleport", after_save=True)
+        check('customCommandPermissionLevel set "carpet:pa" 2', "playerAction", after_save=True)
         check("customCommandPermissionLevel list", "playerAction: 2")
-        check('customCommandPermissionLevel remove "minecraft:playerAction"', "playerAction")
+        check('customCommandPermissionLevel remove "minecraft:playerAction"', "playerAction", after_save=True)
         assert b"playerAction: " not in check("customCommandPermissionLevel list")
         check('customCommandPermissionLevel set "carpet:customCommandPermissionLevel" 0', "cannot modify")
     finally:

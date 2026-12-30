@@ -54,18 +54,24 @@ def send_command(mc, text):
     mc["send"](mc["ids"]["SERVERBOUND_CHAT_COMMAND"], mc["string"](text))
 
 
-def check(text, *expected):
+def check(text, *expected, after_save=False):
     send_command(op, text)
     sentinel = "shadow-end-" + str(time.monotonic_ns())
     send_command(op, 'tellraw @s "' + sentinel + '"')
     messages = bytearray()
+    marker = False
     until = time.monotonic() + 8
     while time.monotonic() < until:
         key, data = packet(op)
         if key == op["ids"]["CLIENTBOUND_SYSTEM_CHAT"]:
             if sentinel.encode() in data:
+                marker = True
+            else:
+                messages += data
+            # AMS acknowledges a permission edit only after the asynchronous save.
+            # Wait for its response as well as the marker, without repeating the edit.
+            if marker and (not after_save or all(part.encode() in messages for part in expected)):
                 break
-            messages += data
         if key == op["ids"]["CLIENTBOUND_DISCONNECT"]:
             raise AssertionError((text, data[:200]))
     else:
