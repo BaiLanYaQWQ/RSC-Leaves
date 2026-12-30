@@ -258,9 +258,10 @@ simulation-distance=3
         self.serial += 1
         title = '-'.join((script, *argv))
         env = {k: v for k, v in os.environ.items() if not k.startswith(('CARPET_TEST_', 'COMPAT_', 'SCARPET_TEST_'))}
-        env.update(overrides, PYTHONDONTWRITEBYTECODE='1', CARPET_TEST_HIDDEN='1' if self.case in ('hidden', 'aliases') else '0')
+        env.update(overrides, PYTHONDONTWRITEBYTECODE='1', CARPET_TEST_HIDDEN='1' if self.case in ('hidden', 'aliases', 'rules') else '0')
         output = run_logged([sys.executable, '-B', '-u', TEST / (script + '.py'), str(self.port), *argv],
-                            self.work / f'{self.serial:02}-{title}.log', cwd=self.work, env=env)
+                            self.work / f'{self.serial:02}-{title}.log', cwd=self.work, env=env,
+                            timeout=420 if script == 'compat_rule_sweep' else 120)
         require('PASS' in output, f'{title} did not report success')
         self.check_log()
         print(f'PASS {title}', flush=True)
@@ -279,7 +280,7 @@ simulation-distance=3
   protocol:
     leaves-carpet-support: true
     leaves-carpet-full-scarpet: """ + ('false' if self.case == 'legacy' else 'true') + '\n')
-        if self.case == 'hidden':
+        if self.case in ('hidden', 'rules'):
             self.write('config/carpetorgaddition/carpet-org-addition.json', '{"enableHiddenFunction":true}\n')
         self.write('config/paper-world-defaults.yml', """_version: 31
 anticheat:
@@ -340,6 +341,12 @@ anticheat:
             with self.boot('water', ['-Dcarpet.test.stringFarm=true']):
                 self.wait_for('[STRING] PASS twin waterlogged trapdoors', timeout=60)
                 print(next(line for line in self.check_log().splitlines() if '[STRING] PASS' in line), flush=True)
+            return
+        if self.case == 'rules':
+            self.write('rule-test-only', 'disposable')
+            for stage in ('roundtrip', 'loaded', 'restored'):
+                with self.boot(stage):
+                    self.client('compat_rule_sweep', stage)
             return
         if self.case == 'owner':
             with self.boot('events'):
@@ -523,7 +530,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--jar', type=Path, default=BUNDLE, help='built Leaves bundler jar')
     parser.add_argument('--eula-file', type=Path, required=True, help='existing accepted test server eula.txt')
-    parser.add_argument('--mode', choices=['full', 'legacy', 'hidden', 'owner', 'bots', 'string', 'storage', 'clip', 'all'], default='full')
+    parser.add_argument('--mode', choices=['full', 'legacy', 'hidden', 'owner', 'bots', 'rules', 'string', 'storage', 'clip', 'all'], default='full')
     parser.add_argument('--clip', type=Path, help='built Leavesclip for --mode clip or --mode all')
     parser.add_argument('--mojang-server', type=Path, help='local Mojang 26.3 jar (default: paperweight cache)')
     parser.add_argument('--keep', action='store_true', help='keep the private temporary worlds and all logs on success')
@@ -536,11 +543,11 @@ def main():
     root = Path(tempfile.mkdtemp(prefix='rsc-leaves-check-'))
     print(f'Sandbox {root}', flush=True)
     try:
-        modes = ['full', 'legacy', 'hidden', 'owner', 'bots', 'string', 'storage', 'clip'] if args.mode == 'all' else [args.mode]
+        modes = ['full', 'legacy', 'hidden', 'owner', 'bots', 'rules', 'string', 'storage', 'clip'] if args.mode == 'all' else [args.mode]
         run_logged([sys.executable, '-B', TEST / 'check_languages.py'], root / 'translations.log', cwd=REPO)
         run_logged([sys.executable, '-B', RSC / 'check_reference.py', '--jar', args.jar], root / 'bundle-api.log', cwd=REPO)
         print('PASS bundled plugin API references and language files', flush=True)
-        if modes not in (['owner'], ['clip']):
+        if modes not in (['owner'], ['rules'], ['clip']):
             compile_probes(root, args.jar)
         for case in modes:
             if case == 'clip':
