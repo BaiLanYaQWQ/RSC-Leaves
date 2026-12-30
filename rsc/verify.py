@@ -351,6 +351,7 @@ anticheat:
                     if '[ACTIONS] PASS' in line:
                         print(line, flush=True)
                 self.client('compat_rule_status')
+                self.client('compat_rule_commands')
             return
         if self.case == 'rules':
             self.write('rule-test-only', 'disposable')

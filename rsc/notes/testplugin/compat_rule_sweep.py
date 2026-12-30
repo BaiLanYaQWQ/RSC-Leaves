@@ -94,8 +94,8 @@ def saved(path):
 
 
 class Wire:
-    def __init__(self, port):
-        sys.argv[1:] = [str(port), 'CarpetTester', '_compat_helpers']
+    def __init__(self, port, account='CarpetTester'):
+        sys.argv[1:] = [str(port), account, '_compat_helpers']
         self.mc = runpy.run_path(str(Path(__file__).with_name('batch2wire.py')))
         self.ids = self.mc['ids']
         self.serial = 0
