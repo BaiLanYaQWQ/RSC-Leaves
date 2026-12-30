@@ -173,8 +173,13 @@ final class PhaseTwoPlayerSpawnTest implements Listener {
         check(!changed && modeEvents == 1 && bot.gameMode() == GameType.SURVIVAL && bot.getAbilities().mayBuild,
             "Bukkit veto changed=" + changed + ", events=" + modeEvents + ", mode=" + bot.gameMode()
                 + ", canBuild=" + bot.getAbilities().mayBuild + ", name=" + bot.getBukkitEntity().getName());
+        check(bot.interact(player, InteractionHand.MAIN_HAND, Vec3.ZERO) == InteractionResult.SUCCESS
+            && player.containerMenu != player.inventoryMenu && player.containerMenu.stillValid(player), "open survival inventory");
+        var opened = player.containerMenu;
         check(bot.setGameMode(GameType.SPECTATOR) && modeEvents == 2 && bot.isSpectator()
             && bot.getAbilities().flying && !bot.getAbilities().mayBuild, "live spectator switch");
+        check(!opened.stillValid(player), "survival inventory still usable after switching to spectator");
+        player.closeContainer();
         bot.doTick();
         check(bot.noPhysics && !bot.onGround() && bot.isInvisible(),
             "spectator noPhysics=" + bot.noPhysics + ", ground=" + bot.onGround() + ", invisible=" + bot.isInvisible());

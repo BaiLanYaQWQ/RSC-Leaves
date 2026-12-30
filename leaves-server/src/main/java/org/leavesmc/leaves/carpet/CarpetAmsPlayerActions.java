@@ -327,17 +327,23 @@ public final class CarpetAmsPlayerActions {
         else player.startRiding(nearest, true, true);
     }
 
-    private static void swap(ServerPlayer player) {
+    public static boolean swap(ServerPlayer player) {
+        if (player.isSpectator()) return false;
         var beforeMain = player.getMainHandItem();
         var beforeOff = player.getOffhandItem();
+        int selected = player.getInventory().getSelectedSlot();
         var main = CraftItemStack.asBukkitCopy(beforeOff);
         var off = CraftItemStack.asBukkitCopy(beforeMain);
         var event = new PlayerSwapHandItemsEvent(player.getBukkitEntity(), main.clone(), off.clone());
-        if (!event.callEvent() || !connected(player) || player.getMainHandItem() != beforeMain || player.getOffhandItem() != beforeOff) return;
+        if (!event.callEvent() || player.isSpectator() || player.isDeadOrDying() || player.isRemoved()
+                || (player instanceof ServerBot bot ? !bot.isCarpetBot() || bot.hasDisconnected() : !connected(player))
+                || player.getInventory().getSelectedSlot() != selected
+                || player.getMainHandItem() != beforeMain || player.getOffhandItem() != beforeOff) return false;
         player.setItemInHand(InteractionHand.MAIN_HAND, main.equals(event.getMainHandItem()) ? beforeOff : CraftItemStack.asNMSCopy(event.getMainHandItem()));
         player.setItemInHand(InteractionHand.OFF_HAND, off.equals(event.getOffHandItem()) ? beforeMain : CraftItemStack.asNMSCopy(event.getOffHandItem()));
         player.stopUsingItem();
         player.detectEquipmentUpdates();
+        return true;
     }
 
     private static void drop(ServerPlayer player, int selected, boolean stack) {

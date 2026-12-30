@@ -135,7 +135,7 @@ public abstract class AbstractBotAction<E extends AbstractBotAction<E>> {
             if (event.getResult() == BotActionExecuteEvent.Result.SOFT_CANCEL) {
                 this.tickToNext = this.getDoIntervalTick();
                 return;
-            } else if (event.getResult() == BotActionExecuteEvent.Result.HARD_CANCEL) {
+            } else if (event.getResult() == BotActionExecuteEvent.Result.HARD_CANCEL || this.blockedBySpectatorMode(bot)) {
                 if (this.numberRemaining > 0) {
                     this.numberRemaining--;
                 }
@@ -172,6 +172,12 @@ public abstract class AbstractBotAction<E extends AbstractBotAction<E>> {
         } else {
             this.tickToNext--;
         }
+    }
+
+    // Spectators consume scheduled clicks without interacting. Movement and camera controls remain active.
+    private boolean blockedBySpectatorMode(ServerBot bot) {
+        return bot.isCarpetBot() && bot.isSpectator() && !(this instanceof ServerMoveAction)
+            && !(this instanceof ServerLookAction) && !(this instanceof ServerRotationAction) && !(this instanceof ServerSneakAction);
     }
 
     @NotNull

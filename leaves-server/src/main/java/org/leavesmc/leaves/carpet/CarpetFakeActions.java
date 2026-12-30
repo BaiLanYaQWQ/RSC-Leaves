@@ -248,7 +248,8 @@ public final class CarpetFakeActions {
     }
 
     private boolean live(AbstractContainerMenu menu) {
-        return !bot.isRemoved() && !bot.isDeadOrDying() && (menu == bot.inventoryMenu || bot.containerMenu == menu);
+        return !bot.isRemoved() && !bot.isDeadOrDying() && !bot.isSpectator()
+            && (menu == bot.inventoryMenu || bot.containerMenu == menu && menu.stillValid(bot));
     }
 
     private void click(AbstractContainerMenu menu, int slot, int button, ContainerInput type) {

@@ -231,7 +231,7 @@ public class BotInventoryContainer extends Inventory {
 
     @Override
     public boolean stillValid(@Nonnull Player player) {
-        if (this.player.isRemoved() || (this.original.player instanceof ServerBot bot && bot.isCarpetBot() && !bot.canOpenInventory())) {
+        if (this.player.isRemoved() || (this.original.player instanceof ServerBot bot && bot.isCarpetBot() && !bot.canViewCarpetInventory(player))) {
             return false;
         }
         return !(player.distanceToSqr(this.player) > 64.0);
@@ -251,6 +251,7 @@ public class BotInventoryContainer extends Inventory {
         if (!(this.original.player instanceof ServerBot bot) || !(clicker instanceof ServerPlayer serverPlayer)) {
             return false;
         }
+        if (bot.isCarpetBot() && !this.stillValid(clicker)) return false;
 
         CommandSender sender = serverPlayer.getBukkitEntity();
 

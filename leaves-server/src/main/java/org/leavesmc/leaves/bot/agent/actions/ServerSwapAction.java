@@ -15,6 +15,7 @@ public class ServerSwapAction extends AbstractBotAction<ServerSwapAction> {
 
     @Override
     public boolean doTick(@NotNull ServerBot bot) {
+        if (bot.isCarpetBot()) return org.leavesmc.leaves.carpet.CarpetAmsPlayerActions.swap(bot);
         ItemStack mainHandItem = bot.getMainHandItem();
         ItemStack offHandItem = bot.getOffhandItem();
         bot.setItemInHand(InteractionHand.MAIN_HAND, offHandItem);

@@ -11,6 +11,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.animal.cow.Cow;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.inventory.ChestMenu;
@@ -23,6 +24,7 @@ import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.trading.ItemCost;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
@@ -98,6 +100,7 @@ final class CompatFakeActionTest {
             check(command("empty apple") == 1, "empty command");
             actor.carpetActions.tick();
             check(chest.isEmpty() && actor.containerMenu == actor.inventoryMenu, "empty container");
+            invalidMenuAndSpectator();
             trade();
             for (var text : List.of("craft four minecraft:oak_planks", "craft nine iron_ingot",
                     "craft inventory oak_log air air air", "trade 1", "trade 2 void_trade",
@@ -148,6 +151,69 @@ final class CompatFakeActionTest {
     private int countOutput() {
         return actor.level().getEntitiesOfClass(ItemEntity.class, actor.getBoundingBox().inflate(2),
             item -> item.getItem().is(Items.OAK_PLANKS)).stream().mapToInt(item -> item.getItem().getCount()).sum();
+    }
+
+    private void invalidMenuAndSpectator() throws Exception {
+        var chest = new SimpleContainer(27) {
+            @Override public boolean stillValid(net.minecraft.world.entity.player.Player player) {
+                return player.distanceToSqr(7, 224, 7) <= 64;
+            }
+        };
+        var origin = actor.position();
+        var cow = new Cow(EntityTypes.COW, server.overworld());
+        var veto = new Veto();
+        Bukkit.getPluginManager().registerEvents(veto, JavaPlugin.getProvidingPlugin(getClass()));
+        try {
+            actor.getInventory().clearContent();
+            actor.openMenu(new SimpleMenuProvider((id, inventory, ignored) -> ChestMenu.threeRows(id, inventory, chest), Component.literal("range")));
+            check(actor.containerMenu instanceof ChestMenu && actor.containerMenu.stillValid(actor), "open nearby chest");
+            actor.getInventory().setItem(10, new ItemStack(Items.APPLE, 5));
+            actor.snapTo(origin.add(16, 0, 0));
+            check(!actor.containerMenu.stillValid(actor) && command("fill apple false true") == 1, "out-of-range chest");
+            actor.carpetActions.tick();
+            actor.tick();
+            boolean closed = chest.isEmpty() && actor.getInventory().getItem(10).getCount() == 5
+                && actor.containerMenu == actor.inventoryMenu;
+            actor.carpetActions.stop();
+            actor.closeContainer();
+            actor.snapTo(origin.x, origin.y, origin.z, 0.0F, 20.0F);
+            cow.snapTo(origin.add(0, 0, 2));
+            check(server.overworld().addFreshEntity(cow), "spawn target");
+            actor.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+            actor.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.APPLE));
+            var dispatcher = server.getCommands().getDispatcher();
+            var source = server.createCommandSourceStack().withSuppressedOutput();
+            check(dispatcher.execute("player CFWorker attack continuous", source) == 1
+                && dispatcher.execute("player CFWorker swapHands once", source) == 1, "queue before mode change");
+            check(actor.setGameMode(GameType.SPECTATOR) && actor.getEntityHitResult() != null
+                && actor.getEntityHitResult().getEntity() == cow, "spectator target");
+            float health = cow.getHealth();
+            actor.tick();
+            actor.networkTick();
+            boolean safe = health == cow.getHealth() && actor.getMainHandItem().is(Items.IRON_SWORD);
+            check(closed && safe, "out-of-range menu closed=" + closed + ", spectator damage=" + (health - cow.getHealth())
+                + ", main=" + actor.getMainHandItem());
+            check(actor.setGameMode(GameType.SURVIVAL), "resume survival");
+            actor.tick();
+            actor.networkTick();
+            check(cow.getHealth() < health && veto.swaps == 0 && actor.getMainHandItem().is(Items.IRON_SWORD),
+                "continuous attack resumes but skipped swap does not replay");
+            actor.stopCarpetActions();
+            check(dispatcher.execute("player CFWorker swapHands once", source) == 1, "schedule vetoed swap");
+            actor.tick();
+            actor.networkTick();
+            check(veto.swaps == 1 && actor.getMainHandItem().is(Items.IRON_SWORD)
+                && actor.getOffhandItem().is(Items.APPLE), "plugin veto of survival hand swap");
+        } finally {
+            HandlerList.unregisterAll(veto);
+            actor.stopCarpetActions();
+            actor.carpetActions.stop();
+            actor.closeContainer();
+            actor.setGameMode(GameType.SURVIVAL);
+            actor.snapTo(origin);
+            actor.getInventory().clearContent();
+            cow.discard();
+        }
     }
 
     private void trade() throws Exception {
@@ -204,6 +270,14 @@ final class CompatFakeActionTest {
     private static final class Veto implements Listener {
         boolean cancelInteract = true, cancelPlace = true, cancelHarvest = true;
         int interactions;
+        int swaps;
+
+        @EventHandler public void swap(org.bukkit.event.player.PlayerSwapHandItemsEvent event) {
+            if (event.getPlayer().getName().equals("CFWorker")) {
+                swaps++;
+                event.setCancelled(true);
+            }
+        }
 
         @EventHandler public void interact(PlayerInteractEvent event) {
             if (event.getPlayer().getName().equals("CFWorker")) {

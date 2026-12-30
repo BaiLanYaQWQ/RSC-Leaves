@@ -137,6 +137,13 @@ public class ServerBot extends ServerPlayer {
         return this.carpet ? !this.isCarpetShadow() && FakePlayerCompatConfig.openFakePlayerInventory : LeavesConfig.modify.fakeplayer.canOpenInventory;
     }
 
+    // The menu grants access to the action buttons as well as the items.
+    boolean canViewCarpetInventory(Player viewer) {
+        return this.canOpenInventory() && viewer instanceof ServerPlayer player && !(player instanceof ServerBot)
+            && !player.isSpectator() && !player.isRemoved() && !this.isRemoved() && player.level() == this.level()
+            && (this.gameMode().isSurvival() || Commands.LEVEL_GAMEMASTERS.check(player.permissions()));
+    }
+
     public boolean isResident() {
         return this.carpet ? !this.isCarpetShadow() && FakePlayerCompatConfig.fakePlayerResident : LeavesConfig.modify.fakeplayer.canResident;
     }
@@ -585,13 +592,10 @@ public class ServerBot extends ServerPlayer {
     public @NotNull InteractionResult interact(@NotNull Player player, @NotNull InteractionHand hand, @NotNull net.minecraft.world.phys.Vec3 location) {
         if (this.canOpenInventory()) {
             if (player instanceof ServerPlayer player1 && player.getMainHandItem().isEmpty()) {
-                // Opening the inventory also grants use of its action buttons.
-                if (this.carpet && !this.gameMode().isSurvival() && !Commands.LEVEL_GAMEMASTERS.check(player1.permissions())) {
-                    return InteractionResult.FAIL;
-                }
+                if (this.carpet && !this.canViewCarpetInventory(player1)) return InteractionResult.FAIL;
                 BotInventoryOpenEvent event = new BotInventoryOpenEvent(this.getBukkitEntity(), player1.getBukkitEntity());
                 getServer().server.getPluginManager().callEvent(event);
-                if (!event.isCancelled()) {
+                if (!event.isCancelled() && (!this.carpet || this.canViewCarpetInventory(player1))) {
                     player.openMenu(new SimpleMenuProvider((i, inventory, p) -> ChestMenu.sixRows(i, inventory, this.container), this.getDisplayName()));
                     return InteractionResult.SUCCESS;
                 }
@@ -1031,9 +1035,14 @@ public class ServerBot extends ServerPlayer {
                 try (var phase = TisMicroTiming.active()
                         ? TisMicroTiming.phase(this.level(), "async_task", "action_pack/" + this.getScoreboardName()) : TisMicroTiming.noop()) {
                     if (this.isRemoved()) return;
+                    // Uncontrolled bots bypass ServerPlayer.tick's menu validity check.
+                    if (this.containerMenu != this.inventoryMenu && !this.containerMenu.stillValid(this)) {
+                        this.closeContainer(org.bukkit.event.inventory.InventoryCloseEvent.Reason.CANT_USE);
+                        if (this.isRemoved()) return;
+                    }
                     this.carpetActions.tick();
                     if (this.isRemoved()) return;
-                    if (!this.carpetActions.fishing()) this.carpetSupplies.tickFishing(this);
+                    if (!this.isSpectator() && !this.carpetActions.fishing()) this.carpetSupplies.tickFishing(this);
                     // Plugin callbacks may issue a replacement command. New actions start next tick.
                     if (this.actions.isEmpty()) return;
                     for (var action : List.copyOf(this.actions)) {
