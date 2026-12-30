@@ -70,6 +70,8 @@ final class CompatCounterTisTest implements Listener {
     private BlockPos tntSource;
     private boolean cancelVibration;
     private int vibrations;
+    private BlockPos sensorAt;
+    private boolean cancelGameEvent, shortRadius;
 
     CompatCounterTisTest(CompatCounterTest test) {
         level = test.level;
@@ -112,6 +114,7 @@ final class CompatCounterTisTest implements Listener {
             commands();
             pistons();
             vibrations();
+            sensorRange();
             fluids(player);
             explosions(player);
         } finally {
@@ -290,13 +293,14 @@ final class CompatCounterTisTest implements Listener {
     }
 
     @EventHandler public void vibration(BlockReceiveGameEvent event) {
-        if (event.getBlock().equals(org.bukkit.craftbukkit.block.CraftBlock.at(level, pos))) {
+        if (sensorAt != null && event.getBlock().equals(org.bukkit.craftbukkit.block.CraftBlock.at(level, sensorAt))) {
             vibrations++;
             if (cancelVibration) event.setCancelled(true);
         }
     }
 
     private void vibrations() throws Exception {
+        sensorAt = pos;
         var origin = pos.east();
         var context = GameEvent.Context.of(Blocks.STONE.defaultBlockState());
         try {
@@ -340,6 +344,88 @@ final class CompatCounterTisTest implements Listener {
             rules.set("soundSuppressionSimulator", false);
             rules.set("amsUpdateSuppressionCrashFix", "false");
             clear();
+        }
+    }
+
+    @EventHandler public void radius(org.bukkit.event.world.GenericGameEvent event) {
+        if (cancelGameEvent) event.setCancelled(true);
+        if (shortRadius) event.setRadius(1);
+    }
+
+    private void pulse(BlockPos source, int expected, boolean queued, String label) {
+        var sensor = level.getBlockEntity(sensorAt) instanceof SculkSensorBlockEntity receiver ? receiver : null;
+        var selector = sensor == null ? null : sensor.getVibrationData().getSelectionStrategy();
+        if (selector != null) selector.startOver();
+        vibrations = 0;
+        level.gameEvent(GameEvent.STEP, source, GameEvent.Context.of(Blocks.STONE.defaultBlockState()));
+        boolean selected = selector != null && selector.chosenCandidate(level.getGameTime() + 1).isPresent();
+        check(vibrations == expected && queued == selected, label + " receives=" + vibrations + " queued=" + selected);
+        if (selector != null) selector.startOver();
+    }
+
+    private void sensorRange() throws Exception {
+        sensorAt = pos.east(32);
+        level.getChunkAt(sensorAt);
+        var middle = pos.east(16);
+        check(level.isEmptyBlock(sensorAt) && level.isEmptyBlock(sensorAt.below()) && level.isEmptyBlock(middle),
+            "occupied sensor range fixture");
+        try {
+            rules.set("sculkSensorRange", 8);
+            put(sensorAt.below(), Blocks.STONE);
+            put(sensorAt, Blocks.SCULK_SENSOR);
+            pulse(pos, 0, false, "native event box");
+            rules.set("sculkSensorRange", 32);
+            pulse(pos, 1, true, "STEP exactly 32 blocks across two chunks");
+            pulse(pos.west(), 0, false, "STEP beyond configured radius");
+            put(middle, Blocks.WOOL.pick(net.minecraft.world.item.DyeColor.WHITE));
+            pulse(pos, 1, false, "wool blocks the long vibration");
+            put(middle, Blocks.AIR);
+            pulse(sensorAt.west(), 1, true, "native range must deliver once");
+            cancelGameEvent = true;
+            pulse(pos, 0, false, "GenericGameEvent cancellation");
+            cancelGameEvent = false;
+            shortRadius = true;
+            pulse(pos, 0, false, "Bukkit event radius override");
+            shortRadius = false;
+            cancelVibration = true;
+            pulse(pos, 1, false, "BlockReceiveGameEvent cancellation at range");
+            cancelVibration = false;
+            rules.set("sculkSensorRange", 8);
+            pulse(pos, 0, false, "hot reset to native radius");
+            var override = (SculkSensorBlockEntity) level.getBlockEntity(sensorAt);
+            override.rangeOverride = 12;
+            pulse(sensorAt.west(12), 1, true, "Paper listener range retained");
+            pulse(sensorAt.west(13), 0, false, "Paper listener range boundary");
+            override.rangeOverride = null;
+            rules.set("sculkSensorRange", 32);
+            put(sensorAt, Blocks.CALIBRATED_SCULK_SENSOR);
+            pulse(pos, 0, false, "calibrated sensor keeps native range");
+            put(sensorAt, Blocks.SCULK_SENSOR);
+            pulse(pos, 1, true, "replacement receiver registered once");
+            // The chunk unload path marks its block entities removed without unregistering each listener.
+            var sensor = (SculkSensorBlockEntity) level.getBlockEntity(sensorAt);
+            sensor.setRemoved();
+            pulse(pos, 0, false, "removed chunk receiver");
+            put(sensorAt, Blocks.STONE);
+            pulse(pos, 0, false, "non-sensor replacement");
+            put(sensorAt, Blocks.SCULK_SENSOR);
+            pulse(pos, 1, true, "receiver re-registered");
+
+            // Load only the emitting endpoint. Neither dispatch nor the wool ray may bridge a gap.
+            var distant = sensorAt.east(1024);
+            level.getChunkAt(distant);
+            var gap = sensorAt.east(512);
+            check(!level.hasChunkAt(gap), "distant sensor fixture needs an unloaded midpoint");
+            rules.set("sculkSensorRange", 1024);
+            pulse(distant, 1, false, "unloaded section blocks long vibration");
+            check(!level.hasChunkAt(gap), "distant vibration loaded an intermediate chunk");
+        } finally {
+            cancelVibration = cancelGameEvent = shortRadius = false;
+            put(middle, Blocks.AIR);
+            put(sensorAt, Blocks.AIR);
+            put(sensorAt.below(), Blocks.AIR);
+            rules.set("sculkSensorRange", 8);
+            sensorAt = null;
         }
     }
 

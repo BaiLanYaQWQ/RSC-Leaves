@@ -1,0 +1,101 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Wed, 30 Dec 2026 17:20:26 +0800
+Subject: [PATCH] Carpet deliver long range sculk vibrations
+
+Honor sculkSensorRange beyond the vanilla game event section bounds.
+Use loaded sensor registrations only, preserve plugin vetoes and the normal
+listener pipeline, and stop distant rays at missing chunks.
+
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 95070239dbf048cfe0544c7dfcf10f963cc6bc43..d9987d1f25b81e7e2f682030bf77a2c3acf98371 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -221,6 +221,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+     private EnvironmentAttributeSystem environmentAttributes;
+     // Paper - rewrite chunk system
+     private final GameEventDispatcher gameEventDispatcher;
++    public final org.leavesmc.leaves.carpet.CarpetSensorRange carpetSensors = new org.leavesmc.leaves.carpet.CarpetSensorRange();
+     public boolean noSave;
+     private final SleepStatus sleepStatus;
+     private int emptyTime;
+diff --git a/net/minecraft/world/level/block/entity/SculkSensorBlockEntity.java b/net/minecraft/world/level/block/entity/SculkSensorBlockEntity.java
+index a38ce9f3ce628b3cf30487baed3a7c51b0c196a6..8228f870ef1ea3d2c9b872559674b69207ebc22d 100644
+--- a/net/minecraft/world/level/block/entity/SculkSensorBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/SculkSensorBlockEntity.java
+@@ -70,6 +70,13 @@ public class SculkSensorBlockEntity extends BlockEntity implements GameEventList
+         return this.vibrationUser;
+     }
+ 
++    @Override
++    public void setRemoved() {
++        // Includes bulk chunk unloads and same-position replacements.
++        if (this.getLevel() instanceof ServerLevel world) world.carpetSensors.remove(this);
++        super.setRemoved();
++    }
++
+     public boolean carpetSimulatesSoundSuppression(final ServerLevel level) {
+         return org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.soundSuppressionSimulator
+             && level.getBlockState(this.getBlockPos().below()).is(net.minecraft.world.level.block.Blocks.LAPIS_ORE);
+diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
+index 13f2a4ce4f61acc161983c03bba577c7add8c5a5..1a0d233e704fd3f9180e301e31919c50104621af 100644
+--- a/net/minecraft/world/level/chunk/LevelChunk.java
++++ b/net/minecraft/world/level/chunk/LevelChunk.java
+@@ -933,6 +933,9 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+             GameEventListener listener = entityBlock.getListener(level, blockEntity);
+             if (listener != null) {
+                 this.getListenerRegistry(SectionPos.blockToSectionCoord(blockEntity.getBlockPos().getY())).register(listener);
++                if (blockEntity instanceof net.minecraft.world.level.block.entity.SculkSensorBlockEntity sensor) {
++                    level.carpetSensors.register(sensor);
++                }
+             }
+         }
+     }
+diff --git a/net/minecraft/world/level/gameevent/GameEventDispatcher.java b/net/minecraft/world/level/gameevent/GameEventDispatcher.java
+index f8c4b24e603abb85c804cccec2c34c47f2670aba..e68e3e37adba2292113ad21f0c1fcbe1856fe5d0 100644
+--- a/net/minecraft/world/level/gameevent/GameEventDispatcher.java
++++ b/net/minecraft/world/level/gameevent/GameEventDispatcher.java
+@@ -58,6 +58,13 @@ public class GameEventDispatcher {
+             }
+         }
+ 
++        // Vanilla visits a box of sections bounded by the event's notification radius, even
++        // when a sensor advertises a larger radius. Respect plugins that changed this event's reach.
++        int sensorRange = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.sculkSensorRange;
++        if (sensorRange > radius && radius == gameEvent.value().notificationRadius()) {
++            applicable |= this.level.carpetSensors.visitExtra(this.level, center, radius, sensorRange, visitListeners);
++        }
++
+         if (!toHandleByDistance.isEmpty()) {
+             this.handleGameEventMessagesInQueue(toHandleByDistance);
+         }
+diff --git a/net/minecraft/world/level/gameevent/vibrations/VibrationSystem.java b/net/minecraft/world/level/gameevent/vibrations/VibrationSystem.java
+index b1da4e45a10e11676949f572bf54b255f6c00f03..2d3f53698181bac80fb081750f154e097b042368 100644
+--- a/net/minecraft/world/level/gameevent/vibrations/VibrationSystem.java
++++ b/net/minecraft/world/level/gameevent/vibrations/VibrationSystem.java
+@@ -273,13 +273,23 @@ public interface VibrationSystem {
+             return (float)Math.sqrt(origin.distSqr(dest));
+         }
+ 
+-        private static boolean isOccluded(final Level level, final Vec3 origin, final Vec3 dest) {
++        private boolean isOccluded(final Level level, final Vec3 origin, final Vec3 dest) {
++            boolean extended = org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig.sculkSensorRange > 8
++                && this.system instanceof net.minecraft.world.level.block.entity.SculkSensorBlockEntity sensor
++                && sensor.getType() == net.minecraft.world.level.block.entity.BlockEntityTypes.SCULK_SENSOR;
+             Vec3 from = new Vec3(Mth.floor(origin.x) + 0.5, Mth.floor(origin.y) + 0.5, Mth.floor(origin.z) + 0.5);
+             Vec3 to = new Vec3(Mth.floor(dest.x) + 0.5, Mth.floor(dest.y) + 0.5, Mth.floor(dest.z) + 0.5);
+ 
+             for (Direction direction : Direction.values()) {
+                 Vec3 nudgedSource = from.relative(direction, 1.0E-5F);
+-                if (level.isBlockInLine(new ClipBlockStateContext(nudgedSource, to, state -> state.is(BlockTags.OCCLUDES_VIBRATION_SIGNALS))).getType()
++                if (extended) {
++                    // Distant emitters and receivers can have unloaded chunks between them.
++                    boolean blocked = net.minecraft.world.level.BlockGetter.traverseBlocks(nudgedSource, to, level, (world, at) -> {
++                        var state = world.getBlockStateIfLoaded(at);
++                        return state == null || state.is(BlockTags.OCCLUDES_VIBRATION_SIGNALS) ? Boolean.TRUE : null;
++                    }, world -> Boolean.FALSE);
++                    if (!blocked) return false;
++                } else if (level.isBlockInLine(new ClipBlockStateContext(nudgedSource, to, state -> state.is(BlockTags.OCCLUDES_VIBRATION_SIGNALS))).getType()
+                     != HitResult.Type.BLOCK) {
+                     return false;
+                 }
