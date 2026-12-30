@@ -90,7 +90,7 @@ __on_player_disconnects(p, reason) -> global_leaves += 1;
             counts(attempt, attempt)
     finally:
         app.unlink()
-        issue('script unload rsc_session')
+        op['chat']('script unload rsc_session', 'Removed rsc_session app')
     print('PASS two real joins/leaves and no synthetic Scarpet logins, re-registration or HI after reload')
 
 
@@ -163,7 +163,7 @@ __command() -> (global_used += 1; 'session-allowed');
         print('PASS Scarpet app checks commands again after permission changes and a guest reconnect')
     finally:
         app.unlink()
-        issue('script unload rsc_session')
+        op['chat']('script unload rsc_session', 'Removed rsc_session app')
 
 op = connect('CarpetTester')
 try:

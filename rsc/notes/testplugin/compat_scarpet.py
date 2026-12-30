@@ -84,7 +84,7 @@ def fixture(handlers, exercise):
         exercise()
     finally:
         app.unlink()
-        issue('script unload rsc_events')
+        chat('script unload rsc_events', 'Removed rsc_events app')
         issue('item replace entity @s weapon.mainhand with air')
         send(ids['SERVERBOUND_SET_CARRIED_ITEM'], struct.pack('>h', 0))
         for y in range(219, 222):
