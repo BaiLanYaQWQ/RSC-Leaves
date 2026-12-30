@@ -828,7 +828,10 @@ public class ServerBot extends ServerPlayer {
         }
         var killer = this.carpet ? this.getKillCredit() : null;
         boolean keep = CarpetBotInventoryStore.keepOnDeath(this, damageSource);
-        if (getServer().getBotList().removeBot(this, BotRemoveEvent.RemoveReason.DEATH, null, keep, false)) {
+        BotList bots = getServer().getBotList();
+        boolean removed = this.carpet ? bots.removeForCarpetDeath(this, damageSource)
+            : bots.removeBot(this, BotRemoveEvent.RemoveReason.DEATH, null, keep, false);
+        if (removed) {
             if (this.carpet) {
                 // Both bot events and the inventory checkpoint can veto death. Score it only once accepted.
                 this.level().getCraftServer().getScoreboardManager().forAllObjectives(ObjectiveCriteria.DEATH_COUNT, this, ScoreAccess::increment);
@@ -993,17 +996,20 @@ public class ServerBot extends ServerPlayer {
         return ProjectileUtil.getEntityHitResult(entity, vec3, viewEnd, aABB, EntitySelector.CAN_BE_PICKED, d1);
     }
 
-    void dropCarpetDeathLoot() {
+    void dropCarpetDeathLoot(@Nullable DamageSource source) {
         // BotList has committed the inventory save. Detach all slots before firing drop callbacks.
         var loot = this.getInventory().getContents();
         this.getInventory().clearContent();
-        if (GeneralCompatConfig.headHunter) {
+        var killer = CarpetMobDrops.headKiller(this.level(), source);
+        if (killer != null || GeneralCompatConfig.headHunter) {
+            if (killer != null) killer.droppedSkulls = true;
             ItemEntity head = this.spawnAtLocation(this.level(), CarpetMobDrops.playerHead(this));
             if (head != null && GeneralCompatConfig.playerDropsNotDespawning) head.setUnlimitedLifetime();
         }
         for (ItemStack item : loot) {
             if (item.isEmpty() || EnchantmentHelper.has(item, EnchantmentEffectComponents.PREVENT_EQUIPMENT_DROP)) continue;
-            ItemEntity drop = this.drop(item, false, net.minecraft.util.Prediction.SERVER_ONLY, true, true, null);
+            // Like ServerPlayer death loot, this is not a player throw. Cancellation would return it to a retired inventory.
+            ItemEntity drop = this.drop(item, false, net.minecraft.util.Prediction.SERVER_ONLY, true, false, null);
             if (drop != null && GeneralCompatConfig.playerDropsNotDespawning) drop.setUnlimitedLifetime();
         }
         this.detectEquipmentUpdates();

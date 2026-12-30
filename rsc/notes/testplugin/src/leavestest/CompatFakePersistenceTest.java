@@ -114,6 +114,7 @@ final class CompatFakePersistenceTest implements Listener {
             check(drops.size() == 1 && drops.getFirst().getItem().getCount() == 5, "single death drop");
             drops.forEach(ItemEntity::discard);
             actor = checkDeathLoot(owner, actor);
+            actor = checkChargedCreeper(owner, actor);
             rules.set("fakePlayerResident", true);
             rules.set("fakePlayerReloadAction", true);
             rules.set("commandPlayerActionPerTick", "true");
@@ -146,6 +147,43 @@ final class CompatFakePersistenceTest implements Listener {
             rules.set("headHunter", false);
             rules.set("playerDropsNotDespawning", false);
             rules.set("commandPlayer", "ops");
+        }
+    }
+
+    private ServerBot checkChargedCreeper(ServerPlayer owner, ServerBot actor) throws Exception {
+        var level = actor.level();
+        var creeper = new net.minecraft.world.entity.monster.Creeper(net.minecraft.world.entity.EntityTypes.CREEPER, level);
+        creeper.setPos(actor.position());
+        creeper.setPowered(true);
+        var source = level.damageSources().explosion(creeper, creeper);
+        var area = actor.getBoundingBox().inflate(2);
+        var id = actor.getUUID();
+        var game = level.getGameRules();
+        boolean drops = game.get(net.minecraft.world.level.gamerules.GameRules.MOB_DROPS);
+        try {
+            rules.set("playerDropHead", true);
+            game.set(net.minecraft.world.level.gamerules.GameRules.MOB_DROPS, true, null);
+            vetoRemoval = true;
+            actor.die(source);
+            vetoRemoval = false;
+            check(!creeper.droppedSkulls && bots.getBotByName(NAME) == actor
+                && level.getEntitiesOfClass(ItemEntity.class, area).isEmpty(), "vetoed charged creeper loot");
+            actor.die(source);
+            var loot = level.getEntitiesOfClass(ItemEntity.class, area);
+            check(creeper.droppedSkulls && loot.size() == 1, "charged creeper head count");
+            var head = loot.getFirst().getItem();
+            var profile = head.get(DataComponents.PROFILE);
+            check(head.is(Items.PLAYER_HEAD) && profile != null && id.equals(profile.partialProfile().id()), "charged head owner");
+            loot.forEach(ItemEntity::discard);
+            actor = spawn(owner);
+            actor.die(source);
+            check(level.getEntitiesOfClass(ItemEntity.class, area).isEmpty(), "second head on same explosion");
+            return spawn(owner);
+        } finally {
+            vetoRemoval = false;
+            rules.set("playerDropHead", false);
+            game.set(net.minecraft.world.level.gamerules.GameRules.MOB_DROPS, drops, null);
+            level.getEntitiesOfClass(ItemEntity.class, area).forEach(ItemEntity::discard);
         }
     }
 

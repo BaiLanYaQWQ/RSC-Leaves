@@ -20,6 +20,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.npc.villager.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
@@ -406,13 +407,17 @@ public class BotList {
     }
 
     public boolean removeBot(@NotNull ServerBot bot, @NotNull BotRemoveEvent.RemoveReason reason, @Nullable CommandSender remover, boolean save, boolean resume) {
-        if (!bot.isCarpetBot()) return removeTrackedBot(bot, reason, remover, save, resume, false);
-        return removeCarpetBot(bot, reason, remover, save, resume, false);
+        if (!bot.isCarpetBot()) return removeTrackedBot(bot, reason, remover, save, resume, false, null);
+        return removeCarpetBot(bot, reason, remover, save, resume, false, null);
+    }
+
+    boolean removeForCarpetDeath(ServerBot bot, DamageSource source, boolean keep) {
+        return removeCarpetBot(bot, BotRemoveEvent.RemoveReason.DEATH, null, keep, false, false, source);
     }
 
     public boolean removeForCarpetRelogin(@NotNull ServerBot bot, @NotNull CommandSender requester) {
         return bot.isCarpetBot() && !bot.isCarpetShadow()
-            && removeCarpetBot(bot, BotRemoveEvent.RemoveReason.COMMAND, requester, true, false, true);
+            && removeCarpetBot(bot, BotRemoveEvent.RemoveReason.COMMAND, requester, true, false, true, null);
     }
 
     /** A cancelled or failed return must release only the old identity, never a new occupant. */
@@ -428,17 +433,17 @@ public class BotList {
     }
 
     private boolean removeCarpetBot(ServerBot bot, BotRemoveEvent.RemoveReason reason, @Nullable CommandSender remover,
-                                    boolean save, boolean resume, boolean relogin) {
+                                    boolean save, boolean resume, boolean relogin, @Nullable DamageSource deathSource) {
         if (this.botsByUUID.get(bot.getUUID()) != bot || !this.removingCarpetBots.add(bot.getUUID())) return false;
         try {
-            return removeTrackedBot(bot, reason, remover, save, resume, relogin);
+            return removeTrackedBot(bot, reason, remover, save, resume, relogin, deathSource);
         } finally {
             this.removingCarpetBots.remove(bot.getUUID());
         }
     }
 
     private boolean removeTrackedBot(ServerBot bot, BotRemoveEvent.RemoveReason reason, @Nullable CommandSender remover,
-                                     boolean save, boolean resume, boolean relogin) {
+                                     boolean save, boolean resume, boolean relogin, @Nullable DamageSource deathSource) {
         BotRemoveEvent event = new BotRemoveEvent(bot.getBukkitEntity(), reason, remover, relogin ? null : PaperAdventure.asAdventure(Component.translatable("multiplayer.player.left", bot.getDisplayName())).style(Style.style(NamedTextColor.YELLOW)), save);
         this.server.server.getPluginManager().callEvent(event);
 
@@ -492,7 +497,7 @@ public class BotList {
         if (bot.isCarpetShadow() ? shadowDrops : !event.shouldSave()) {
             bot.dropExperience();
             if (bot.isCarpetBot() && reason == BotRemoveEvent.RemoveReason.DEATH) {
-                bot.dropCarpetDeathLoot();
+                bot.dropCarpetDeathLoot(deathSource);
             } else {
                 bot.dropAll(true);
             }
