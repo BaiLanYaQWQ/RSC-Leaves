@@ -65,6 +65,10 @@ final class CarpetRuleObservers {
         if (previous.containsKey("blockHardnessSyncProtocol") || previous.containsKey("commandCustomBlockHardness")) {
             org.leavesmc.leaves.protocol.AmsNetworkProtocol.syncHardness();
         }
+        if (previous.containsKey("allowListingFakePlayers") || previous.containsKey("pingPlayerListLimit")
+                || previous.containsKey("customMOTD")) {
+            MinecraftServer.getServer().invalidateStatus();
+        }
         CarpetServerProtocol.broadcast(updates);
         if (previous.containsKey("viewDistance") || previous.containsKey("simulationDistance")) {
             for (var level : MinecraftServer.getServer().getAllLevels()) {

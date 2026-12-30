@@ -343,6 +343,7 @@ public class BotList {
         if (bot.isCarpetBot()) {
             this.carpetIdentity.refresh(this.bots);
             this.carpetIdentity.join(bot);
+            if (GeneralCompatConfig.allowListingFakePlayers) this.server.invalidateStatus();
         }
         if (bot.isCarpetBot() && !bot.isCarpetShadow() && GeneralCompatConfig.fakePlayerSpawnNoKnockback) {
             bot.setDeltaMovement(Vec3.ZERO);
@@ -527,6 +528,7 @@ public class BotList {
 
         bot.level().removePlayerImmediately(bot, Entity.RemovalReason.UNLOADED_WITH_PLAYER);
         this.bots.remove(bot);
+        if (bot.isCarpetBot() && GeneralCompatConfig.allowListingFakePlayers) this.server.invalidateStatus();
         this.botsByLowerName.remove(bot.getScoreboardName().toLowerCase(Locale.ROOT));
 
         UUID uuid = bot.getUUID();
