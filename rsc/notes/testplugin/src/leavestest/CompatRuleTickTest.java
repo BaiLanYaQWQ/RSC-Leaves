@@ -7,6 +7,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.block.RedstoneLampBlock;
+import net.minecraft.world.level.block.entity.SculkSensorBlockEntity;
+import net.minecraft.world.level.gameevent.GameEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -18,6 +20,9 @@ import org.leavesmc.leaves.carpet.CarpetRuleChanges;
 /** Check event counts and world state over real server ticks in a disposable forced chunk. */
 final class CompatRuleTickTest extends BukkitRunnable implements Listener {
     private static final BlockPos ORIGIN = new BlockPos(96, 96, 96);
+    private static final BlockPos STEP = new BlockPos(328, 115, 328);
+    private static final BlockPos SENSOR = STEP.east(32);
+    private SculkSensorBlockEntity previous;
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
     private final ServerLevel level;
     private int events;
@@ -81,8 +86,55 @@ final class CompatRuleTickTest extends BukkitRunnable implements Listener {
         step++;
     }
 
+    private void pulse(SculkSensorBlockEntity sensor, boolean expected) {
+        var selection = sensor.getVibrationData().getSelectionStrategy();
+        selection.startOver();
+        level.gameEvent(GameEvent.STEP, STEP, GameEvent.Context.of(Blocks.STONE.defaultBlockState()));
+        check(selection.chosenCandidate(level.getGameTime() + 1).isPresent() == expected, "sensor delivery expected=" + expected);
+        selection.startOver();
+    }
+
+    private void unload() {
+        CarpetRuleChanges.changeFromApi("sculkSensorRange", "32", false);
+        level.getChunkAt(STEP);
+        level.getChunkAt(STEP.east(16));
+        level.getChunkAt(SENSOR);
+        level.setBlock(SENSOR.below(), Blocks.STONE.defaultBlockState(), FLAGS);
+        level.setBlock(SENSOR, Blocks.SCULK_SENSOR.defaultBlockState(), FLAGS);
+        previous = (SculkSensorBlockEntity) level.getBlockEntity(SENSOR);
+        check(previous != null, "missing initial listener");
+        pulse(previous, true);
+        level.getWorld().unloadChunk(SENSOR.getX() >> 4, SENSOR.getZ() >> 4, true);
+        step++;
+        elapsed = 0;
+    }
+
+    private void reload() {
+        check(elapsed++ < 500, "sensor unload timeout");
+        if (level.hasChunkAt(SENSOR) || !previous.isRemoved()) return;
+        pulse(previous, false);
+        check(!level.hasChunkAt(SENSOR), "event loaded a removed sensor chunk");
+        level.getChunkAt(STEP);
+        level.getChunkAt(STEP.east(16));
+        level.getChunkAt(SENSOR);
+        var current = (SculkSensorBlockEntity) level.getBlockEntity(SENSOR);
+        check(current != null && current != previous && !current.isRemoved(), "sensor was not deserialized");
+        pulse(current, true);
+        check(previous.getVibrationData().getSelectionStrategy().chosenCandidate(level.getGameTime() + 1).isEmpty(),
+            "old sensor received after reload");
+        level.setBlock(SENSOR, Blocks.AIR.defaultBlockState(), FLAGS);
+        level.setBlock(SENSOR.below(), Blocks.AIR.defaultBlockState(), FLAGS);
+        Bukkit.getLogger().info("[ACTIONS] PASS long-range sensor before unload, inactive while unloaded and restored on reload");
+        close();
+        Bukkit.getLogger().info("[ACTIONS] PASS all interactions");
+    }
+
     @Override public void run() {
         try {
+            if (step == 4) {
+                reload();
+                return;
+            }
             check(++elapsed < 120, "lamp ticks timeout stage=" + step + " lit=" + last);
             if (step == 0) {
                 if (!level.isPositionEntityTicking(ORIGIN)) return;
@@ -105,8 +157,7 @@ final class CompatRuleTickTest extends BukkitRunnable implements Listener {
             else if (step == 2) lamps(65536);
             else {
                 Bukkit.getLogger().info("[ACTIONS] PASS tileTickLimit 1/2/default drained six scheduled lamps in 6/3/1 active ticks");
-                close();
-                Bukkit.getLogger().info("[ACTIONS] PASS all interactions");
+                unload();
             }
         } catch (RuntimeException | AssertionError failure) {
             close();
@@ -116,6 +167,7 @@ final class CompatRuleTickTest extends BukkitRunnable implements Listener {
 
     private void close() {
         cancel();
+        CarpetRuleChanges.changeFromApi("sculkSensorRange", null, false);
         CarpetRuleChanges.changeFromApi("tileTickLimit", null, false);
         for (int i = 0; i < 6; i++) level.setBlock(ORIGIN.east(i * 2), Blocks.AIR.defaultBlockState(), FLAGS);
         if (!forced) level.getWorld().setChunkForceLoaded(6, 6, false);
