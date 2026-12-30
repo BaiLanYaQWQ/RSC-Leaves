@@ -344,7 +344,9 @@ anticheat:
         if self.case == 'owner':
             with self.boot('events'):
                 self.client('compat_counter_events')
-                self.client('compat_counter_owner', '--observers')
+                self.client('compat_counter_owner', '--observers', '--checkpoint')
+            with self.boot('permissions'):
+                self.client('compat_counter_owner', '--resume')
             return
         install_plugin(self.directory)
         with self.boot('probes', probes=True):

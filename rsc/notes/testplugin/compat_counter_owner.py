@@ -15,7 +15,10 @@ from pathlib import Path
 from carpet_wire import read_tag
 
 port = int(sys.argv[1])
-observers = "--observers" in sys.argv[2:]
+options = sys.argv[2:]
+observers = '--observers' in options
+resume = '--resume' in options
+initial = '4' if resume else 'ops'
 world = Path('.verify')
 rule = 'carpetCommandPermissionLevel'
 ace = 'commandScriptACE'
@@ -35,7 +38,7 @@ def saved(key=rule):
     return line.group(1).strip().strip("'\"")
 
 
-if saved() != 'ops' or saved(ace) != 'ops' or 'carpetAlwaysSetDefault: false' not in config.read_text():
+if saved() != initial or saved(ace) != 'ops' or 'carpetAlwaysSetDefault: false' not in config.read_text():
     raise SystemExit('start from the default permission rule and temporary protocol edits')
 
 
@@ -49,7 +52,7 @@ class Client:
         self.messages = []
         self.send('hello', {'420': 'owner-probe'})
         tags = self.packet('Rules')
-        assert any(item['Rule'] == rule and item['Value'] == 'ops' for item in tags.values())
+        assert any(item['Rule'] == rule and item['Value'] == initial for item in tags.values())
 
     def send(self, channel, fields):
         utf = self.mc['utf']
@@ -131,10 +134,20 @@ def verify_observers(owner, deputy, guest):
 
 def main():
     clients = []
+    checkpoint = False
     try:
         for name in ('RuleOwner', 'RuleDeputy', 'RuleGuest'):
             clients.append(Client(name))
         owner, deputy, guest = clients
+        if resume:
+            owner.query('4', '4')
+            deputy.command(rule, False)
+            guest.command(rule, False)
+            owner.command('removeDefault ' + rule)
+            owner.query('ops', 'ops')
+            deputy.query('ops', 'ops')
+            print('PASS clicked permission survived restart, owner-only access and default restoration')
+            return
         owner.query('ops', 'ops')
         deputy.query('ops', 'ops')
         owner.query('ops', 'ops', ace)
@@ -189,16 +202,21 @@ def main():
         owner.query('ops', 'ops')
         if observers:
             verify_observers(owner, deputy, guest)
-        owner.mc['chat']('carpet ' + rule + ' 4', rule)
+        click = owner.mc['change_offer'](rule, '4')
+        owner.query('4', 'ops')
+        deputy.command(rule, False)
+        owner.mc['chat'](click, rule)
         owner.query('4', '4')
-        print('PASS owner-only normal command, temporary clientCommand, both defaults, carpet:rule, delegated sources and level 2/guest rejection')
+        checkpoint = '--checkpoint' in options
+        print('PASS owner-only temporary chat, permanent button, clientCommand, defaults, carpet:rule and delegated sources')
     finally:
         try:
             if clients:
                 clients[0].command('removeDefault ' + ace)
                 clients[0].query('ops', 'ops', ace)
-                clients[0].command('removeDefault ' + rule)
-                clients[0].query('ops', 'ops')
+                if not checkpoint:
+                    clients[0].command('removeDefault ' + rule)
+                    clients[0].query('ops', 'ops')
         finally:
             for client in clients:
                 client.close()
