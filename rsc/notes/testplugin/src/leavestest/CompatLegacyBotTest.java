@@ -56,7 +56,9 @@ public final class CompatLegacyBotTest extends JavaPlugin {
             } catch (Exception | AssertionError failure) {
                 getLogger().log(java.util.logging.Level.SEVERE, "FAILED legacy bot " + pass, failure);
             } finally {
-                Bukkit.shutdown();
+                // Finish synchronous fixture saves on a running server. Paper uses a one-second
+                // shutdown watchdog budget measured from the start of the current tick.
+                Bukkit.getScheduler().runTask(this, Bukkit::shutdown);
             }
         }, 7L);
     }

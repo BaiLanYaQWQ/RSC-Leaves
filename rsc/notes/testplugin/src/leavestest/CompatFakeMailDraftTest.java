@@ -82,7 +82,9 @@ public final class CompatFakeMailDraftTest extends JavaPlugin implements Listene
             } finally {
                 PhaseTwoPlayer.remove(from);
                 PhaseTwoPlayer.remove(to);
-                Bukkit.shutdown();
+                // Finish synchronous fixture saves on a running server. Paper uses a one-second
+                // shutdown watchdog budget measured from the start of the current tick.
+                Bukkit.getScheduler().runTask(this, Bukkit::shutdown);
             }
         }, 7L);
     }
