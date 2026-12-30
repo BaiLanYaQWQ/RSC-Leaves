@@ -86,7 +86,7 @@ public final class CompatRuleGameplayTest extends JavaPlugin implements Listener
             PhaseTwoPlayer.remove(player);
         }
         if (failures.getSuppressed().length != 0) throw failures;
-        getLogger().info("[ACTIONS] PASS all interactions");
+        new CompatRuleTickTest(level).start(this);
     }
 
     private void rule(String name, Object value) {
