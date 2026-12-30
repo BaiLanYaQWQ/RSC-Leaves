@@ -34,31 +34,33 @@ import java.util.stream.Collectors;
  * A class used to save scarpet app store scripts to disk
  */
 public class AppStoreManager {
-    /**
-     * A local copy of the scarpet repo's file structure, to avoid multiple queries to github.com while typing out the
-     * {@code /script download} command and getting the suggestions.
-     */
-    private static StoreNode APP_STORE_ROOT = StoreNode.folder(null, "");
-    private static long storeErrorTime = 0;
+    // Suggestions run asynchronously. Publish a whole tree at once so old lookups can
+    // neither query a replacement repository nor mark it unavailable after a failure.
+    private static volatile StoreNode APP_STORE_ROOT =
+        new StoreNode("https://api.github.com/repos/gnembon/scarpet/contents/programs/");
 
-    /**
-     * This is the base link to the scarpet app repo from the github api.
-     */
-    private static String scarpetRepoLink = "https://api.github.com/repos/gnembon/scarpet/contents/programs/";
+    private static final class Repository {
+        final @Nullable String link;
+        volatile long errorTime;
+
+        Repository(@Nullable String link) {
+            this.link = link;
+        }
+    }
 
     public static void setScarpetRepoLink(@Nullable String link) {
-        APP_STORE_ROOT = AppStoreManager.StoreNode.folder(null, "");
-        scarpetRepoLink = link;
+        APP_STORE_ROOT = new StoreNode(link);
     }
 
     public static boolean enabled() {
-        return scarpetRepoLink != null;
+        return APP_STORE_ROOT.repository.link != null;
     }
 
     private record AppInfo(String name, String url, StoreNode source) {
     }
 
     public static class StoreNode {
+        private final Repository repository;
         public String name;
         public @Nullable StoreNode parent;
         public Map<String, StoreNode> children;
@@ -94,30 +96,40 @@ public class AppStoreManager {
         }
 
         private StringBuilder createPrePath() {
-            return this == APP_STORE_ROOT ? new StringBuilder() : parent.createPrePath().append(pathElement());
+            return parent == null ? new StringBuilder() : parent.createPrePath().append(pathElement());
+        }
+
+        private StoreNode(@Nullable String link) {
+            repository = new Repository(link);
+            name = "";
+            children = new HashMap<>();
         }
 
         private StoreNode(@Nullable StoreNode parent, String name) {
+            this.repository = (parent == null ? APP_STORE_ROOT : parent).repository;
             this.parent = parent;
             this.name = name;
             this.sealed = false;
         }
 
         public synchronized void fillChildren(@Nullable CommandSourceStack source) throws IOException {
+            if (repository != APP_STORE_ROOT.repository) {
+                throw new IOException("Scarpet app repository changed");
+            }
+            if (repository.link == null) {
+                throw new IOException("Accessing scarpet app repo is disabled");
+            }
             if (sealed) {
                 return;
             }
-            if (!enabled()) {
-                throw new IOException("Accessing scarpet app repo is disabled");
-            }
-            if (System.currentTimeMillis() - storeErrorTime < 30000) {
+            if (System.currentTimeMillis() - repository.errorTime < 30000) {
                 if (source != null) {
                     Carpet.Messenger_message(source, "di App store is not available yet");
                 }
                 return;
             }
 
-            String queryPath = scarpetRepoLink + getPath();
+            String queryPath = repository.link + getPath();
             String response;
             try {
                 response = IOUtils.toString(new URL(queryPath), StandardCharsets.UTF_8);
@@ -125,7 +137,7 @@ public class AppStoreManager {
                 if (source != null) {
                     Carpet.Messenger_message(source, "r Scarpet app store is not available at the moment, try in a minute");
                 }
-                storeErrorTime = System.currentTimeMillis();
+                repository.errorTime = System.currentTimeMillis();
                 // Not sealing to allow retrying
                 throw new IOException("Problems fetching " + queryPath, e);
             }
@@ -196,8 +208,20 @@ public class AppStoreManager {
      * @return A pair of the current valid path, as well as the set of all the file/directory names at the end of that path
      */
     public static List<String> suggestionsFromPath(String currentPath, CommandSourceStack source) throws IOException {
+        StoreNode root = APP_STORE_ROOT;
+        if (root.repository.link == null) return List.of();
+        try {
+            List<String> matches = suggestionsFromPath(root, currentPath, source);
+            return root == APP_STORE_ROOT ? matches : List.of();
+        } catch (IOException error) {
+            if (root != APP_STORE_ROOT) return List.of();
+            throw error;
+        }
+    }
+
+    private static List<String> suggestionsFromPath(StoreNode root, String currentPath, CommandSourceStack source) throws IOException {
         String[] path = currentPath.split("/");
-        StoreNode appKiosk = APP_STORE_ROOT;
+        StoreNode appKiosk = root;
         for (String pathElement : path) {
             if (appKiosk.cannotContinueFor(pathElement, source)) {
                 break;
@@ -206,7 +230,7 @@ public class AppStoreManager {
         }
         List<String> filteredSuggestions = appKiosk.createPathSuggestions(source).stream().filter(s -> s.startsWith(currentPath)).toList();
         if (filteredSuggestions.size() == 1 && !appKiosk.isLeaf()) {
-            return suggestionsFromPath(filteredSuggestions.get(0), source); // Start suggesting directory contents
+            return suggestionsFromPath(root, filteredSuggestions.get(0), source); // Start suggesting directory contents
         }
         return filteredSuggestions;
     }

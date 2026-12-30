@@ -1,5 +1,7 @@
 package leavestest;
 
+import carpet.script.utils.AppStoreManager;
+import carpet.script.utils.AppStoreManager.StoreNode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -77,7 +79,7 @@ public final class CompatRuleGameplayTest extends JavaPlugin implements Listener
                     entities::enchantments, entities::taming, entities::villagers, entities::peaceful, entities::beacon,
                     entities::trident, drops::players, drops::elytra, drops::sheep, drops::piglin, drops::dragons,
                     dragons::walls, dragons::spikes, dragons::fights, packets::run, spawning::run,
-                    diagnostics::run, effects::run, updates::run,
+                    diagnostics::run, effects::run, updates::run, this::appStore,
                     travel::boat, travel::eggs, travel::leash, travel::endPortal, this::portals)) {
                 try {
                     player.setGameMode(GameType.SURVIVAL);
@@ -98,6 +100,53 @@ public final class CompatRuleGameplayTest extends JavaPlugin implements Listener
         }
         if (failures.getSuppressed().length != 0) throw failures;
         new CompatRuleTickTest(level).start(this);
+    }
+
+    private void appStore() {
+        var source = level.getServer().createCommandSourceStack();
+        try {
+            var field = AppStoreManager.class.getDeclaredField("APP_STORE_ROOT");
+            field.setAccessible(true);
+            rule("scriptsAppStore", "rsc/fixture/contents/a");
+            var first = (StoreNode) field.get(null);
+            check(AppStoreManager.enabled(), "custom store disabled");
+            // Seed a sealed local tree. Never query a remote store or download code.
+            first.sealed = true;
+            var folder = StoreNode.folder(first, "tools");
+            first.children.put("tools", folder);
+            folder.sealed = true;
+            for (var name : List.of("demo.sc", "library.scl")) {
+                folder.children.put(name, StoreNode.scriptFile(folder, name, "local-test"));
+            }
+            check(AppStoreManager.suggestionsFromPath("tools/", source).equals(List.of("tools/demo.sc")),
+                "missing app or library returned as app");
+            // Change the setting between selecting the root and reading its subfolder.
+            // Alternate the same operations deterministically without blocking the server thread.
+            first.children = new java.util.HashMap<>(first.children) {
+                @Override public StoreNode get(Object name) {
+                    rule("scriptsAppStore", "none");
+                    return super.get(name);
+                }
+            };
+            check(AppStoreManager.suggestionsFromPath("tools/", source).isEmpty(), "stale completion after switch");
+            check(!AppStoreManager.enabled(), "disabled store not applied");
+            check(folder.getPath().equals("tools/"), "old path lost on switch");
+            check(AppStoreManager.suggestionsFromPath("tools/", source).isEmpty(), "disabled store suggestions");
+            rule("scriptsAppStore", "rsc/fixture/contents/b");
+            var second = (StoreNode) field.get(null);
+            check(second != first && AppStoreManager.enabled() && second.children.isEmpty(), "old store cache leaked");
+            second.sealed = true;
+            check(AppStoreManager.suggestionsFromPath("tools/", source).isEmpty(), "old app in new suggestions");
+            try {
+                folder.getValue("demo.sc", source);
+                throw new AssertionError("stale store allowed dependency lookup");
+            } catch (java.io.IOException expected) {
+                check(expected.getMessage().contains("changed"), "stale lookup: " + expected);
+            }
+        } catch (ReflectiveOperationException | java.io.IOException failure) {
+            throw new AssertionError(failure);
+        }
+        getLogger().info("[ACTIONS] PASS Scarpet store suggestions, disable and replacement with isolated cached trees");
     }
 
     private void rule(String name, Object value) {
