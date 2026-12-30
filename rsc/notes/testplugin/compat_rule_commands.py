@@ -114,6 +114,53 @@ def exercise(op, guest):
     op.run('execute unless entity @e[name=CreativeActor]')
     print('PASS mannequin summon permissions and creative /kill immunity on a real /player actor')
 
+    def gated(key, command, initial='false', enabled='true'):
+        guest.run(command, False)
+        setting(key, enabled)
+        result = guest.run(command)
+        setting(key, initial)
+        guest.run(command, False)
+        return result
+
+    draw = 'draw ball 9 25 9 2 minecraft:lapis_block'
+    gated('commandDraw', draw, 'ops')
+    op.run('execute if block 9 25 9 minecraft:lapis_block')
+    op.run('execute if block 10 25 9 minecraft:lapis_block')
+    op.run('execute if block 12 25 9 minecraft:air')
+    setting('commandInfo', 'ops')
+    guest.run('info block 9 25 9', False)
+    setting('commandInfo', 'true')
+    guest.run('info block 9 25 9')
+    setting('commandProfile', 'ops')
+    guest.run('profile health 20', False)
+    setting('commandProfile', 'true')
+    guest.run('profile health 20')
+    print('PASS commandDraw world changes and revocation, commandInfo and commandProfile')
+
+    gated('commandGetPlayerSkull', 'getPlayerSkull CarpetTester 3')
+    heads = op.run('clear CarpetGuest minecraft:player_head 0')
+    assert heads['return'] == 3, heads
+    op.run('clear CarpetGuest minecraft:player_head')
+    gated('commandGetSystemInfo', 'getSystemInfo')
+    gated('commandGetSaveSize', 'getSaveSize')
+    gated('commandAtSomeOnePlayer', '@ CarpetTester rsc-at-test')
+    gated('commandCarpetExtensionModWikiHyperlink', 'carpetExtensionModWikiHyperlink Carpet-AMS-Addition')
+    gated('commandPacketInternetGroper', 'pings help')
+    print('PASS AMS skull inventory, system and world queries, mentions, hyperlinks and ping help')
+
+    guest.run('leader list', False)
+    setting('commandPlayerLeader', 'true')
+    guest.run('leader add CarpetTester')
+    guest.run('leader list')
+    guest.run('leader remove CarpetTester')
+    setting('commandPlayerLeader', 'false')
+    guest.run('leader list', False)
+    guest.run('killMe', False)
+    setting('commandKillMe', 'true')
+    guest.run('killMe')
+    op.run('execute if data entity CarpetGuest {Health:0.0f}')
+    print('PASS leader add/list/remove and Org suicide against an ordinary player')
+
 
 def main():
     port = int(sys.argv[1])
