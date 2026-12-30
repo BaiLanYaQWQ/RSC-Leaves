@@ -31,6 +31,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LayeredCauldronBlock;
 import net.minecraft.world.level.block.entity.CommandBlockEntity;
+import net.minecraft.world.level.block.entity.SculkSensorBlockEntity;
 import net.minecraft.world.level.block.entity.StructureBlockEntity;
 import net.minecraft.world.level.block.entity.vault.VaultServerData;
 import net.minecraft.world.level.block.grower.TreeGrower;
@@ -42,6 +43,8 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.gameevent.vibrations.VibrationInfo;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -51,8 +54,10 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockReceiveGameEvent;
 import org.bukkit.event.block.BlockRedstoneEvent;
 import org.leavesmc.leaves.LeavesConfig;
+import org.leavesmc.leaves.util.UpdateSuppressionException;
 
 import static leavestest.CompatCounterTest.FLAGS;
 import static leavestest.CompatCounterTest.check;
@@ -63,6 +68,8 @@ final class CompatCounterTisTest implements Listener {
     private final BlockPos pos;
     private boolean veto, replace, powerDuringBreak, broke, interrupt;
     private BlockPos tntSource;
+    private boolean cancelVibration;
+    private int vibrations;
 
     CompatCounterTisTest(CompatCounterTest test) {
         level = test.level;
@@ -104,6 +111,7 @@ final class CompatCounterTisTest implements Listener {
             distributions();
             commands();
             pistons();
+            vibrations();
             fluids(player);
             explosions(player);
         } finally {
@@ -114,7 +122,7 @@ final class CompatCounterTisTest implements Listener {
             clear();
             for (var item : level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(2))) item.discard();
         }
-        Bukkit.getLogger().info("[COUNTER] PASS block parser, vault history, random distributions, instant command veto, safe pistons, cauldrons, fluids, structures and explosion tools");
+        Bukkit.getLogger().info("[COUNTER] PASS block parser, vault history, random distributions, instant command veto, piston TNT and cargo, sculk suppression, cauldrons, fluids, structures and explosion tools");
     }
 
     private List<BlockPos> positions() {
@@ -279,6 +287,60 @@ final class CompatCounterTisTest implements Listener {
         }
         primed.forEach(PrimedTnt::discard);
         clear();
+    }
+
+    @EventHandler public void vibration(BlockReceiveGameEvent event) {
+        if (event.getBlock().equals(org.bukkit.craftbukkit.block.CraftBlock.at(level, pos))) {
+            vibrations++;
+            if (cancelVibration) event.setCancelled(true);
+        }
+    }
+
+    private void vibrations() throws Exception {
+        var origin = pos.east();
+        var context = GameEvent.Context.of(Blocks.STONE.defaultBlockState());
+        try {
+            rules.set("amsUpdateSuppressionCrashFix", "silence");
+            rules.set("soundSuppressionSimulator", true);
+            put(pos.below(), Blocks.LAPIS_ORE);
+            put(pos, Blocks.SCULK_SENSOR);
+            var sensor = (SculkSensorBlockEntity) level.getBlockEntity(pos);
+            var data = sensor.getVibrationData();
+            var selector = data.getSelectionStrategy();
+            selector.startOver();
+            vibrations = 0;
+            cancelVibration = true;
+            level.gameEvent(GameEvent.STEP, origin, context);
+            check(vibrations == 1 && selector.chosenCandidate(level.getGameTime() + 1).isEmpty(), "plugin vibration veto");
+            cancelVibration = false;
+            try {
+                level.gameEvent(GameEvent.STEP, origin, context);
+                throw new AssertionError("lapis sensor failed to suppress vibration dispatch");
+            } catch (UpdateSuppressionException simulated) {
+                check(simulated.getCause() instanceof IllegalArgumentException && simulated.getCause().getMessage().contains("SoundSuppressionSimulator"),
+                    "simulated sound suppression cause");
+            }
+            check(vibrations == 2 && selector.chosenCandidate(level.getGameTime() + 1).isEmpty(), "suppressed vibration queued");
+
+            // A pulse can already be in flight when the rule or supporting block changes.
+            data.setCurrentVibration(new VibrationInfo(GameEvent.STEP, 1.0F, Vec3.atCenterOf(origin), null));
+            sensor.getVibrationUser().onReceiveVibration(level, origin, GameEvent.STEP, null, null, 1.0F);
+            check(data.getCurrentVibration() == null && sensor.getLastVibrationFrequency() == 0, "suppression wedged the receiver");
+            put(pos.below(), Blocks.STONE);
+            level.gameEvent(GameEvent.STEP, origin, context);
+            check(selector.chosenCandidate(level.getGameTime() + 1).isPresent(), "stone sensor blocked");
+            selector.startOver();
+            put(pos.below(), Blocks.LAPIS_ORE);
+            rules.set("soundSuppressionSimulator", false);
+            level.gameEvent(GameEvent.STEP, origin, context);
+            check(selector.chosenCandidate(level.getGameTime() + 1).isPresent(), "sensor failed to recover");
+            selector.startOver();
+        } finally {
+            cancelVibration = false;
+            rules.set("soundSuppressionSimulator", false);
+            rules.set("amsUpdateSuppressionCrashFix", "false");
+            clear();
+        }
     }
 
     private void fluids(ServerPlayer player) throws Exception {
