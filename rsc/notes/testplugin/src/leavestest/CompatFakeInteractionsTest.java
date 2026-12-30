@@ -21,8 +21,12 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerItemConsumeEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerToggleSprintEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.leavesmc.leaves.bot.ServerBot;
+import org.leavesmc.leaves.bot.agent.actions.ServerDropAction;
 import org.leavesmc.leaves.bot.agent.actions.ServerUseItemToAction;
 import org.leavesmc.leaves.entity.photographer.Photographer;
 
@@ -30,6 +34,20 @@ import java.lang.reflect.Proxy;
 
 final class CompatFakeInteractionsTest implements Listener {
     private int interactions, places, entities, other;
+    private int held, drops, consumed;
+    private boolean denyDrop = true;
+
+    @EventHandler public void filter(PlayerToggleSprintEvent event) { other++; }
+
+    @EventHandler public void drop(PlayerDropItemEvent event) {
+        drops++;
+        if (denyDrop) event.setCancelled(true);
+    }
+
+    @EventHandler public void consume(PlayerItemConsumeEvent event) {
+        consumed++;
+        event.setCancelled(true);
+    }
 
     @EventHandler public void click(PlayerInteractEvent event) {
         interactions++;
@@ -41,7 +59,8 @@ final class CompatFakeInteractionsTest implements Listener {
     }
 
     @EventHandler public void hold(PlayerItemHeldEvent event) {
-        other++;
+        held++;
+        event.setCancelled(true);
     }
 
     @EventHandler public void entity(PlayerInteractAtEntityEvent event) {
@@ -64,8 +83,10 @@ final class CompatFakeInteractionsTest implements Listener {
                 (proxy, method, args) -> method.invoke(legacy.getBukkitEntity(), args));
             new PlayerInteractEvent(camera, Action.RIGHT_CLICK_AIR, null, null, BlockFace.SELF).callEvent();
             new PlayerInteractEvent(legacy.getBukkitEntity(), Action.RIGHT_CLICK_AIR, null, null, BlockFace.SELF).callEvent();
-            new PlayerItemHeldEvent(actor.getBukkitEntity(), 0, 1).callEvent();
-            check(interactions == 0 && other == 0, "photographer, legacy and unrelated player events");
+            new PlayerToggleSprintEvent(actor.getBukkitEntity(), true).callEvent();
+            new PlayerItemHeldEvent(legacy.getBukkitEntity(), 0, 1).callEvent();
+            check(interactions == 0 && other == 0 && held == 0, "photographer, legacy and unrelated player events");
+            inventory(actor);
             check(level.addFreshEntity(stand), "spawn stand");
             actor.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.NAME_TAG));
             var entityHit = new EntityHitResult(stand, stand.position().add(0, 1.7, 0));
@@ -90,6 +111,45 @@ final class CompatFakeInteractionsTest implements Listener {
             legacy.setItemInHand(InteractionHand.MAIN_HAND, oldLegacy);
             level.setBlock(block, oldBlock, 2 | 16);
             level.setBlock(support, oldSupport, 2 | 16);
+        }
+    }
+
+    private void inventory(ServerBot actor) {
+        var inv = actor.getInventory();
+        var saved = inv.getContents().stream().map(ItemStack::copy).toList();
+        int slot = inv.getSelectedSlot();
+        int food = actor.getFoodData().getFoodLevel();
+        var bounds = actor.getBoundingBox().inflate(2);
+        try {
+            actor.selectCarpetSlot((slot + 1) % 9);
+            check(held == 1 && inv.getSelectedSlot() == slot, "hotbar veto");
+            inv.clearContent();
+            for (int i = 0; i < 36; i++) inv.setItem(i, new ItemStack(Items.STONE, 64));
+            actor.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.APPLE, 3));
+            actor.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.CARROT, 2));
+            actor.getFoodData().setFoodLevel(10);
+            actor.startUsingItem(InteractionHand.MAIN_HAND);
+            actor.completeUsingItem();
+            check(consumed == 1 && actor.getMainHandItem().getCount() == 3 && !actor.isUsingItem()
+                && actor.getFoodData().getFoodLevel() == 10, "item consumption veto");
+            new ServerDropAction(ServerDropAction.MAIN_HAND, false).doTick(actor);
+            new ServerDropAction(ServerDropAction.ALL, true).doTick(actor);
+            int stones = inv.getNonEquipmentItems().stream().filter(stack -> stack.is(Items.STONE)).mapToInt(ItemStack::getCount).sum();
+            check(drops == 38 && actor.getMainHandItem().getCount() == 3 && actor.getOffhandItem().getCount() == 2
+                && stones == 35 * 64 && actor.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                    bounds, drop -> drop.getItem().is(Items.CARROT)).isEmpty(), "cancelled batch drops, events=" + drops + ", stones=" + stones);
+            denyDrop = false;
+            check(new ServerDropAction(40, false).doTick(actor) && drops == 39 && actor.getOffhandItem().getCount() == 1
+                && actor.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, bounds,
+                    drop -> drop.getItem().is(Items.CARROT)).size() == 1, "one approved offhand drop");
+        } finally {
+            actor.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, bounds,
+                drop -> drop.getItem().is(Items.CARROT) || drop.getItem().is(Items.STONE) || drop.getItem().is(Items.APPLE))
+                .forEach(net.minecraft.world.entity.item.ItemEntity::discard);
+            actor.stopUsingItem();
+            actor.getFoodData().setFoodLevel(food);
+            inv.setSelectedSlot(slot);
+            for (int i = 0; i < saved.size(); i++) inv.setItem(i, saved.get(i));
         }
     }
 

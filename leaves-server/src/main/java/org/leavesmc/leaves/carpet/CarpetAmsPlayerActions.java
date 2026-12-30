@@ -132,14 +132,18 @@ public final class CarpetAmsPlayerActions {
         };
     }
 
-    private static boolean select(ServerPlayer player, int slot) {
+    public static boolean select(ServerPlayer player, int slot) {
+        if (slot < 0 || slot >= 9) return false;
         int previous = player.getInventory().getSelectedSlot();
         if (previous == slot) return true;
-        if (!new PlayerItemHeldEvent(player.getBukkitEntity(), previous, slot).callEvent()) return false;
+        if (!new PlayerItemHeldEvent(player.getBukkitEntity(), previous, slot).callEvent() || player.isRemoved()
+                || player.isDeadOrDying() || player.getInventory().getSelectedSlot() != previous
+                || (player instanceof ServerBot bot ? !bot.isCarpetBot() || bot.hasDisconnected() : !connected(player))) return false;
         if (player.isUsingItem() && player.getUsedItemHand() == InteractionHand.MAIN_HAND) player.stopUsingItem();
         player.getInventory().setSelectedSlot(slot);
         player.connection.send(new ClientboundSetHeldSlotPacket(slot));
         player.resetLastActionTime();
+        if (player instanceof ServerBot) player.detectEquipmentUpdates();
         return true;
     }
 

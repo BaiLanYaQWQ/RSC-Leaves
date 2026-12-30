@@ -182,10 +182,7 @@ public class ServerBot extends ServerPlayer {
 
     public void selectCarpetSlot(int slot) {
         if (!this.carpet || slot < 0 || slot >= 9) return;
-        if (this.isUsingItem() && this.getUsedItemHand() == InteractionHand.MAIN_HAND) this.stopUsingItem();
-        this.getInventory().setSelectedSlot(slot);
-        this.connection.send(new net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket(slot));
-        this.detectEquipmentUpdates();
+        org.leavesmc.leaves.carpet.CarpetAmsPlayerActions.select(this, slot);
     }
 
     public boolean shadowSuspended() {
