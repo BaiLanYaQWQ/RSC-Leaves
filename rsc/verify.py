@@ -210,14 +210,21 @@ simulation-distance=3
         raise TimeoutError(f'{self.log.name} waiting for {token}')
 
     @contextmanager
-    def boot(self, label, flags=(), probes=False):
+    def boot(self, label, flags=(), probes=False, *, launcher=False):
         self.log = self.work / (label + '.log')
         print(f'{self.case}/{label} on 127.0.0.1:{self.port}', flush=True)
         java = [jdk('java'), *JVM_FLAGS, *flags]
         if probes:
             java.extend(f'-D{probe}=true' for probe in PROBES)
+        command = [*java, '-jar', self.jar, 'nogui']
+        environment = None
+        if launcher:
+            require(not probes and not flags and self.case == 'clip', 'Unexpected launcher arguments')
+            command = [str(self.directory / 'start.sh')]
+            environment = dict(os.environ, JAVA_BIN=jdk('java'), MEMORY='2G',
+                               JAVA_TOOL_OPTIONS='-XX:ActiveProcessorCount=4 -Dterminal.jline=false -Dterminal.ansi=false')
         with self.log.open('xb') as output:
-            self.process = subprocess.Popen([*java, '-jar', self.jar, 'nogui'], cwd=self.directory,
+            self.process = subprocess.Popen(command, cwd=self.directory, env=environment,
                                             stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT)
             try:
                 self.wait_for('Done (', 210)
@@ -291,8 +298,8 @@ anticheat:
     use-permission: true
 """)
 
-    def cold_start(self):
-        with self.boot('cold'):
+    def cold_start(self, *, launcher=False):
+        with self.boot('cold', launcher=launcher):
             leaves = (self.directory / 'leaves.yml').read_text()
             paper = (self.directory / 'config/paper-global.yml').read_text()
             rules = (self.directory / 'carpet/general.yml').read_text()
@@ -530,7 +537,6 @@ permissions:
 def clip_check(root, args):
     """Start the deployable artifact with a verified local copy of the vanilla server."""
     server = Server(root, 'clip', args)
-    server.configure()
     server.jar = (args.clip or BUNDLE.with_name('leaves-leavesclip-26.3-R0.1-SNAPSHOT.jar')).resolve(strict=True)
     with zipfile.ZipFile(args.jar) as bundle, zipfile.ZipFile(server.jar) as clip:
         for member in ('META-INF/versions.list', 'META-INF/libraries.list'):
@@ -542,8 +548,26 @@ def clip_check(root, args):
     vanilla = args.mojang_server or REPO / 'leaves-server/.gradle/caches/paperweight/taskCache/downloadServerJar.jar'
     require(hashlib.sha256(vanilla.read_bytes()).hexdigest() == download, 'Mojang server hash differs from Leavesclip')
     shutil.copyfile(vanilla, server.directory / 'cache' / filename)
+    installed = server.directory / 'versions' / jar
+    if os.name == 'posix' and shutil.which('bash'):
+        shutil.copy2(RSC / 'server/start.sh', server.directory / 'start.sh')
+        shutil.copyfile(server.jar, server.directory / 'leaves-26.3.jar')
+        server.cold_start(launcher=True)
+        require(hashlib.sha256(installed.read_bytes()).hexdigest() == expected, 'Launcher installed wrong server')
+        settings = (server.directory / 'leaves.yml').read_text()
+        server.write('leaves.yml', settings.replace('    leaves-carpet-support: false', '    leaves-carpet-support: true'))
+        with server.boot('enabled', launcher=True):
+            server.console("script run logger('RSC_LAUNCH_RESULT ' + (6*7))")
+            server.wait_for('RSC_LAUNCH_RESULT 42', 15)
+            server.console('player RscLaunchProbe spawn')
+            server.wait_for('RscLaunchProbe spawned', 25)
+            server.console('player RscLaunchProbe kill')
+            server.batch('protocol', name=GUEST)
+        print('PASS start.sh initial defaults and opt-in restart, Scarpet, fake player and guest protocol', flush=True)
+    else:
+        print('SKIP start.sh requires Bash on a POSIX system', flush=True)
+    server.configure()
     with server.boot('release'):
-        installed = server.directory / 'versions' / jar
         require(hashlib.sha256(installed.read_bytes()).hexdigest() == expected, 'Wrong installed server')
         server.console('carpet fakePlayerAutoFish')
         server.wait_for('fakePlayerAutoFish = false', 15)
