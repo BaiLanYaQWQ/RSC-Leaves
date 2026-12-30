@@ -1163,7 +1163,7 @@
   "rule.yeetAsyncTaskExecutionDelay.name": "Ejecución sin demora de tareas asíncronas",
   "rule.yeetAsyncTaskExecutionDelay.desc": "Permite ejecutar las tareas asíncronas enviadas en este tick la próxima vez que se procese la cola del hilo principal, incluso durante la aceleración del juego.",
   "rule.yeetIdleMspt.name": "Tiempo de tick sobrante sin tareas adicionales",
-  "rule.yeetIdleMspt.desc": "Evita dedicar el tiempo sobrante del tick del mundo a más tareas aplazables, como descargar chunks o guardar puntos de interés. Se mantiene la espera habitual entre ticks.",
+  "rule.yeetIdleMspt.desc": "Aplaza tareas adicionales de chunks cuando sobra tiempo en el tick del mundo. Continúan el procesamiento normal de la cola, la carga sincrónica y el guardado.",
   "rule.yeetOutOfOrderChatKick.name": "Evitar expulsiones por mensajes fuera de orden",
   "rule.yeetOutOfOrderChatKick.desc": "Descarta en silencio los mensajes de chat fuera de orden y mantiene la conexión. El servidor sigue verificando las firmas, las sesiones y el orden de los mensajes.",
   "rule.yeetUpdateSuppressionCrash.name": "Evitar cierres por supresión de actualizaciones",

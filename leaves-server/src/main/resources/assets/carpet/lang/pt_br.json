@@ -1163,7 +1163,7 @@
   "rule.yeetAsyncTaskExecutionDelay.name": "Executar tarefas assíncronas sem atraso adicional",
   "rule.yeetAsyncTaskExecutionDelay.desc": "Permite executar as tarefas assíncronas enviadas no tick atual na próxima passagem pela fila da thread principal, mesmo durante a aceleração dos ticks.",
   "rule.yeetIdleMspt.name": "Limitar trabalho extra nos ticks ociosos",
-  "rule.yeetIdleMspt.desc": "Evita usar o tempo restante do tick do mundo para adiantar tarefas como descarregar chunks ou salvar pontos de interesse. Mantém a espera normal entre ticks.",
+  "rule.yeetIdleMspt.desc": "Adia tarefas extras de chunks quando sobra tempo no tick do mundo. O processamento normal da fila, o carregamento síncrono e o salvamento continuam.",
   "rule.yeetOutOfOrderChatKick.name": "Manter a conexão com mensagens fora de ordem",
   "rule.yeetOutOfOrderChatKick.desc": "Descarta em silêncio mensagens de chat fora de ordem e mantém o jogador conectado. Preserva as verificações de assinatura, sessão e ordem das mensagens do servidor.",
   "rule.yeetUpdateSuppressionCrash.name": "Proteção do Leaves contra falhas de atualização",

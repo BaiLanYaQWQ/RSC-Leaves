@@ -1163,7 +1163,7 @@
   "rule.yeetAsyncTaskExecutionDelay.name": "Exécution sans délai ajouté des tâches asynchrones",
   "rule.yeetAsyncTaskExecutionDelay.desc": "Permet d’exécuter les tâches asynchrones soumises pendant le tick en cours dès le prochain traitement de la file du thread principal, même quand les ticks sont accélérés.",
   "rule.yeetIdleMspt.name": "Limiter le travail supplémentaire des ticks inactifs",
-  "rule.yeetIdleMspt.desc": "Évite de profiter du temps restant dans un tick du monde pour avancer des tâches comme le déchargement de tronçons ou la sauvegarde des points d’intérêt. Conserve l’attente normale entre les ticks.",
+  "rule.yeetIdleMspt.desc": "Reporte les tâches supplémentaires liées aux tronçons quand il reste du temps dans le tick du monde. Le traitement normal de la file, le chargement synchrone et les sauvegardes continuent.",
   "rule.yeetOutOfOrderChatKick.name": "Garder la connexion en cas de messages désordonnés",
   "rule.yeetOutOfOrderChatKick.desc": "Ignore silencieusement les messages du tchat reçus dans le désordre sans déconnecter le joueur. Le serveur vérifie toujours la signature, la session et l’ordre des messages.",
   "rule.yeetUpdateSuppressionCrash.name": "Protection de Leaves contre les erreurs de mise à jour",

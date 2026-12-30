@@ -95,6 +95,7 @@ final class CompatRuleTickTest extends BukkitRunnable implements Listener {
     }
 
     private void unload() {
+        CarpetRuleChanges.changeFromApi("yeetIdleMspt", "true", false);
         CarpetRuleChanges.changeFromApi("sculkSensorRange", "32", false);
         level.getChunkAt(STEP);
         level.getChunkAt(STEP.east(16));
@@ -167,6 +168,7 @@ final class CompatRuleTickTest extends BukkitRunnable implements Listener {
 
     private void close() {
         cancel();
+        CarpetRuleChanges.changeFromApi("yeetIdleMspt", null, false);
         CarpetRuleChanges.changeFromApi("sculkSensorRange", null, false);
         CarpetRuleChanges.changeFromApi("tileTickLimit", null, false);
         for (int i = 0; i < 6; i++) level.setBlock(ORIGIN.east(i * 2), Blocks.AIR.defaultBlockState(), FLAGS);
