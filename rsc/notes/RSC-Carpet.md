@@ -1,16 +1,21 @@
 # RSC-Leaves 的 Carpet 兼容性
 
-这份记录对应 Minecraft 26.3，供 RSC 服升级和回退时核对。原始工作保存在 `carpet-156`，后续在 `port/carpet-26.3` 集成。可用 `/carpet list implemented` 或[规则索引](Carpet规则索引.md)核对游戏功能、原版内置行为及测试项。
+这份记录对应 Minecraft 26.3，供 RSC 服升级和回退时核对。原始工作保存在 `carpet-156`，上次整包保存在 `carpet-492`，本次整包对应 `carpet-494`。可用 `/carpet list implemented` 或[规则索引](Carpet规则索引.md)核对游戏功能、原版内置行为及测试项。
 
-## 2026-12-30 移植检查点
+## 2026-12-30 整包验收
 
-分支 `port/carpet-audit-26.3` 从 `008f7f6` 继续。服务端到 `274e193`，验收脚本到 `705e9b7`。`029600d` 汇总这批进度，详见[交接文档](../交接文档.md)和[分项验证摘要](../logs/carpet-audit-029600d-checks.log)。保留上一版分发包与标签，尚未部署到正式服。
+`main` 的分发核心为 `60321df`。随后 `5995f23` 加入真实 `start.sh` 启动检查，`0f43aed` 在受限 Scarpet 光照测试中等候本批 StarLight 更新完成再读数。`e9c6034` 分开验证了插件取消小麦受损和取消收割，`1b6ded7` 让存档测试在下一刻请求关闭，避免把同步保存的耗时计入 Paper 的关服监测。四次提交均未改动服务端源码。核对范围见[分组清单](carpet-验证清单.md)，包校验值见 [SHA-256](../logs/carpet-494-sha256.txt)。原来的[刷线机分项记录](../logs/carpet-audit-029600d-checks.log)留作对照。
 
-- 修复双线刷线机。原实现只回写被剪的那根线，放水后另一根被冲走。补丁 `0623` 参照 [Lophine AMS `0132`](https://github.com/LophineLabs/Lophine/blob/e767de7059586d2a7d0c082efbbab6d4ee29a74b/lophine-server/minecraft-patches/features/0132-Carpet-AMS-features.patch#L2089-L2097) 对整段缓存恢复绊线。保留 Paper 更新设置，遇到插件替换的实体方块不会强行覆盖。两个配置开关保持独立。
-- `/carpet setDefault stringDupeReintroduced true` 已通过本服玩家实测。双含水活板门、两根线，面向活板门剪左侧，待挂钩重新连接后拉杆。`--mode string` 在自然游戏刻下依次测试全关、只开 Leaves、只开 AMS。后两组在放水 55 刻后，北、南、西、东的掉落都为 22、4、22、4。该布局朝北和朝西能连续刷线。
-- 本轮分批验证了六种语言的「永久更改」按钮、旧版 Org 假人档案迁移、统计和传送、定时重登与影子玩家、Scarpet 跨维度事件、箱子和末影箱存档、双配置文件立即停服再启动。另有旧键迁移、连续使用物品、`/possess` 别名和菜单关闭保护。
-- `applyAllPatches`、`build :leaves-server:createLeavesclipJar --continue` 均通过。构建时用本机缓存补充 Javadoc 离线索引。JUnit 报告共 10,763 项，跳过 24 项，失败及错误均为 0。分项结果来自本轮不同提交。
-- 继续时先对同一次构建的两个 Jar 执行[整包隔离验收](../交接文档.md#续跑整包验收)，确认 `--mode all` 的八组结果，再更新分发包、校验值和验收标签。候选 Bundler 对照 `e767de7` 的静态检查已通过。两台人工测试服都已正常停服。
+| 问题 | 修复与复测依据 |
+| --- | --- |
+| 双线刷线 | `0623` 参照 [Lophine AMS `0132`](https://github.com/LophineLabs/Lophine/blob/066b3d2e7b519005a7b04331ad2cfde545412202/lophine-server/minecraft-patches/features/0132-Carpet-AMS-features.patch#L2089-L2097) 恢复整段缓存的绊线。服主曾用存档验证过，此次重新用四个朝向、三组开关和自然刻累计掉落复测 |
+| 假人 | `0239–0240` 和 `0628` 配合 `ServerBot`、动作类、Bukkit 事件，覆盖模式切换、旁观漂入地板、掉落、换手、消耗、挖掘和旧菜单。插件取消时保留原物品。重登时比对早到、晚到两名旁观者收到的数据包 |
+| 红石和振动 | `0624` 在活塞移除 TNT 后才发出对应更新。`0627`、`0629` 让声音抑制覆盖已排队的振动，并将远距离监听扩展到已加载的普通感测体，复测羊毛和区块卸载 |
+| 掉落和计分 | `0626` 覆盖高压苦力怕击杀玩家和假人的掉头路径。假人实际死亡后更新击杀数和死亡目标，取消死亡时不产生额外掉落。AMS 与 Carpet 同开时检查不重复发放 |
+| 协议和脚本 | `0625` 传递真实断开原因。AMS 回复绑定连接，TISCM 附身期间暂停测速。Scarpet 应用仓库切换后，旧目录不会向新仓库发送请求或污染新补全缓存 |
+| 日志和空服 | `0630` 按协议开关、`cleanLogs`、死亡消息和 Spigot 组合决定命名生物日志。`0631` 在 Moonrise 中抑制额外区块轮询，恢复运行时清空旧暂停计时 |
+
+构建和复测入口见[交接文档](../交接文档.md)。`server/` 已更新，本机正式服和两台人工测试服的世界未改动。
 
 ## 上一版整包验收
 
@@ -35,7 +40,7 @@
 
 ## 对照基线
 
-本轮使用 [Lophine 26.3 的 e767de7](https://github.com/LophineLabs/Lophine/tree/e767de7059586d2a7d0c082efbbab6d4ee29a74b)。上游重排过补丁，以下按这次核对的源码命名。
+本轮使用 [Lophine 26.3 的 066b3d2](https://github.com/LophineLabs/Lophine/tree/066b3d2e7b519005a7b04331ad2cfde545412202)。上游重排过补丁，以下按这次核对的源码命名。
 
 | 上游路径 | 负责内容 |
 | --- | --- |
@@ -61,12 +66,15 @@ Leaves 保留自己的 Gradle 和 paperweight 补丁序列。上游依赖 Folia 
 - 494 个有效规则中有 490 项游戏、命令和协议功能（包含 7 项 Leaves 共享设置）、3 项原版内置行为和 1 项测试规则。`cauldronBlockItemInteractFix` 和 `minecartFullDropBackport` 的目标行为由 26.3 提供。`ctrlQCraftingFix` 保留存储和同步，两种值下 26.3 已能用 Ctrl+Q 批量合成。`testRule` 是上游测试项。`removed` 为只读占位。
 - 隐藏的 12 项 Org 规则默认保存在配置和 API 快照里，不能直接在游戏内改写。开关 `config/carpetorgaddition/carpet-org-addition.json` → `enableHiddenFunction` 需重启。默认 `/carpet list` 显示 483 项含占位，`list implemented` 显示 482 项。开启后分别为 495 和 494。
 - Leaves 保留用户名约束。假人前后缀使用字母、数字、下划线或 `#none`，不采用非法值的二次确认。`/bot` 独立管理。影子玩家使用临时身份，恢复时检查真人存档变化，不能借用服主权限。
-- 两处有意保留的 Leaves 行为与 `e767de7` 的执行路径有差异。`fakePlayerReloadAction=false` 时，常驻假人重启后不会重放攻击等动作。`/spawn rates` 每类上限为 1000 轮，避免主线程对每个区块无上限循环。[部署说明](../server/部署说明.md)记录了开关与操作方式。
+- 部分细节保留 Leaves 的实现。`fakePlayerReloadAction=false` 时，常驻假人重启后不会重放攻击等动作。`/spawn rates` 每类上限为 1000 轮，避免主线程对每个区块无上限循环。[部署说明](../server/部署说明.md)记录了开关与操作方式。
+- `yeetOutOfOrderChatKick` 抑制乱序消息的重复提示并保持连接。Paper 的会话、签名和顺序校验仍生效。`yeetIdleMspt` 在 Leaves 的 Moonrise 区块队列上限制世界刻中的额外工作，保留正常等待、区块卸载与保存。
+- `optimizedTNTHighPriority` 在上游 26.3 的配置和命令里有声明，未检出此开关对爆炸计算器的单独判断。Leaves 保留已接入的 TNT 高优先级处理。同时开启优化并使用自定义计算器时，爆炸的最终否决依然有效。
+- 普通幽匿感测体跨区块接收时仍遵守距离、羊毛、区块加载状态和插件事件。`cleanLogs` 在协议打开时遵循 Lophine 的服务端配置描述，关闭协议时沿用 Leaves 原本的 Spigot 开关。
 - 保留 Paper 的事件取消语义。放置确认和死亡通知在对应插件事件通过后发出。脚本判断与原生操作分离，返回时重新检查操作人、目标和手中物品。伤害事件的 `cancel` 按上游跳过实际扣血，保留外层受击冷却等逻辑。
 
 ## 验证方法
 
-从 Git 仓库构建时，按[构建和验收说明](../交接文档.md#从源码构建)运行 `rsc/verify.py --mode all`。原始工作区可以按[续跑说明](../交接文档.md#续跑整包验收)直接验证已备份的两个候选包。
+从 Git 仓库构建时，按[构建和验收说明](../交接文档.md#从源码构建)运行 `rsc/verify.py --mode all`。原始工作区可以按[复测说明](../交接文档.md#复测整包)直接验证两个分发包。
 
 使用 JDK 25。要保留当前分发包，先在 `source/` 运行 `./gradlew applyAllPatches` 和 `./gradlew build :leaves-server:createLeavesclipJar --continue`。工作区的 `./build.sh` 会直接更新 `server/` 下两个 Jar。从仓库建立工作区的步骤见仓库根目录的 `rsc/README.md`。协议测试客户端仅连接本机端口。服务端自身仍可能向 Minecraft Services 发起请求。使用独立平坦世界和测试账号，运行前备份测试配置，严禁把测试插件放进 RSC 正式服。
 

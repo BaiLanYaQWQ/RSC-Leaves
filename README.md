@@ -2,28 +2,26 @@
 
 这是我给自己的 **RSC 生电服务器** 维护的 Minecraft 26.3 服务端。基于 [Leaves](https://github.com/HyacinthHaru/Leaves/tree/dev/26.3) 和 Paper 26.3 #248，保留 Leaves 的插件和假人操作习惯，移植 [Lophine](https://github.com/LophineLabs/Lophine/tree/ver/26.3) 的 Carpet 兼容层。服务端可独立运行，无需另装 Lophine。
 
-## 当前移植进度（2026-12-30）
+**[下载 leaves-26.3.jar](https://github.com/BaiLanYaQWQ/RSC-Leaves/releases/download/carpet-494/leaves-26.3.jar)** · [发布说明与校验文件](https://github.com/BaiLanYaQWQ/RSC-Leaves/releases/tag/carpet-494) · [启动脚本](rsc/server/start.sh)
 
-本次在 `port/carpet-audit-26.3` 上对照 [Lophine 26.3 `e767de7`](https://github.com/LophineLabs/Lophine/tree/e767de7059586d2a7d0c082efbbab6d4ee29a74b)。服务端代码到 `274e193`，测试到 `705e9b7`。构建与刷线机实测已通过，整包隔离验收待续。本轮代码和测试已保存到 [`029600d`](https://github.com/BaiLanYaQWQ/RSC-Leaves/commit/029600d5cf1002609a3e4e25fde292a6cfc93b98)。
+运行需要 **Java 25**。把 Jar 和 `start.sh` 放进同一个空目录，用 `MEMORY=4G bash start.sh` 启动。首次启动会下载原版服务端。升级旧服前，先停服并备份世界、配置、插件和原核心。
 
-[交接与续跑](rsc/交接文档.md) · [本轮验证摘要](rsc/logs/carpet-audit-029600d-checks.log) · [验收清单](rsc/notes/carpet-验证清单.md) · [部署说明](rsc/server/部署说明.md)
+## 当前验收版（2026-12-30）
 
-- 玩家直接输入 `/carpet <规则名> <值>` 默认临时生效，点击聊天里的「永久更改」保存。菜单点选继续直接保存。
-- 刷线机可用 `/carpet setDefault stringDupeReintroduced true`。双线双活板门结构面向北或西，剪左侧的线，等绊线钩重新连接后放水。无需再打开 Leaves 自带复制开关。
-- [规则索引](rsc/notes/Carpet规则索引.md)按实际用途列出 494 项，含 490 项功能、3 项原版内置和 1 项 AMS 测试规则。默认隐藏 12 项，`/carpet list implemented` 可见 482 项。
+我在 `main` 上维护这版核心。本次分发包的启动日志含 `port/carpet-audit-26.3@60321df`，记录的是构建时的分支和核心提交。后续只更新测试与文档。版本基线为 [Lophine 26.3 的 `066b3d2`](https://github.com/LophineLabs/Lophine/tree/066b3d2e7b519005a7b04331ad2cfde545412202)。构建步骤和本服常用命令见下文。
 
-## 上一版整包验收
-
-| 范围 | 状态 |
+| 本服关心的功能 | 已验证的结果 |
 | --- | --- |
-| 验收版本 | [`carpet-492`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-492) 于 2026-12-29 完成整包验收。服务端构建自 [`6dba9a9`](https://github.com/BaiLanYaQWQ/RSC-Leaves/commit/6dba9a9b07988e1b58a8a32ffa6ad3b03d81fbff)，该标签之后的改动见开发分支 |
-| Carpet 规则 | 该版列出 494 项有效配置，492 项接入行为，含 7 项 Leaves 共享设置。默认隐藏 12 项 Org 规则，`/carpet list implemented` 显示 480 项 |
-| 假人 | `/bot` 与 `/player` 各自保存数据。定时重登保留 TAB 项和队伍前缀，不再反复播报上下线。支持真人离线时的影子接管和重连交还 |
-| Scarpet | 完整模式已检查 8 个内置应用、跨维度事件、异步任务和停服写回。原有受限模式仍可用 |
-| 验收范围 | JUnit 通过 10,739 项，跳过 24 项，失败和错误均为 0。7 组隔离测试共启动服务端 28 次，覆盖两种 Jar、配置、协议、命令、假人和存档恢复 |
-| 旧版回退点 | [`carpet-267`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-267) 和 [`carpet-156`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-156) |
+| Carpet 配置 | 494 项均从回环客户端改值、同步并还原，487 项独立存储，7 项沿用 Leaves 配置。默认隐藏 12 项 Org 规则，`/carpet list implemented` 显示 482 项 |
+| 刷线机 | 单独开启 `/carpet setDefault stringDupeReintroduced true` 即可。双含水活板门结构面向北或西，剪左侧线，等钩子复位后放水。[装置和测试条件](rsc/server/部署说明.md#双线刷线机) |
+| 假人和脚本 | 测过重登 TAB、旁观与生存切换、连续挖掘、插件取消、影子交还、Scarpet 跨世界和关闭后的重启。`/bot` 与 `/player` 分开管理 |
+| 上线前检查 | 两次独立构建均通过。每次 JUnit 通过 10,739 项，跳过 24 项。两个同批 Jar 通过 11 组隔离验收。测试覆盖范围和已知差异见[验证清单](rsc/notes/carpet-验证清单.md) |
 
-[整包验收记录](rsc/logs/carpet-492-checks.log) · [上一版 Jar 校验值](rsc/logs/carpet-492-sha256.txt) · [移植记录](rsc/notes/RSC-Carpet.md) · [验证清单](rsc/notes/carpet-验证清单.md)
+玩家直接运行 `/carpet <规则名> <值>` 默认临时生效。确认机器工作正常后，在聊天中点击「永久更改」，也可用 `/carpet setDefault <规则名> <值>`。菜单点选直接保存。
+
+[部署说明](rsc/server/部署说明.md) · [规则索引](rsc/notes/Carpet规则索引.md) · [逐项改值记录](rsc/logs/carpet-494-rules.tsv) · [验收摘要](rsc/logs/carpet-494-checks.log) · [分发包 SHA-256](rsc/logs/carpet-494-sha256.txt) · [交接文档](rsc/交接文档.md)
+
+上一版回退点是 [`carpet-492`](https://github.com/BaiLanYaQWQ/RSC-Leaves/tree/carpet-492)。旧包的[验收记录](rsc/logs/carpet-492-checks.log)和[校验值](rsc/logs/carpet-492-sha256.txt)只适用于当时的构建。
 
 ## 构建和安装
 
@@ -48,6 +46,8 @@ mkdir ../rsc-test && (
 首次启动会下载原版服务端。阅读并接受 [Minecraft EULA](https://aka.ms/MinecraftEULA) 后，按提示编辑测试目录的 `eula.txt`，在该目录重新执行 `MEMORY=4G bash start.sh`。
 
 ## 启用 Carpet
+
+Leaves 默认开启[生电模式](rsc/server/部署说明.md#leaves-生电模式)。TNT 复制、末地门刷沙、无头活塞、破基岩和绊线钩复制沿用 Leaves 现有行为。
 
 停服后，在生成的 `leaves.yml` 里修改已有配置项。默认关闭，其他配置原样保留。
 

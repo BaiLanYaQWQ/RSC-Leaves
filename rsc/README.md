@@ -2,13 +2,11 @@
 
 仓库根目录对应开发机工作区的 `source/`，保留 Leaves 的 Git 历史和 Gradle 目录结构。`rsc/` 保存配套说明、测试源码、示例配置、启动脚本和验收摘要。每次记录新版本时，同步源码和配套文件。
 
-## 移植分支
+## 当前发布版
 
-`port/carpet-audit-26.3` 的代码和测试保存于 `029600d`。请从[交接文档](交接文档.md)开始，查阅[分项验证摘要](logs/carpet-audit-029600d-checks.log)和[剩余验收清单](notes/carpet-验证清单.md)。原机可直接用备份候选包复跑 `--mode all`，无需覆盖 `server/`。
+本机分发包的核心提交为 `60321df`，测试工具到 `1b6ded7`，位于 `main`。两者的服务端源码一致。复验见[交接文档](交接文档.md)、[整包验收摘要](logs/carpet-494-checks.log)和[分组清单](notes/carpet-验证清单.md)。
 
-## 上一版验收记录
-
-`carpet-492` 对应服务端 `6dba9a9` 的[隔离验收记录](logs/carpet-492-checks.log)和[分发包 SHA-256](logs/carpet-492-sha256.txt)。在同时包含 `server/` 和 `logs/` 的工作区根目录执行 `sha256sum -c logs/carpet-492-sha256.txt` 可校验本次分发的两个文件。仓库不包含二进制包。构建时会写入时间和 Git 信息，自己重新构建时请用下方测试复验。
+在包含 `server/` 与 `logs/` 的开发机工作区执行 `sha256sum -c logs/carpet-494-sha256.txt`。Git 只保存源码与配套文件。[发布页](https://github.com/BaiLanYaQWQ/RSC-Leaves/releases/tag/carpet-494)提供 Leavesclip 和单文件校验值，Bundler 用于本地验收。新构建包含时间和 Git 信息，校验值会改变。上一版 `carpet-492` 使用[旧验收记录](logs/carpet-492-checks.log)和[旧校验值](logs/carpet-492-sha256.txt)。
 
 ## 从源码构建
 
@@ -27,11 +25,11 @@
 
 ```bash
 ./gradlew applyAllPatches
-./gradlew build :leaves-server:createLeavesclipJar --continue
+./gradlew build :leaves-server:createBundlerJar :leaves-server:createLeavesclipJar --continue
 python3 -B rsc/verify.py --mode all --eula-file ../rsc-test/eula.txt --keep
 ```
 
-本轮有八种独立模式。`all` 按表中顺序执行，核对每种模式的 `PASS` 及最终退出码。脚本会在临时目录生成隔离世界，只监听 `127.0.0.1` 的临时端口。客户端以离线模式加入，使用白名单，不开放 RCON。它从 Bundler 提取编译依赖，将测试插件装进临时世界。`--keep` 保留日志和测试世界，失败时无论是否传参都会保留。日志目录见第一行 `Sandbox`。切勿对正式服运行测试插件或手动连接这些探针。
+本轮有 11 种独立模式。`all` 按表中顺序执行，核对每种模式的 `PASS` 及最终退出码。脚本会在临时目录生成隔离世界，只监听 `127.0.0.1` 的临时端口。客户端以离线模式加入，使用白名单，不开放 RCON。它从 Bundler 提取编译依赖，将测试插件装进临时世界。`--keep` 保留日志和测试世界，失败时无论是否传参都会保留。日志目录见第一行 `Sandbox`。切勿对正式服运行测试插件或手动连接这些探针。
 
 | `--mode` | 检查范围 |
 | --- | --- |
@@ -40,27 +38,30 @@ python3 -B rsc/verify.py --mode all --eula-file ../rsc-test/eula.txt --keep
 | `hidden` | Org 隐藏功能、903 组规则标识与客户端权限 |
 | `owner` | 服主和代理身份、设置越权保护与观察器 |
 | `bots` | 命令别名、选择器、定时重登时新旧旁观者的 TAB 与队伍数据包、插件取消、附身与真人影子交还 |
+| `rules` | 启用隐藏项，以 3 次进程启动检查 494 项写入、同步、两套配置、矿车、潜影盒、脚本自动加载和恢复默认值 |
+| `clock` | 空服暂停、恢复和计时、无活动票据时的世界更新、异步任务与 Moonrise 的额外区块任务 |
+| `gameplay` | 方块与生物、实际收包、假人模式与连续挖掘、服务列表、指令权限、AMS 欢迎消息、二次确认停服 |
 | `string` | 四个朝向的双线刷线机，实测剪线、含水活板门放水、钩子复位及连续产线，对照 Leaves 自带开关 |
 | `storage` | `/bot`、邮件、离线背包、物品影子、投掷恢复和玩家备份回退，共 17 次启动 |
-| `clip` | 核对两个包的清单和还原后的核心校验值，再实测命令、假人、Scarpet 和普通玩家握手 |
+| `clip` | 比对两个包的清单和还原后的核心，直接启动 Leavesclip。POSIX 上有 Bash 时还通过 `start.sh` 首启，单独打开 Carpet 协议并重启，实测假人、Scarpet 和普通玩家握手 |
 | `all` | 顺序运行以上所有模式 |
 
 `--jar` 和 `--clip` 可分别指定同一次构建的 Bundler 和 Leavesclip。`clip` 模式从 paperweight 缓存读取原版 26.3 服务端，并按 Leavesclip 清单校验 SHA-256。也可通过 `--mojang-server` 指定现有的原版 Jar。测试跳过外部语言目录下载，直接校验包内资源。Minecraft Services 发现接口或公钥请求的读取超时会单独记录，不影响离线回环协议判定。
 
 ### 对照 Lophine
 
-`--mode all` 已包含包内接口与资源检查，以下独立命令还会读取上游源码。要复现本次对照，需有一个检出到 `ver/26.3` 的 `e767de7` 的 Lophine 副本。将示例路径替换为该目录。比较内容包括配置模块、类型、默认值、重启标记、协议映射、规则元数据、插件 API、内置脚本、AMS 和 TIS 语言文件及 Org 动作文本。构建和运行 Leaves 均无需上游目录。
+`--mode all` 已包含包内接口与资源检查，以下独立命令还会读取上游源码。要复现本次对照，需有一个检出到 `ver/26.3` 的 `066b3d2` 的 Lophine 副本。将示例路径替换为该目录。比较内容包括配置模块、类型、默认值、重启标记、协议映射、规则元数据、插件 API、内置脚本、AMS 和 TIS 语言文件及 Org 动作文本。构建和运行 Leaves 均无需上游目录。
 
 ```bash
 reference=../Lophine
-test "$(git -C "$reference" rev-parse HEAD)" = e767de7059586d2a7d0c082efbbab6d4ee29a74b &&
+test "$(git -C "$reference" rev-parse HEAD)" = 066b3d2e7b519005a7b04331ad2cfde545412202 &&
 python3 -B rsc/check_reference.py "$reference" \
   --jar leaves-server/build/libs/leaves-bundler-26.3-R0.1-SNAPSHOT.jar
 ```
 
 ## 复原开发机的目录结构
 
-需要恢复工作区布局时，在空目录内将 `port/carpet-audit-26.3` 分支克隆为 `source`，然后从该空目录执行以下命令。下列步骤只还原跟踪文件并应用补丁，候选 Jar 和本机备份单独保留。
+需要恢复工作区布局时，在空目录内将 `main` 分支克隆为 `source`，然后从该空目录执行以下命令。下列步骤只还原跟踪文件并应用补丁，实际 Jar 和本机备份单独保留。
 
 ```sh
 export WORKSPACE="$PWD"

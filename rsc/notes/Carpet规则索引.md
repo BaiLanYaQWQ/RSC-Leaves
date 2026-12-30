@@ -1,6 +1,6 @@
 # RSC-Leaves Carpet 规则索引
 
-对照 [Lophine 26.3 `e767de7`](https://github.com/LophineLabs/Lophine/tree/e767de7059586d2a7d0c082efbbab6d4ee29a74b)。表中默认值是 Java 声明值。7 项共享规则启动时以 `leaves.yml` 为准，路径以 `settings.` 开头。其他配置位于 `carpet/general.yml`。
+对照 [Lophine 26.3 `066b3d2`](https://github.com/LophineLabs/Lophine/tree/066b3d2e7b519005a7b04331ad2cfde545412202)。表中默认值是 Java 声明值。7 项共享规则启动时以 `leaves.yml` 为准，路径以 `settings.` 开头。其他配置位于 `carpet/general.yml`。
 
 **494 项有效配置中，492 项可热改，2 项重启生效。** `carpetCommandPermissionLevel` 只允许 4 级玩家本人或本机控制台通过命令修改。另有 1 个只读的 `removed` 占位，不参加同步。
 
@@ -12,7 +12,7 @@
 | 26.3 内置 | 3 | `ctrlQCraftingFix`、`cauldronBlockItemInteractFix`、`minecartFullDropBackport` 两种取值下都保留原版修复 |
 | AMS 测试 | 1 | `testRule` 可临时更改、设为默认值、同步及重置，不改变游戏行为 |
 
-本批行为及测试边界见 [验证清单](carpet-验证清单.md)。两套假人各自保存背包开关。
+本次配置读写见[逐项测试记录](../logs/carpet-494-rules.tsv)，游戏行为及测试范围见[验证清单](carpet-验证清单.md)。两套假人各自保存背包开关。
 
 ## 特殊项（4）
 

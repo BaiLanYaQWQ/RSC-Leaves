@@ -1,12 +1,12 @@
 # Carpet 移植方案（Lophine → Leaves 26.3）
 
-## 2026-12-30 实施进度
+## 2026-12-30 验收进度
 
-当前开发分支为 `port/carpet-audit-26.3`。从[交接文档](../交接文档.md)继续，核对[分项验收](carpet-验证清单.md)和[规则索引](Carpet规则索引.md)。已完成补丁应用、构建与刷线机实测，尚待同批 Jar 的八组隔离验收。
+当前核心 `60321df` 位于 `main`。两个同批分发包已通过[整包验收](carpet-验证清单.md)，启动与回退方法见[交接文档](../交接文档.md)。正式服保持原状。
 
-- 上游基准更新为 Lophine `ver/26.3` 的 `e767de7`。按该提交的 API `0015`、服务端 Paper `0025`、Minecraft `0131–0134` 和 `0158` 查找参考实现。编号只在对应目录与提交内有效，见[对照基线](RSC-Carpet.md#对照基线)。
-- Leaves 继续使用自身的补丁序列。`0620–0623` 覆盖假人传送、连续使用、菜单关闭和水流冲击双线，Paper `0237–0238` 覆盖传送与配方事件。保留现有 `CarpetServerProtocol` 和 `leaves-carpet-support`，运行时无需上游仓库。
-- 目前有 494 项有效配置。默认隐藏 Org 的 12 项。完整 Scarpet 与受限解释器都保留。原方案中的工期、可选阶段和规则统计只描述早期状态。
+- 参考 [Lophine 26.3 的 `066b3d2`](https://github.com/LophineLabs/Lophine/tree/066b3d2e7b519005a7b04331ad2cfde545412202)。上游 API `0015`、Paper `0025`、Minecraft `0131–0134` 和 `0158` 的路径见[对照基线](RSC-Carpet.md#对照基线)。
+- Leaves 沿用自己的补丁序列。Minecraft `0620–0631` 与 Paper `0237–0240` 覆盖假人交互、双线刷线、活塞、死亡掉落、感测体、日志和空服调度。保留 `CarpetServerProtocol` 和 `leaves-carpet-support`，运行时无需上游仓库。
+- [规则索引](Carpet规则索引.md)列出 494 项有效配置。默认隐藏 12 项 Org 规则。完整 Scarpet 和受限模式都保留。下方规划中的工期和阶段性统计只用于追溯。
 
 ## 历史调研与分阶段记录
 
