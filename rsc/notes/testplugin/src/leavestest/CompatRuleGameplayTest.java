@@ -61,12 +61,13 @@ public final class CompatRuleGameplayTest extends JavaPlugin implements Listener
         try {
             var entities = new CompatRuleEntityTest(player, this::rule);
             Bukkit.getPluginManager().registerEvents(entities, this);
+            var travel = new CompatRuleTravelTest(player, this::rule);
             var drops = new CompatRuleDropsTest(player, this::rule);
             Bukkit.getPluginManager().registerEvents(drops, this);
             for (Runnable action : List.<Runnable>of(this::farming, this::containers, this::workstations, this::observers,
                     entities::enchantments, entities::taming, entities::villagers, entities::peaceful, entities::beacon,
                     entities::trident, drops::players, drops::elytra, drops::sheep, drops::piglin, drops::dragons,
-                    this::portals)) {
+                    travel::boat, travel::eggs, travel::leash, travel::endPortal, this::portals)) {
                 try {
                     player.setGameMode(GameType.SURVIVAL);
                     player.setShiftKeyDown(false);
