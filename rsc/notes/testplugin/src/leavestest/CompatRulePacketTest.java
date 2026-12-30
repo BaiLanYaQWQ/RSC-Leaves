@@ -7,11 +7,14 @@ import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.SignedMessageChain;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundBlockEventPacket;
 import net.minecraft.network.protocol.game.ClientboundExplodePacket;
 import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
@@ -32,6 +35,7 @@ import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.bukkit.Bukkit;
+import org.bukkit.event.player.PlayerKickEvent;
 
 /** Observe the actual audience and global events through the disposable player's packet listener. */
 final class CompatRulePacketTest {
@@ -72,6 +76,7 @@ final class CompatRulePacketTest {
             var deadline = System.nanoTime() + 5_000_000_000L;
             chunks.mainThreadProcessor.managedBlock(() -> level.shouldTickBlocksAt(origin) || System.nanoTime() >= deadline);
             if (!level.shouldTickBlocksAt(origin)) throw new AssertionError("block event chunk did not start ticking");
+            chatFeedback();
             ranges(origin);
             sounds(origin.above(40));
         } finally {
@@ -80,6 +85,31 @@ final class CompatRulePacketTest {
             player.snapTo(start, yaw, pitch);
             chunks.removeTicketWithRadius(TicketType.PLUGIN, chunk, 1);
             packets.clear();
+        }
+    }
+
+    private void chatFeedback() {
+        // Exercise post-validation diagnostics only. No signed chat enters the server.
+        try {
+            var failure = ServerGamePacketListenerImpl.class.getDeclaredMethod("handleMessageDecodeFailure",
+                SignedMessageChain.DecodeException.class);
+            failure.setAccessible(true);
+            for (boolean quiet : List.of(false, true, false)) {
+                rule.accept("yeetOutOfOrderChatKick", quiet);
+                for (var cause : List.of(PlayerKickEvent.Cause.OUT_OF_ORDER_CHAT, PlayerKickEvent.Cause.UNKNOWN)) {
+                    packets.clear();
+                    var message = "Clock-test " + cause.name();
+                    failure.invoke(player.connection, new SignedMessageChain.DecodeException(Component.literal(message), cause));
+                    var feedback = packets.stream().filter(ClientboundSystemChatPacket.class::isInstance)
+                        .map(ClientboundSystemChatPacket.class::cast).map(packet -> packet.content().getString()).toList();
+                    var expected = quiet && cause == PlayerKickEvent.Cause.OUT_OF_ORDER_CHAT ? List.of() : List.of(message);
+                    if (!feedback.equals(expected) || player.hasDisconnected())
+                        throw new AssertionError("chat failure feedback quiet=" + quiet + " cause=" + cause + " got=" + feedback);
+                }
+            }
+            Bukkit.getLogger().info("[ACTIONS] PASS out-of-order chat feedback, other errors and connection retention");
+        } catch (ReflectiveOperationException problem) {
+            throw new AssertionError(problem);
         }
     }
 
