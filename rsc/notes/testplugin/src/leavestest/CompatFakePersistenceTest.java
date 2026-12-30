@@ -3,8 +3,10 @@ package leavestest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -12,6 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
@@ -157,16 +160,36 @@ final class CompatFakePersistenceTest implements Listener {
         cursed.enchant(level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.VANISHING_CURSE), 1);
         actor.setItemSlot(EquipmentSlot.HEAD, cursed);
         actor.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
-        vetoDeath = true;
-        actor.die(actor.damageSources().generic());
-        vetoDeath = false;
-        check(bots.getBotByName(NAME) == actor && actor.getMainHandItem().getCount() == 3, "death veto retains inventory");
-        vetoRemoval = true;
-        actor.die(actor.damageSources().generic());
-        vetoRemoval = false;
-        check(bots.getBotByName(NAME) == actor && actor.getOffhandItem().is(Items.SHIELD), "removal veto retains equipment");
-        check(level.getEntitiesOfClass(ItemEntity.class, area).isEmpty(), "vetoed death spawned loot");
-        actor.die(actor.damageSources().generic());
+        rules.set("fakePlayerNoScoreboardCounter", false);
+        var board = server.getScoreboard();
+        var deaths = board.addObjective("cf_deaths", ObjectiveCriteria.DEATH_COUNT, Component.literal("deaths"),
+            ObjectiveCriteria.RenderType.INTEGER, false, null);
+        var custom = board.addObjective("cf_custom", Stats.CUSTOM.get(Stats.DEATHS), Component.literal("custom"),
+            ObjectiveCriteria.RenderType.INTEGER, false, null);
+        var rest = board.addObjective("cf_rest", Stats.CUSTOM.get(Stats.TIME_SINCE_REST), Component.literal("rest"),
+            ObjectiveCriteria.RenderType.INTEGER, false, null);
+        try {
+            actor.awardStat(Stats.CUSTOM.get(Stats.TIME_SINCE_REST), 5);
+            vetoDeath = true;
+            actor.die(actor.damageSources().generic());
+            vetoDeath = false;
+            check(bots.getBotByName(NAME) == actor && actor.getMainHandItem().getCount() == 3, "death veto retains inventory");
+            vetoRemoval = true;
+            actor.die(actor.damageSources().generic());
+            vetoRemoval = false;
+            check(bots.getBotByName(NAME) == actor && actor.getOffhandItem().is(Items.SHIELD), "removal veto retains equipment");
+            check(level.getEntitiesOfClass(ItemEntity.class, area).isEmpty(), "vetoed death spawned loot");
+            check(board.getPlayerScoreInfo(actor, deaths) == null && board.getPlayerScoreInfo(actor, rest).value() == 5,
+                "veto changed death score or reset rest timer");
+            actor.die(actor.damageSources().generic());
+            check(board.getPlayerScoreInfo(actor, deaths) != null && board.getPlayerScoreInfo(actor, deaths).value() == 1
+                && board.getPlayerScoreInfo(actor, custom).value() == 1 && board.getPlayerScoreInfo(actor, rest).value() == 0,
+                "accepted death count, custom statistic and rest timer");
+        } finally {
+            board.removeObjective(rest);
+            board.removeObjective(custom);
+            board.removeObjective(deaths);
+        }
         ServerBot restored = spawn(owner);
         var loot = level.getEntitiesOfClass(ItemEntity.class, area);
         try {

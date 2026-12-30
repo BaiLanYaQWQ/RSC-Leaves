@@ -386,6 +386,10 @@ final class CompatFakeTest implements Listener {
         check(board.getObjective("cft_stat") == null, "occupied objective");
         var objective = board.addObjective("cft_stat", stat, Component.literal("test"),
             ObjectiveCriteria.RenderType.INTEGER, false, null);
+        var kills = board.addObjective("cft_kills", ObjectiveCriteria.KILL_COUNT_ALL, Component.literal("kills"),
+            ObjectiveCriteria.RenderType.INTEGER, false, null);
+        var mobs = board.addObjective("cft_mobs", Stats.CUSTOM.get(Stats.MOB_KILLS), Component.literal("mob kills"),
+            ObjectiveCriteria.RenderType.INTEGER, false, null);
         var timers = List.of(Stats.PLAY_TIME, Stats.TOTAL_WORLD_TIME, Stats.TIME_SINCE_DEATH, Stats.CROUCH_TIME, Stats.TIME_SINCE_REST)
             .stream().map(id -> board.addObjective("cft_" + id.getPath(), Stats.CUSTOM.get(id),
                 Component.literal("timer"), ObjectiveCriteria.RenderType.INTEGER, false, null)).toList();
@@ -394,6 +398,14 @@ final class CompatFakeTest implements Listener {
             rules.set("fakePlayerNoScoreboardCounter", false);
             bot.awardStat(stat);
             check(board.getPlayerScoreInfo(bot, objective).value() == 1, "stat recorded");
+            var victim = new ArmorStand(level, bot.getX(), bot.getY(), bot.getZ() + 1);
+            bot.awardKillScore(victim, bot.damageSources().playerAttack(bot));
+            check(board.getPlayerScoreInfo(bot, kills) != null && board.getPlayerScoreInfo(bot, kills).value() == 1
+                && board.getPlayerScoreInfo(bot, mobs).value() == 1, "native kill counters");
+            check(bot.getStats().getValue(Stats.CUSTOM.get(Stats.MOB_KILLS)) == 0, "kill leaked to profile stats");
+            bot.resetStat(stat);
+            check(board.getPlayerScoreInfo(bot, objective).value() == 0, "reset jump counter");
+            bot.awardStat(stat);
             bot.setShiftKeyDown(true);
             for (boolean network : List.of(false, true)) {
                 rules.set("fakePlayerTicksLikeRealPlayer", network);
@@ -408,6 +420,10 @@ final class CompatFakeTest implements Listener {
             rules.set("fakePlayerNoScoreboardCounter", true);
             bot.awardStat(stat);
             bot.awardStat(stat, 5);
+            bot.resetStat(stat);
+            bot.awardKillScore(victim, bot.damageSources().playerAttack(bot));
+            check(board.getPlayerScoreInfo(bot, kills).value() == 2
+                && board.getPlayerScoreInfo(bot, mobs).value() == 1, "only stat criteria are suppressed");
             bot.tick();
             bot.networkTick();
             for (var timer : timers) check(board.getPlayerScoreInfo(bot, timer).value() == 2, timer.getName() + " suppressed");
@@ -415,6 +431,8 @@ final class CompatFakeTest implements Listener {
         } finally {
             bot.setShiftKeyDown(sneaking);
             rules.set("fakePlayerTicksLikeRealPlayer", false);
+            board.removeObjective(mobs);
+            board.removeObjective(kills);
             timers.forEach(board::removeObjective);
             board.removeObjective(objective);
         }

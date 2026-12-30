@@ -28,6 +28,7 @@ import net.minecraft.server.level.ServerPlayerGameMode;
 import net.minecraft.server.network.ServerPlayerConnection;
 import net.minecraft.stats.ServerStatsCounter;
 import net.minecraft.stats.Stat;
+import net.minecraft.stats.Stats;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -61,6 +62,8 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.scores.ScoreAccess;
+import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
@@ -393,11 +396,11 @@ public class ServerBot extends ServerPlayer {
 
         this.foodData.tick(this);
         if (this.carpet && this.valid && (!this.isSpectator() || !this.touchingUnloadedChunk())) {
-            this.awardStat(net.minecraft.stats.Stats.PLAY_TIME);
-            this.awardStat(net.minecraft.stats.Stats.TOTAL_WORLD_TIME);
-            if (this.isAlive()) this.awardStat(net.minecraft.stats.Stats.TIME_SINCE_DEATH);
-            if (this.isDiscrete()) this.awardStat(net.minecraft.stats.Stats.CROUCH_TIME);
-            if (!this.isSleeping()) this.awardStat(net.minecraft.stats.Stats.TIME_SINCE_REST);
+            this.awardStat(Stats.PLAY_TIME);
+            this.awardStat(Stats.TOTAL_WORLD_TIME);
+            if (this.isAlive()) this.awardStat(Stats.TIME_SINCE_DEATH);
+            if (this.isDiscrete()) this.awardStat(Stats.CROUCH_TIME);
+            if (!this.isSleeping()) this.awardStat(Stats.TIME_SINCE_REST);
         }
 
         double d = Mth.clamp(this.getX(), -2.9999999E7, 2.9999999E7);
@@ -819,9 +822,21 @@ public class ServerBot extends ServerPlayer {
         if (this.level().getGameRules().get(GameRules.FORGIVE_DEAD_PLAYERS)) {
             this.tellNeutralMobsThatIDied();
         }
+        var killer = this.carpet ? this.getKillCredit() : null;
         boolean keep = CarpetBotInventoryStore.keepOnDeath(this, damageSource);
         if (getServer().getBotList().removeBot(this, BotRemoveEvent.RemoveReason.DEATH, null, keep, false)) {
-            if (this.carpet) org.leavesmc.leaves.carpet.CarpetAmsPlayer.deathLocation(this);
+            if (this.carpet) {
+                // Both bot events and the inventory checkpoint can veto death. Score it only once accepted.
+                this.level().getCraftServer().getScoreboardManager().forAllObjectives(ObjectiveCriteria.DEATH_COUNT, this, ScoreAccess::increment);
+                if (killer != null) {
+                    this.awardStat(Stats.ENTITY_KILLED_BY.get(killer.getType()));
+                    killer.awardKillScore(this, damageSource);
+                }
+                this.awardStat(Stats.DEATHS);
+                this.resetStat(Stats.CUSTOM.get(Stats.TIME_SINCE_DEATH));
+                this.resetStat(Stats.CUSTOM.get(Stats.TIME_SINCE_REST));
+                org.leavesmc.leaves.carpet.CarpetAmsPlayer.deathLocation(this);
+            }
         } else if (this.carpet && this.getHealth() <= 0.0F) {
             this.setHealth(0.1F);
         }
@@ -876,6 +891,7 @@ public class ServerBot extends ServerPlayer {
 
     @Override
     public void awardKillScore(@NotNull Entity entity, @NotNull DamageSource damageSource) {
+        if (this.carpet) super.awardKillScore(entity, damageSource);
     }
 
     @Override
@@ -906,6 +922,9 @@ public class ServerBot extends ServerPlayer {
 
     @Override
     public void resetStat(@NotNull Stat<?> stat) {
+        if (this.carpet && !GeneralCompatConfig.fakePlayerNoScoreboardCounter) {
+            this.level().getCraftServer().getScoreboardManager().forAllObjectives(stat, this, ScoreAccess::reset);
+        }
     }
 
     public void removeTab() {
