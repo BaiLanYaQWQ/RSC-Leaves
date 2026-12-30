@@ -121,6 +121,19 @@ final class PhaseThreeScriptTest {
         String run = in + "run ";
         try {
             level.setBlock(pos, Blocks.OAK_LOG.defaultBlockState(), Block.UPDATE_CLIENTS);
+            // StarLight may publish the opaque block after we have built the list of expressions.
+            // Sample both the native and script readings after the same finite batch completes.
+            var chunks = level.getChunkSource();
+            var queue = chunks.getLightEngine().starlight$getLightEngine().getServerLightQueue();
+            check(queue != null && !queue.carpetPaused(), "world query lighting must be active");
+            int initialSky = level.getBrightness(LightLayer.SKY, pos);
+            var ready = queue.carpetSnapshotPendingTasks();
+            long deadline = System.nanoTime() + 5_000_000_000L;
+            chunks.mainThreadProcessor.managedBlock(() -> ready.getAsBoolean() || System.nanoTime() >= deadline);
+            check(ready.getAsBoolean(), "pending light did not settle");
+            int sky = level.getBrightness(LightLayer.SKY, pos);
+            int above = level.getBrightness(LightLayer.SKY, pos.above());
+            check(sky == 0 && above == 15, "log sky light before=" + initialSky + " after=" + sky + " above=" + above);
             expect(1, run + "global_log=block([7,246,7]); if(type(global_log)=='block' && global_log=='oak_log',1,throw('log'))");
             for (boolean optimize : List.of(false, true)) {
                 rules.set("scriptsOptimization", optimize);
@@ -137,6 +150,7 @@ final class PhaseThreeScriptTest {
                     "hardness(global_log)==2 && blast_resistance(global_log)==2 && emitted_light(block('glowstone'))==15",
                     "block_light(global_log)==" + level.getBrightness(LightLayer.BLOCK, pos)
                         + " && sky_light(7,246,7)==" + level.getBrightness(LightLayer.SKY, pos),
+                    "sky_light(global_log)==0 && sky_light(7,247,7)==15",
                     "light([7,246,7])==max(block_light(global_log),sky_light(global_log))",
                     "effective_light(global_log)==" + level.getMaxLocalRawBrightness(pos)
                         + " && see_sky(global_log)==" + level.canSeeSky(pos) + " && brightness(global_log)>=0")) {
@@ -153,6 +167,7 @@ final class PhaseThreeScriptTest {
                     "pos_offset([1,2,3],'sideways')", "light(block('stone'))", "block(12000000,64,-12000000)",
                     "sky_light(12000000,64,-12000000)", "set(7,246,7,'air')")) expect(0, run + bad);
             check(level.getChunkIfLoaded(far) == null && level.getBlockState(pos).is(Blocks.STONE), "unexpected load or write");
+            Bukkit.getLogger().info("[PHASE3] PASS Scarpet sky light at log immediate=" + initialSky + " settled=" + sky + " above=" + above);
         } finally {
             level.setBlock(pos, original, Block.UPDATE_CLIENTS);
         }
