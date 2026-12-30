@@ -29,8 +29,7 @@ def player_info(data):
                     data.read(read(data))
         if mask & 2:
             assert data.read(1) == b"\0", "unexpected signed chat session"
-        if mask & 4:
-            read(data)
+        mode = read(data) if mask & 4 else None
         if mask & 8:
             listed = data.read(1) == b"\1"
         if mask & 16:
@@ -41,7 +40,7 @@ def player_info(data):
             read(data)
         if mask & 128:
             data.read(1)
-        yield identity, name, listed
+        yield identity, name, listed, mode
     assert not data.read()
 
 
@@ -55,6 +54,7 @@ class Observer:
         self.uuid = uuid.UUID(bytes=digest, version=3).bytes
         self.entity = None
         self.events = []
+        self.modes = []
 
     def receive(self):
         key, raw = wire.packet(self.client)
@@ -63,11 +63,13 @@ class Observer:
         if key == ids["CLIENTBOUND_DISCONNECT"]:
             raise AssertionError(raw[:200])
         if key == ids["CLIENTBOUND_PLAYER_INFO_UPDATE"]:
-            for identity, name, listed in player_info(data):
+            for identity, name, listed, mode in player_info(data):
                 if name == self.name:
                     assert self.uuid == identity, (self.name, self.uuid, identity)
                 if identity == self.uuid:
                     self.events.append(("update", name, listed))
+                    if mode is not None:
+                        self.modes.append(mode)
         elif key == ids["CLIENTBOUND_PLAYER_INFO_REMOVE"]:
             for _ in range(read(data)):
                 if data.read(16) == self.uuid:
@@ -172,6 +174,13 @@ def repeated(guest):
         checkpoint(viewer, wire.account)
         assert viewer.entity is not None and ("update", name, True) in viewer.events, viewer.events
         assert viewer.team_events == ["join"], viewer.team_events
+        # The game-mode update must reach a different client without removing the TAB row.
+        for mode, expected in (("spectator", 3), ("creative", 1)):
+            viewer.modes.clear()
+            wire.check(f"gamemode {mode} {name}")
+            checkpoint(viewer, wire.account)
+            assert viewer.modes == [expected] and "remove" not in viewer.events, (viewer.events, viewer.modes)
+        viewer.modes.clear()
         viewer.events.clear()
         viewer.team_events.clear()
         wire.check(schedule + " 6", "playerManager 6")
@@ -190,6 +199,7 @@ def repeated(guest):
                 # The late client's login can consume the initial player list before the first position.
                 expected = len(ids) if watcher is viewer else len(ids) - 1
                 assert events.count(("update", name, True)) >= expected, events
+                assert len(watcher.modes) >= expected and set(watcher.modes) == {1}, (recipient, watcher.modes)
                 assert not any(event in ("remove", "joined", "left") or
                                event[0] == "update" and event[2] is False for event in events), events
                 assert not any(event in ("leave", "delete") for event in watcher.team_events), watcher.team_events
@@ -202,7 +212,7 @@ def repeated(guest):
                 checkpoint(watcher, recipient)
                 assert watcher.events.count("remove") == 1 and "left" in watcher.events, watcher.events
                 assert watcher.team_events == ["leave"], watcher.team_events
-            print("PASS decorated TAB continuity, late observer and final team cleanup")
+            print("PASS live game mode, decorated TAB continuity, late observer and final team cleanup")
         finally:
             wire.close(late)
     finally:
