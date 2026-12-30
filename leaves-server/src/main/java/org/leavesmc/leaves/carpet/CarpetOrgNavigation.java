@@ -131,7 +131,8 @@ public final class CarpetOrgNavigation {
     public static void tick(ServerPlayer player) {
         Destination target = ACTIVE.get(player);
         if (target == null) return;
-        if (player.isRemoved() || player.hasDisconnected() || "false".equals(GeneralCompatConfig.commandNavigate)) {
+        if (player.isRemoved() || player.hasDisconnected()
+                || !CarpetCommandPermissions.canUse(player.createCommandSourceStack(), GeneralCompatConfig.commandNavigate)) {
             ACTIVE.remove(player);
             if (!player.hasDisconnected()) CarpetOrgNavigationProtocol.clearManager(player);
             return;

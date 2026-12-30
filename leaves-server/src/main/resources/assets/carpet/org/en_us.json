@@ -99,5 +99,6 @@
   "carpet-org-addition.command.playerAction.enchanting.unable_to_enchant": "%s's enchanting of %s has been stopped because it cannot be enchanted",
   "carpet-org-addition.command.playerAction.enchanting.info": "%s is enchanting %s onto %s",
   "carpet-org-addition.command.playerAction.enchanting.info.xp": "Remaining experience: %s levels",
-  "carpet-org-addition.command.playerAction.error": "%s meets critical errors when performing %s"
+  "carpet-org-addition.command.playerAction.error": "%s meets critical errors when performing %s",
+  "carpet-org-addition.operation.insufficient_permissions": "Insufficient permissions!"
 }

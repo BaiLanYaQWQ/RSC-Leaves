@@ -99,5 +99,6 @@
   "carpet-org-addition.command.playerAction.enchanting.unable_to_enchant": "%s 正在進行的 %s 因無法附魔而停止",
   "carpet-org-addition.command.playerAction.enchanting.info": "%s 正在將 %s 附魔至 %s 上",
   "carpet-org-addition.command.playerAction.enchanting.info.xp": "剩餘經驗值：%s 等",
-  "carpet-org-addition.command.playerAction.error": "%s 在執行 %s 時遇到嚴重錯誤"
+  "carpet-org-addition.command.playerAction.error": "%s 在執行 %s 時遇到嚴重錯誤",
+  "carpet-org-addition.operation.insufficient_permissions": "權限不足！"
 }

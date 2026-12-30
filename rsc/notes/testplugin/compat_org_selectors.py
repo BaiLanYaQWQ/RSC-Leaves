@@ -6,6 +6,7 @@ For optional COMPAT_ORG_HIDDEN=1, start with config/carpetorgaddition/carpet-org
 Run from the checkout root with python3 -B -u notes/testplugin/compat_org_selectors.py PORT.
 """
 import os
+import struct
 import time
 
 import compat_fake_shadow as wire
@@ -36,6 +37,76 @@ def guest_command(guest, text, *expected):
     return result
 
 
+def navigation_packet(guest, action):
+    channel = guest["string"]("carpet-org-addition:waypoint_" + action)
+    end = time.monotonic() + 3
+    while time.monotonic() < end:
+        packet, data = wire.packet(guest)
+        if packet == guest["ids"]["CLIENTBOUND_CUSTOM_PAYLOAD"] and data.startswith(channel):
+            return
+        if packet == guest["ids"]["CLIENTBOUND_DISCONNECT"]:
+            raise AssertionError(data[:200])
+    raise AssertionError(("missing navigation packet", action))
+
+
+def finder_request(guest, expected):
+    string = guest["string"]
+    channel = string("carpet-org-addition:object_search_task")
+    request = struct.pack(">i", 1) + string("block") + string("OrgProbe") + string('{"range":1,"blocks":["minecraft:stone"]}')
+    guest["send"](guest["ids"]["SERVERBOUND_CUSTOM_PAYLOAD"], channel + request)
+    marker = "finder-end-" + str(time.monotonic_ns())
+    wire.send_command(wire.op, f'tellraw {wire.account} "{marker}"')
+    messages = bytearray()
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        packet, data = wire.packet(guest)
+        if packet == guest["ids"]["CLIENTBOUND_DISCONNECT"]:
+            raise AssertionError(data[:200])
+        if packet == guest["ids"]["CLIENTBOUND_SYSTEM_CHAT"]:
+            if marker.encode() in data:
+                break
+            messages += data
+    else:
+        raise AssertionError(("missing Finder barrier", messages[:300]))
+    assert (b"Finder OrgProbe" in messages) == (expected == "allowed"), messages[:380]
+    assert (b"carpet-org-addition.operation.insufficient_permissions" in messages) == (expected == "denied"), messages[:380]
+
+
+def live_permissions(guest):
+    check = wire.check
+    protocol = "leaves config protocol.leaves-carpet-support "
+    try:
+        check("carpet commandNavigate true", "commandNavigate")
+        for level in ("ops", "false"):
+            wire.send_command(guest, "navigate blockPos 1234 70 1234")
+            navigation_packet(guest, "update")
+            check("carpet commandNavigate " + level, "commandNavigate")
+            navigation_packet(guest, "clear")
+            navigation_packet(guest, "clear")
+            guest_command(guest, "navigate stop", "command.")
+            check("carpet commandNavigate true", "commandNavigate")
+        check("carpet commandFinder true", "commandFinder")
+        finder_request(guest, "allowed")
+        for level in ("ops", "false"):
+            check("carpet commandFinder " + level, "commandFinder")
+            finder_request(guest, "denied")
+        check(protocol + "false")
+        finder_request(guest, "disabled")
+        check(protocol + "true")
+        finder_request(guest, "denied")
+        check("carpet commandFinder true", "commandFinder")
+        check("orange permission finder.block false", "finder.block = false")
+        finder_request(guest, "denied")
+        check("orange permission finder.block true", "finder.block = true")
+        finder_request(guest, "allowed")
+        print("PASS live navigation permission changes, Finder permission replies and Leaves protocol gate")
+    finally:
+        check(protocol + "true")
+        check("carpet commandNavigate true", "commandNavigate")
+        check("carpet commandFinder true", "commandFinder")
+        check("orange permission finder.block true", "finder.block = true")
+
+
 def run():
     check = wire.check
     bot = "OrgSelect"
@@ -45,6 +116,7 @@ def run():
     owner_bot = "OrgOwned"
     spawned = saved = owned = False
     try:
+        live_permissions(guest)
         check("carpet commandPlayer true", "commandPlayer")
         check("carpet commandPlayerAction true", "commandPlayerAction")
         check("carpet commandPlayerManager true", "commandPlayerManager")

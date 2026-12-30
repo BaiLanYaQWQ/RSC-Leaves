@@ -176,7 +176,12 @@ public final class CarpetOrgFinder {
             default -> "finder." + request.type();
         };
         if (!CarpetCommandPermissions.canUse(source, GeneralCompatConfig.commandFinder)
-                || !CarpetOrgPermissions.allowed(source, permission)) return;
+                || !CarpetOrgPermissions.allowed(source, permission)
+                || "offline_player_item".equals(request.type()) && !CarpetOrgFinderOffline.allowed(source)) {
+            source.sendFailure(CarpetOrgTranslations.forSource(source).message(
+                    "carpet-org-addition.operation.insufficient_permissions", "Insufficient permissions!"));
+            return;
+        }
         var bounds = CarpetOrgFinderBounds.radius(player.level(), player.blockPosition(), request.range());
         if ("trade_enchanted_book".equals(request.type())) {
             var registry = player.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
