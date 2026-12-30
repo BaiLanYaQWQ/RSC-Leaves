@@ -59,7 +59,11 @@ public final class CompatRuleGameplayTest extends JavaPlugin implements Listener
         player = PhaseTwoPlayer.create(level, "RscActions", BASE);
         var failures = new AssertionError("Gameplay checks failed");
         try {
-            for (Runnable action : List.<Runnable>of(this::farming, this::containers, this::workstations, this::observers, this::portals)) {
+            var entities = new CompatRuleEntityTest(player, this::rule);
+            Bukkit.getPluginManager().registerEvents(entities, this);
+            for (Runnable action : List.<Runnable>of(this::farming, this::containers, this::workstations, this::observers,
+                    entities::enchantments, entities::taming, entities::villagers, entities::peaceful, entities::beacon,
+                    entities::trident, this::portals)) {
                 try {
                     player.setGameMode(GameType.SURVIVAL);
                     player.setShiftKeyDown(false);
