@@ -67,9 +67,9 @@ def counts(joined, left):
 def check_logins():
     with app.open('x', encoding='utf8') as script:
         script.write("""__config() -> {'scope' -> 'global', 'stay_loaded' -> false};
-global_joins = 0; global_leaves = 0;
+global_joins = 0; global_leaves = 0; global_reason = '';
 __on_player_connects(p) -> global_joins += 1;
-__on_player_disconnects(p, reason) -> global_leaves += 1;
+__on_player_disconnects(p, reason) -> (global_leaves += 1; global_reason = reason);
 """)
     try:
         op['chat']('script load rsc_session', 'rsc_session app loaded')
@@ -84,14 +84,18 @@ __on_player_disconnects(p, reason) -> global_leaves += 1;
                 counts(attempt, attempt - 1)
                 events = channels(client)
                 assert events == [], events
+                if attempt == 2:
+                    op['chat']('kick ' + guest + ' rsc_custom_kick', guest)
             finally:
                 close(client)
             time.sleep(.35)
             counts(attempt, attempt)
+        result = op['chat']('script in rsc_session run global_reason', ' = ')
+        assert b'\x08' + op['utf']('text') + op['utf']('rsc_custom_kick') in result, result[-380:]
     finally:
         app.unlink()
         op['chat']('script unload rsc_session', 'Removed rsc_session app')
-    print('PASS two real joins/leaves and no synthetic Scarpet logins, re-registration or HI after reload')
+    print('PASS two real joins/leaves, exact kick reason and no synthetic Scarpet logins, re-registration or HI after reload')
 
 
 def check_channels():

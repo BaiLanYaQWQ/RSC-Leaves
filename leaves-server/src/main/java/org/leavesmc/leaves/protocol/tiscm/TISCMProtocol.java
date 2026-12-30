@@ -1,6 +1,7 @@
 // Adapted from Lophine be99dfe for Leaves 26.3.
 package org.leavesmc.leaves.protocol.tiscm;
 
+import org.leavesmc.leaves.carpet.tis.TisPossession;
 import org.leavesmc.leaves.carpet.tis.TisSpeedTestCommand;
 import com.mojang.logging.LogUtils;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
@@ -97,6 +98,9 @@ public class TISCMProtocol implements LeavesProtocol {
         if (packetType.isEmpty()) {
             return;
         }
+
+        if ((packetType.get() == C2SPacket.SPEED_TEST_UPLOAD_PAYLOAD || packetType.get() == C2SPacket.SPEED_TEST_PING)
+                && TisPossession.busy(player)) return;
 
         switch (packetType.get()) {
             case HI -> handleHi(player, payload.nbt());

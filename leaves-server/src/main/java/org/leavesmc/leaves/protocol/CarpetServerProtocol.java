@@ -73,9 +73,6 @@ public class CarpetServerProtocol implements LeavesProtocol {
 
     @ProtocolHandler.PlayerLeave
     public static void onPlayerLeave(ServerPlayer player) {
-        if (CarpetScriptCommand.fullEnabled() && !player.level().getServer().isStopped()) {
-            carpet.script.external.ScarpetRuntime.onLeave(player, net.minecraft.network.chat.Component.translatable("multiplayer.disconnect.generic"));
-        }
         clients.computeIfPresent(player.getUUID(), (id, session) -> session.player == player ? null : session);
     }
 

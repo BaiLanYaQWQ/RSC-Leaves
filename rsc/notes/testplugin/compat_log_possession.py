@@ -125,6 +125,32 @@ def switch(text, attaching, zh=False):
     raise AssertionError((text, entity_id, tab, positioned, confirmed, chunks, messages[:800]))
 
 
+def speed_ping(expected):
+    utf = mc['utf']
+    channel = string("tiscm:network/v1")
+    key = "speed_test_ping"
+    capabilities = "supported_s2c_packets"
+    send(ids["SERVERBOUND_CUSTOM_PAYLOAD"], channel + string(capabilities) + b"\x0a\x09" + utf(capabilities)
+         + b"\x08" + struct.pack(">i", 1) + utf(key) + b"\x00")
+    magic = struct.pack(">q", time.monotonic_ns())
+    send(ids["SERVERBOUND_CUSTOM_PAYLOAD"], channel + string(key) + b"\x0a\x08" + utf("type") + utf("ping")
+         + b"\x04" + utf("magic") + magic + b"\x00")
+    marker = "ping-end-" + str(time.monotonic_ns())
+    issue('tellraw @s "' + marker + '"')
+    replies = 0
+    until = time.monotonic() + 8
+    while time.monotonic() < until:
+        packet, data = play()
+        if packet == ids["CLIENTBOUND_CUSTOM_PAYLOAD"] and data.startswith(channel + string(key)):
+            assert utf("pong") in data and magic in data, data[:160]
+            replies += 1
+        if packet == ids["CLIENTBOUND_SYSTEM_CHAT"] and marker.encode() in data:
+            assert replies == expected, ("speed_test_ping", expected, replies)
+            print("PASS speed_test_ping replies", replies)
+            return
+    raise AssertionError(("missing speed test barrier", replies))
+
+
 def slot(player, value, label):
     check('execute if data entity ' + player + ' {SelectedItemSlot:' + str(value) + '} run tellraw @s "' + label + '"', label)
 
@@ -246,14 +272,19 @@ def run():
     assert initial is not None
     target = (initial + 4) % 9
     created = attached = changed = False
+    tis_enabled = False
     try:
         check("player " + bot + " spawn", bot)
         created = True
         check("player list", bot)
         if os.environ.get("COMPAT_POSSESSION_REENTRY"):
             reentry()
+        check("carpet tiscmNetworkProtocol true", "tiscmNetworkProtocol")
+        tis_enabled = True
+        speed_ping(1)
         body_id = switch("possession attach " + bot, True)
         attached = True
+        speed_ping(0)
         check('execute if entity @s[name=' + account + '] run tellraw @s "sender-ok"', "sender-ok")
         check("possession attach " + bot, "attach")
         send(ids["SERVERBOUND_SET_CARRIED_ITEM"], struct.pack(">h", target))
@@ -263,6 +294,9 @@ def run():
         account_id = switch("possession detach", False)
         attached = False
         assert account_id != body_id
+        speed_ping(1)
+        check("carpet tiscmNetworkProtocol false", "tiscmNetworkProtocol")
+        tis_enabled = False
         slot(bot, target, "body-after")
         slot("@s", initial, "account-after")
         for command in ("possess " + bot, "carpet:possess attach " + bot):
@@ -303,6 +337,8 @@ def run():
         if attached:
             issue("possession detach")
             time.sleep(0.35)
+        if tis_enabled:
+            issue("carpet tiscmNetworkProtocol false")
         if changed:
             issue("carpet commandPossession ops")
         if created:
