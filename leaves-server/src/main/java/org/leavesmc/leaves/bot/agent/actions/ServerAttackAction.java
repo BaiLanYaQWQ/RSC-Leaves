@@ -22,7 +22,11 @@ public class ServerAttackAction extends AbstractTimerBotAction<ServerAttackActio
                 if (mining == null) mining = new ServerBreakBlockAction();
                 return mining.doTick(bot);
             }
-            if (mining != null) mining.resetProgress(bot);
+            resetProgress(bot);
+            var target = hitResult.getEntity();
+            if (bot.isRemoved() || bot.isSpectator() || target.isRemoved() || target.level() != bot.level()
+                    || !bot.level().getWorldBorder().isWithinBounds(target.blockPosition())
+                    || target instanceof net.minecraft.world.entity.player.Player other && !bot.canHarmPlayer(other)) return false;
         }
         if (hitResult == null) {
             return false;
@@ -32,9 +36,13 @@ public class ServerAttackAction extends AbstractTimerBotAction<ServerAttackActio
         }
     }
 
+    void resetProgress(ServerBot bot) {
+        if (mining != null) mining.resetProgress(bot);
+    }
+
     @Override
     public void stop(@NotNull ServerBot bot, org.leavesmc.leaves.event.bot.BotActionStopEvent.Reason reason) {
-        if (mining != null) mining.resetProgress(bot);
+        resetProgress(bot);
         super.stop(bot, reason);
     }
 

@@ -1,18 +1,24 @@
 package org.leavesmc.leaves.bot.agent.actions;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.HitResult;
 import org.bukkit.block.Block;
 import org.bukkit.craftbukkit.block.CraftBlock;
 import org.jetbrains.annotations.NotNull;
 import org.leavesmc.leaves.bot.ServerBot;
 import org.leavesmc.leaves.entity.bot.actions.CraftBotAction;
 import org.leavesmc.leaves.entity.bot.actions.CraftBreakBlockAction;
+
+import static net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK;
+import static net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK;
+import static net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK;
 
 public class ServerBreakBlockAction extends AbstractTimerBotAction<ServerBreakBlockAction> {
 
@@ -24,9 +30,13 @@ public class ServerBreakBlockAction extends AbstractTimerBotAction<ServerBreakBl
     private BlockPos lastPos = null;
     private int destroyProgressTime = 0;
     private int lastSentState = -1;
+    private Direction face;
+    private int blockHitDelay;
+    private net.minecraft.server.level.ServerLevel miningLevel;
 
     @Override
     public boolean doTick(@NotNull ServerBot bot) {
+        if (bot.isCarpetBot()) return mine(bot);
         Block block = bot.getBukkitEntity().getTargetBlockExact(5);
         if (block != null) {
             BlockPos pos = ((CraftBlock) block).getPosition();
@@ -35,16 +45,6 @@ public class ServerBreakBlockAction extends AbstractTimerBotAction<ServerBreakBl
             if (lastPos == null || !lastPos.equals(pos) || lastItem == null || !lastItem.equals(bot.getMainHandItem())) {
                 if (lastPos != null && destroyProgressTime > 0) {
                     bot.level().destroyBlockProgress(bot.getId(), lastPos, -1);
-                }
-                if (bot.isCarpetBot()) {
-                    var hit = bot.getBlockHitResult();
-                    if (hit == null || !pos.equals(hit.getBlockPos()) || !bot.level().mayInteract(bot, pos)) return false;
-                    var event = org.bukkit.craftbukkit.event.CraftEventFactory.callPlayerInteractEvent(bot,
-                        org.bukkit.event.block.Action.LEFT_CLICK_BLOCK, pos, hit.getDirection(), bot.getMainHandItem(), InteractionHand.MAIN_HAND);
-                    if (event.isCancelled() || event.useItemInHand() == org.bukkit.event.Event.Result.DENY || bot.isRemoved()) {
-                        finalBreak();
-                        return false;
-                    }
                 }
                 lastItem = bot.getMainHandItem();
                 lastPos = pos;
@@ -93,9 +93,56 @@ public class ServerBreakBlockAction extends AbstractTimerBotAction<ServerBreakBl
         return false;
     }
 
+    private boolean mine(ServerBot bot) {
+        if (blockHitDelay > 0) {
+            blockHitDelay--;
+            return false;
+        }
+        var level = bot.level();
+        var hit = bot.getBlockHitResult();
+        var pos = hit.getBlockPos();
+        if (hit.getType() != HitResult.Type.BLOCK || !level.mayInteract(bot, pos)) {
+            resetProgress(bot);
+            return false;
+        }
+
+        // Paper's START handles creative, adventure restrictions, interact and block damage events.
+        // A cancelled START never owns a native dig, so it must never receive a STOP.
+        var mode = bot.gameMode;
+        boolean creative = mode.isCreative();
+        if (creative || level != miningLevel || !pos.equals(lastPos) || !pos.equals(mode.carpetGetBreakingBlock())
+                || !ItemStack.isSameItemSameComponents(lastItem, bot.getMainHandItem())) {
+            resetProgress(bot);
+            if (bot.isRemoved() || bot.isSpectator() || level != bot.level()) return false;
+            mode.handleBlockBreakAction(pos, START_DESTROY_BLOCK, hit.getDirection(), level.getMaxY(), -1);
+            if (bot.isRemoved() || level != bot.level()) return false;
+            if (pos.equals(mode.carpetGetBreakingBlock())) {
+                lastPos = pos.immutable();
+                lastItem = bot.getMainHandItem().copy();
+                miningLevel = level;
+                face = hit.getDirection();
+            }
+            if (creative) blockHitDelay = 5;
+        } else if (mode.carpetGetBreakingProgress() >= 10) {
+            // ServerPlayerGameMode.tick advances survival progress in both bot tick modes.
+            mode.handleBlockBreakAction(pos, STOP_DESTROY_BLOCK, face, level.getMaxY(), -1);
+            finalBreak();
+            blockHitDelay = 5;
+        }
+        if (bot.isRemoved() || level != bot.level()) return false;
+        bot.swing(InteractionHand.MAIN_HAND, bot.getMainHandItem().getAttackAnimation(), false);
+        if (!level.getBlockState(pos).isAir()) return false;
+        bot.updateItemInHand(InteractionHand.MAIN_HAND);
+        return true;
+    }
+
     void resetProgress(ServerBot bot) {
-        if (lastPos != null) bot.level().destroyBlockProgress(bot.getId(), lastPos, -1);
+        var pos = lastPos;
         finalBreak();
+        if (pos != null && miningLevel == bot.level() && pos.equals(bot.gameMode.carpetGetBreakingBlock())) {
+            bot.gameMode.handleBlockBreakAction(pos, ABORT_DESTROY_BLOCK, face, bot.level().getMaxY(), -1);
+        }
+        miningLevel = null;
     }
 
     @Override

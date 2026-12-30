@@ -176,8 +176,11 @@ public abstract class AbstractBotAction<E extends AbstractBotAction<E>> {
 
     // Spectators consume scheduled clicks without interacting. Movement and camera controls remain active.
     private boolean blockedBySpectatorMode(ServerBot bot) {
-        return bot.isCarpetBot() && bot.isSpectator() && !(this instanceof ServerMoveAction)
-            && !(this instanceof ServerLookAction) && !(this instanceof ServerRotationAction) && !(this instanceof ServerSneakAction);
+        if (!bot.isCarpetBot() || !bot.isSpectator()) return false;
+        if (this instanceof ServerAttackAction attack) attack.resetProgress(bot);
+        if (this instanceof ServerBreakBlockAction mine) mine.resetProgress(bot);
+        return !(this instanceof ServerMoveAction) && !(this instanceof ServerLookAction)
+            && !(this instanceof ServerRotationAction) && !(this instanceof ServerSneakAction);
     }
 
     @NotNull
