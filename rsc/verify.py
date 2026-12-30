@@ -354,8 +354,11 @@ anticheat:
             return
         if self.case == 'rules':
             self.write('rule-test-only', 'disposable')
+            install_plugin(self.directory, probe('CompatRuleRestartTest', 'CarpetRestart'))
             for stage in ('roundtrip', 'loaded', 'restored'):
-                with self.boot(stage):
+                with self.boot(stage, ['-Dcarpet.test.ruleStage=' + stage]):
+                    self.wait_for('[RESTART] PASS ' + stage, timeout=60)
+                    print(next(line for line in self.check_log().splitlines() if '[RESTART] PASS' in line), flush=True)
                     self.client('compat_rule_sweep', stage)
             return
         if self.case == 'owner':
@@ -557,7 +560,7 @@ def main():
         run_logged([sys.executable, '-B', TEST / 'check_languages.py'], root / 'translations.log', cwd=REPO)
         run_logged([sys.executable, '-B', RSC / 'check_reference.py', '--jar', args.jar], root / 'bundle-api.log', cwd=REPO)
         print('PASS bundled plugin API references and language files', flush=True)
-        if modes not in (['owner'], ['rules'], ['clip']):
+        if modes not in (['owner'], ['clip']):
             compile_probes(root, args.jar)
         for case in modes:
             if case == 'clip':
