@@ -2,6 +2,7 @@ package leavestest;
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.papermc.paper.configuration.GlobalConfiguration;
+import io.papermc.paper.event.block.BlockBreakBlockEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -16,6 +17,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -40,6 +42,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -58,7 +61,8 @@ final class CompatCounterTisTest implements Listener {
     private final ServerLevel level;
     private final PhaseOneTest rules;
     private final BlockPos pos;
-    private boolean veto, replace;
+    private boolean veto, replace, powerDuringBreak, broke, interrupt;
+    private BlockPos tntSource;
 
     CompatCounterTisTest(CompatCounterTest test) {
         level = test.level;
@@ -72,6 +76,17 @@ final class CompatCounterTisTest implements Listener {
 
     @EventHandler public void piston(BlockPistonExtendEvent event) {
         if (replace) put(pos.east(), Blocks.GLASS);
+    }
+
+    @EventHandler public void duringBreak(BlockBreakBlockEvent event) {
+        if (!powerDuringBreak || !event.getSource().equals(org.bukkit.craftbukkit.block.CraftBlock.at(level, pos))) return;
+        broke = true;
+        event.getDrops().clear();
+        var source = tntSource;
+        put(source.above(), Blocks.REDSTONE_BLOCK);
+        level.neighborChanged(source, Blocks.REDSTONE_BLOCK, null);
+        put(source.above(), Blocks.AIR);
+        if (interrupt) put(pos.east(2), Blocks.GLASS);
     }
 
     void run(ServerPlayer player) throws Exception {
@@ -102,7 +117,10 @@ final class CompatCounterTisTest implements Listener {
         Bukkit.getLogger().info("[COUNTER] PASS block parser, vault history, random distributions, instant command veto, safe pistons, cauldrons, fluids, structures and explosion tools");
     }
 
-    private List<BlockPos> positions() { return List.of(pos.east(2), pos.east(), pos.above(), pos, pos.below()); }
+    private List<BlockPos> positions() {
+        return List.of(pos.east().above(), pos.east().north().above(), pos.east(2).north(), pos.east(2).south(),
+            pos.east().north(), pos.east().south(), pos.east(2), pos.east(), pos.above(), pos, pos.below());
+    }
     private void put(BlockPos at, Block block) { level.setBlock(at, block.defaultBlockState(), FLAGS); }
     private void clear() { for (var p : positions()) put(p, Blocks.AIR); }
 
@@ -203,7 +221,64 @@ final class CompatCounterTisTest implements Listener {
             clear();
         }
         rules.set("moveableReinforcedDeepslate", false);
-        rules.set("tntDupingFix", false);
+        var game = level.getGameRules();
+        boolean explodes = game.get(GameRules.TNT_EXPLODES);
+        var area = new AABB(pos.east()).inflate(2);
+        check(level.getEntitiesOfClass(PrimedTnt.class, area).isEmpty(), "TNT fixture occupied");
+        try {
+            game.set(GameRules.TNT_EXPLODES, true, null);
+            rules.set("tntIgnoreRedstoneSignal", false);
+            tntMove(move, false, false, false, area);
+            tntMove(move, true, false, false, area);
+            tntMove(move, true, true, false, area);
+            tntMove(move, true, true, true, area);
+        } finally {
+            powerDuringBreak = false;
+            level.getEntitiesOfClass(PrimedTnt.class, area).forEach(PrimedTnt::discard);
+            game.set(GameRules.TNT_EXPLODES, explodes, null);
+            rules.set("movableBlockEntities", false);
+            rules.set("tntDupingFix", false);
+        }
+    }
+
+    private void tntMove(java.lang.reflect.Method move, boolean fix, boolean cargo, boolean abort, AABB area) throws Exception {
+        rules.set("movableBlockEntities", cargo);
+        rules.set("tntDupingFix", fix);
+        level.setBlock(pos, Blocks.PISTON.defaultBlockState().setValue(BlockStateProperties.FACING, Direction.EAST), FLAGS);
+        tntSource = cargo ? pos.east().north() : pos.east();
+        var origin = pos.east().south();
+        if (cargo) {
+            put(pos.east(), Blocks.SLIME_BLOCK);
+            put(origin, Blocks.BARREL);
+            var barrel = (net.minecraft.world.Container) level.getBlockEntity(origin);
+            barrel.setItem(0, new ItemStack(Items.DIAMOND, 7));
+        }
+        put(tntSource, Blocks.TNT);
+        put(pos.east(2), Blocks.COBWEB);
+        powerDuringBreak = true;
+        interrupt = abort;
+        broke = false;
+        boolean extended = (boolean) move.invoke(Blocks.PISTON, level, pos, Direction.EAST, true);
+        powerDuringBreak = false;
+        var primed = level.getEntitiesOfClass(PrimedTnt.class, area);
+        check(broke && extended != abort && primed.size() == (fix ? 0 : 1),
+            "TNT during piston break cargo=" + cargo + " fix=" + fix + " abort=" + abort + " primed=" + primed.size());
+        if (abort) {
+            check(level.getBlockState(pos.east()).is(Blocks.SLIME_BLOCK) && level.getBlockState(tntSource).is(Blocks.TNT)
+                && level.getBlockState(pos.east(2)).is(Blocks.GLASS), "ordinary sources restored and plugin replacement retained");
+        } else {
+            var moved = (PistonMovingBlockEntity) level.getBlockEntity(tntSource.east());
+            check(moved != null && moved.getMovedState().is(Blocks.TNT), "moving TNT " + (moved == null ? "missing" : moved.getMovedState()));
+        }
+        if (cargo) {
+            var target = abort ? origin : origin.east();
+            if (!abort) ((PistonMovingBlockEntity) level.getBlockEntity(target)).finalTick();
+            var payload = (net.minecraft.world.Container) level.getBlockEntity(target);
+            check(payload.getItem(0).is(Items.DIAMOND) && payload.getItem(0).getCount() == 7, "piston cargo with TNT abort=" + abort);
+            payload.clearContent();
+        }
+        primed.forEach(PrimedTnt::discard);
+        clear();
     }
 
     private void fluids(ServerPlayer player) throws Exception {

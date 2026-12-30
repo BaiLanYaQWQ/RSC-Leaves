@@ -1,0 +1,152 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Leaves Carpet <carpet@localhost>
+Date: Wed, 30 Dec 2026 17:04:21 +0800
+Subject: [PATCH] Carpet vacate TNT before piston break updates
+
+Match TIS source removal order when tntDupingFix is enabled. Keep movable
+inventories available to Paper callbacks and restore vacated ordinary blocks
+if the move aborts during its destruction or cargo preparation phase.
+
+diff --git a/net/minecraft/world/level/block/piston/PistonBaseBlock.java b/net/minecraft/world/level/block/piston/PistonBaseBlock.java
+index cba077f28ff4289ad017f8dbf261ef38e5f60d94..d27940636ee89798615afea63e9613f8e93ec0ee 100644
+--- a/net/minecraft/world/level/block/piston/PistonBaseBlock.java
++++ b/net/minecraft/world/level/block/piston/PistonBaseBlock.java
+@@ -399,36 +399,78 @@ public class PistonBaseBlock extends DirectionalBlock {
+         }
+         // CraftBukkit end
+ 
+-        for (int i = toDestroy.size() - 1; i >= 0; i--) {
+-            BlockPos pos = toDestroy.get(i);
+-            BlockState state = level.getBlockState(pos);
+-            BlockEntity blockEntity = state.hasBlockEntity() ? level.getBlockEntity(pos) : null;
+-            dropResources(state, level, pos, blockEntity, pistonPos); // Paper - Add BlockBreakBlockEvent
+-            // Loot has already been emitted. Finish removing the broken block unless a listener replaced it.
+-            if (move != null && (level.getBlockState(pos) != state
+-                || blockEntity != null && level.getBlockEntity(pos) != blockEntity)) return false;
+-            if (!state.is(BlockTags.FIRE) && level.isClientSide()) {
+-                level.levelEvent(LevelEvent.PARTICLES_AND_SOUND_DESTROY_BLOCK, pos, getId(state));
++        // Suppress the duping window before broken blocks, moving pistons or their shape updates can
++        // power a source. Inventories stay attached until Paper's break callbacks have finished.
++        if (carpetFixDuping && move == null && !toDestroy.isEmpty()
++            && io.papermc.paper.event.block.BlockBreakBlockEvent.getHandlerList().getRegisteredListeners().length != 0) {
++            move = new CarpetPistonMove(level, pistonPos, armPos, pushDirection, toPush, toDestroy);
++        }
++        int clearedFrom = toPush.size();
++        boolean prepared = false;
++        try {
++            if (carpetFixDuping) {
++                for (int i = toPush.size() - 1; i >= 0; i--) {
++                    BlockPos source = toPush.get(i);
++                    BlockState current = level.getBlockState(source);
++                    if (current.hasBlockEntity()) {
++                        if (!carrying || current != toPushShapes.get(i)) return false;
++                        continue;
++                    }
++                    if (current != toPushShapes.get(i) && !isPushable(current, level, source, pushDirection, false, pushDirection)) return false;
++                    toPushShapes.set(i, current);
++                    deleteAfterMove.put(source, current);
++                    if (!current.isAir() && !level.setBlock(source, Blocks.AIR.defaultBlockState(),
++                        Block.UPDATE_CLIENTS | Block.UPDATE_INVISIBLE | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_MOVE_BY_PISTON)) return false;
++                    clearedFrom = i;
++                    if (move != null) move.destroyed(source);
++                }
++            }
++
++            for (int i = toDestroy.size() - 1; i >= 0; i--) {
++                BlockPos pos = toDestroy.get(i);
++                BlockState state = level.getBlockState(pos);
++                BlockEntity blockEntity = state.hasBlockEntity() ? level.getBlockEntity(pos) : null;
++                dropResources(state, level, pos, blockEntity, pistonPos); // Paper - Add BlockBreakBlockEvent
++                // Loot has already been emitted. Finish removing the broken block unless a listener replaced it.
++                if (move != null && (level.getBlockState(pos) != state
++                    || blockEntity != null && level.getBlockEntity(pos) != blockEntity)) return false;
++                if (!state.is(BlockTags.FIRE) && level.isClientSide()) {
++                    level.levelEvent(LevelEvent.PARTICLES_AND_SOUND_DESTROY_BLOCK, pos, getId(state));
++                }
++
++                level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
++                level.gameEvent(GameEvent.BLOCK_DESTROY, pos, GameEvent.Context.of(state));
++                if (move != null) {
++                    move.destroyed(pos);
++                    if (!move.intact(level)) return false;
++                }
++                toUpdate[updateIndex++] = state;
+             }
+ 
+-            level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+-            level.gameEvent(GameEvent.BLOCK_DESTROY, pos, GameEvent.Context.of(state));
+-            if (move != null) {
+-                move.destroyed(pos);
+-                if (!move.intact(level)) return false;
++            if (carrying && !move.prepare(level, pushDirection)) return false;
++            prepared = true;
++        } finally {
++            // A break listener can still replace a block or invalidate the cargo. Restore only vacated
++            // ordinary blocks, never an inventory or a position now occupied by a plugin replacement.
++            if (!prepared) {
++                for (int i = clearedFrom; i < toPush.size(); i++) {
++                    BlockPos source = toPush.get(i);
++                    BlockState saved = toPushShapes.get(i);
++                    if (!saved.hasBlockEntity() && !saved.isAir() && level.getBlockState(source).isAir()) {
++                        level.setBlock(source, saved, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_MOVE_BY_PISTON | Block.UPDATE_SKIP_ON_PLACE);
++                    }
++                }
+             }
+-            toUpdate[updateIndex++] = state;
+         }
+-
+-        if (carrying && !move.prepare(level, pushDirection)) return false;
+         for (int i = toPush.size() - 1; i >= 0; i--) {
+             // Paper start - fix a variety of piston desync dupes
+-            // Leaves - use Paper's safe movement path even on worlds that opted back into piston duplication
+             boolean allowDesync = !carrying && !carpetFixDuping
+                 && io.papermc.paper.configuration.GlobalConfiguration.get().unsupportedSettings.allowPistonDuplication;
++            boolean cleared = carpetFixDuping && !toPushShapes.get(i).hasBlockEntity();
+             BlockPos oldPos = toPush.get(i);
+             BlockPos pos = oldPos;
+-            BlockState blockState = allowDesync ? level.getBlockState(oldPos) : null;
++            BlockState blockState = toPushShapes.get(i);
++            BlockState updateState = allowDesync ? level.getBlockState(oldPos) : blockState;
+             // Paper end - fix a variety of piston desync dupes
+             pos = pos.relative(pushDirection);
+             deleteAfterMove.remove(pos);
+@@ -441,12 +483,13 @@ public class PistonBaseBlock extends DirectionalBlock {
+                 level.setBlock(pos, actualState, Block.UPDATE_NONE | Block.UPDATE_MOVE_BY_PISTON);
+             }
+             // Paper start - fix a variety of piston desync dupes
+-            if (!allowDesync) {
++            if (!allowDesync && !cleared) {
+                 blockState = level.getBlockState(oldPos);
++                updateState = blockState;
+                 deleteAfterMove.replace(oldPos, blockState);
+             }
+             PistonMovingBlockEntity moving = new PistonMovingBlockEntity(pos, actualState,
+-                allowDesync ? toPushShapes.get(i) : blockState, direction, extending, false);
++                blockState, direction, extending, false);
+             if (carrying) moving.carpetCargo = move.cargo(oldPos);
+             if (moving.carpetCargo != null) {
+                 // Also detach for Leaves' legacy onRemove, which does not inspect the skip-side-effects flag.
+@@ -454,12 +497,12 @@ public class PistonBaseBlock extends DirectionalBlock {
+             }
+             level.setBlockEntity(moving);
+             if (org.leavesmc.leaves.carpet.tis.TisMicroTiming.active()) org.leavesmc.leaves.carpet.tis.TisMicroTimingMarkers.move(level, oldPos, pushDirection);
+-            if (!allowDesync) {
++            if (!allowDesync && !cleared) {
+                 level.setBlock(oldPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_MOVE_BY_PISTON | Block.UPDATE_SKIP_ON_PLACE
+                     | (moving.carpetCargo != null ? Block.UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS : 0)); // set air to prevent later physics updates from seeing this block
+             }
+             // Paper end - fix a variety of piston desync dupes
+-            toUpdate[updateIndex++] = blockState;
++            toUpdate[updateIndex++] = updateState;
+         }
+ 
+         if (extending) {
+@@ -478,7 +521,7 @@ public class PistonBaseBlock extends DirectionalBlock {
+         BlockState air = Blocks.AIR.defaultBlockState();
+ 
+         // The non-desync path already cleared each source. Do not erase a plugin replacement a second time.
+-        if (!carrying) for (BlockPos pos : deleteAfterMove.keySet()) {
++        if (!carrying && !carpetFixDuping) for (BlockPos pos : deleteAfterMove.keySet()) {
+             level.setBlock(pos, air, Block.UPDATE_MOVE_BY_PISTON | Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+         }
+ 
