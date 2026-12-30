@@ -829,7 +829,7 @@ public class ServerBot extends ServerPlayer {
         var killer = this.carpet ? this.getKillCredit() : null;
         boolean keep = CarpetBotInventoryStore.keepOnDeath(this, damageSource);
         BotList bots = getServer().getBotList();
-        boolean removed = this.carpet ? bots.removeForCarpetDeath(this, damageSource)
+        boolean removed = this.carpet ? bots.removeForCarpetDeath(this, damageSource, keep)
             : bots.removeBot(this, BotRemoveEvent.RemoveReason.DEATH, null, keep, false);
         if (removed) {
             if (this.carpet) {
