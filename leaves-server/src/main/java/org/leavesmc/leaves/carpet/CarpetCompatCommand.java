@@ -140,7 +140,7 @@ public final class CarpetCompatCommand extends RootNode {
             boolean home = name.isEmpty() || filter.equals("modified");
             boolean defaults = filter.equals("defaults");
             String section = filter.toLowerCase(Locale.ROOT);
-            boolean category = CarpetRuleMetadata.categories().contains(filter);
+            String category = CarpetRuleMetadata.resolveCategory(filter, lang);
             var matches = new ArrayList<String>();
             for (String key : CarpetRuleRegistry.availableNames()) {
                 var binding = get(key);
@@ -152,13 +152,13 @@ public final class CarpetCompatCommand extends RootNode {
                 } else if (!filter.isEmpty()) {
                     var metadata = CarpetRuleMetadata.get(key);
                     boolean match = SECTIONS.contains(section) ? binding.section().equals(section)
-                        : category ? metadata.categories().contains(filter) : metadata.matches(filter, lang);
+                        : category != null ? metadata.categories().contains(category) : metadata.matches(filter, lang);
                     if (!match) continue;
                 }
                 matches.add(key);
                 if (viewer == null) output.accept(key + " = " + format(value) + (CarpetRuleChanges.readOnly(key, source) ? " [" + lang.tr("menu.readOnly") + "]" : ""));
             }
-            if (viewer != null) new CarpetMenu(viewer, lang, source).list(matches, filter, page, home);
+            if (viewer != null) new CarpetMenu(viewer, lang, source).list(matches, category != null ? category : filter, page, home);
             else output.accept("RedVein Carpet: " + lang.tr("menu.summary", matches.size()));
             return matches.size();
         }

@@ -2,19 +2,40 @@
 package org.leavesmc.leaves.carpet;
 
 import com.google.gson.Gson;
+import org.jspecify.annotations.Nullable;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
-/**
- * Metadata extracted from the pinned upstream declarations, rather than inferred from field names.
- */
+/** Pinned upstream declarations with local browsing tags for the rules RedVein exposes. */
 public final class CarpetRuleMetadata {
     private static final Set<String> HIDDEN_RULES = Set.of(
             "applyToolEffectsImmediately", "forceRestock", "autoSyncPlayerStatus", "totemOfUndyingInvincibleTime",
             "experienceOrbMerge", "quickShulker", "disableFurnaceDropExperience", "itemPickupRangeExpand",
             "itemPickupRangeExpandPlayerControl", "truePeacefulMode", "fakePlayerAutoRestock", "noToolBreak"
+    );
+
+    // Keep the upstream rules.json intact. Some GCA rules only have a config binding,
+    // so apply the tags to both imported rules and the fallback metadata in get().
+    private static final Set<String> GCA_BOT_RULES = Set.of(
+            "openFakePlayerInventory", "playerCommandOpenPlayerInventoryGcaStyle",
+            "fakePlayerResident", "fakePlayerReloadAction", "fakePlayerAutoFish", "fakePlayerAutoReplaceTool",
+            "fakePlayerAutoReplenishment", "fakePlayerAutoReplenishmentFormShulkerBox"
+    );
+    private static final Set<String> OTHER_BOT_RULES = Set.of(
+            "commandPlayer", "allowListingFakePlayers", "allowSpawningOfflinePlayers",
+            "commandPlayerAction", "commandPlayerActionPerTick", "commandPlayerManager", "commandPossession",
+            "displayPlayerSummoner", "fancyFakePlayerName", "onlyOpCanSpawnRealPlayerInWhitelist",
+            "openPlayerInventory", "playerCommandCloseScreen", "playerCommandOpenPlayerInventory",
+            "playerCommandOpenPlayerInventoryOption", "playerCommandTeleportFakePlayer",
+            "playerManagerForceComment", "quickSettingFakePlayerCraft",
+            "fakePlayerActionKeepItem", "fakePlayerAutoRestock", "fakePlayerDefaultSurvivalMode",
+            "fakePlayerHeal", "fakePlayerInteractLikeClient", "fakePlayerKeepInventory",
+            "fakePlayerKeepInventoryCondition", "fakePlayerMaxItemOperationCount", "fakePlayerNamePrefix",
+            "fakePlayerNameSuffix", "fakePlayerNoScoreboardCounter", "fakePlayerPickUpController",
+            "fakePlayerRemoteSpawning", "fakePlayerShulkerBoxItemHandling", "fakePlayerSpawnMemoryLeakFix",
+            "fakePlayerSpawnNoKnockback", "fakePlayerTicksLikeRealPlayer", "fakePlayerUseOfflinePlayerUUID"
     );
 
     public record Rule(String name, String project, String type, String description,
@@ -37,6 +58,9 @@ public final class CarpetRuleMetadata {
                     default -> tag;
                 });
             }
+            boolean gcaBot = GCA_BOT_RULES.contains(name);
+            if (gcaBot || name.equals("simpleInGameCalculator")) tags.add("GCA");
+            if (gcaBot || OTHER_BOT_RULES.contains(name)) tags.add("BOT");
             if (isHidden(name)) tags.add("hidden");
             categories = List.copyOf(tags);
         }
@@ -46,7 +70,6 @@ public final class CarpetRuleMetadata {
             return name.toLowerCase(Locale.ROOT).contains(lower)
                     || language.title(name).toLowerCase(Locale.ROOT).contains(lower)
                     || language.description(name).toLowerCase(Locale.ROOT).contains(lower)
-                    || categories.stream().anyMatch(tag -> tag.equalsIgnoreCase(term) || language.category(tag).equalsIgnoreCase(term))
                     || Arrays.asList(description.toLowerCase(Locale.ROOT).split("\\W+")).contains(lower);
         }
     }
@@ -81,6 +104,15 @@ public final class CarpetRuleMetadata {
         var result = new TreeSet<String>();
         for (String name : CarpetRuleRegistry.availableNames()) result.addAll(get(name).categories());
         return Collections.unmodifiableSortedSet(result);
+    }
+
+    /** A typed tag or translated label should select the same rules as the clickable tag. */
+    static @Nullable String resolveCategory(String filter, CarpetTranslations lang) {
+        if (filter.isEmpty()) return null;
+        for (String tag : categories()) {
+            if (tag.equalsIgnoreCase(filter) || lang.category(tag).equalsIgnoreCase(filter)) return tag;
+        }
+        return null;
     }
 
     public static List<String> options(String name) {

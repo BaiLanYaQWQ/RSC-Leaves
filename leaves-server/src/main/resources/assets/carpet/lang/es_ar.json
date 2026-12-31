@@ -4,6 +4,8 @@
   "category.AMS_chunkload": "AMS: carga de chunks",
   "category.AMS_network": "AMS: red",
   "category.Hidden": "Ocultas",
+  "category.BOT": "Jugadores simulados",
+  "category.GCA": "GCA",
   "category.Org": "Org",
   "category.TIS": "TIS",
   "category.TISCM_protocol": "Protocolo de red de TISCM",

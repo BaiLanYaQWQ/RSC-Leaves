@@ -4,6 +4,8 @@
   "category.AMS_chunkload": "AMS : chargement des tronçons",
   "category.AMS_network": "AMS : réseau",
   "category.Hidden": "Masquées",
+  "category.BOT": "Joueurs simulés",
+  "category.GCA": "GCA",
   "category.Org": "Org",
   "category.TIS": "TIS",
   "category.TISCM_protocol": "Protocole réseau TISCM",

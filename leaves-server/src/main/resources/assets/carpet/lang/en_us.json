@@ -4,6 +4,8 @@
   "category.AMS_chunkload": "AMS_chunkload",
   "category.AMS_network": "AMS_network",
   "category.Hidden": "Hidden",
+  "category.BOT": "Fake players",
+  "category.GCA": "GCA",
   "category.Org": "Org",
   "category.TIS": "TIS",
   "category.TISCM_protocol": "TISCM Network Protocol",
