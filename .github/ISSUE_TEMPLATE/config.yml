@@ -1,8 +1,0 @@
-blank_issues_enabled: false
-contact_links:
-  - name: RedVein 安装与配置
-    url: https://github.com/BaiLanYaQWQ/RedVein#readme
-    about: 从旧版 RSC-Leaves 升级、启用 Carpet 或使用 Servux
-  - name: RedVein 发布与校验
-    url: https://github.com/BaiLanYaQWQ/RedVein/releases/latest
-    about: 下载最新服务端核心及 SHA-256 校验文件
