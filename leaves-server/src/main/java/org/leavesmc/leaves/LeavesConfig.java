@@ -976,6 +976,24 @@ public final class LeavesConfig {
             @GlobalConfig("entity-protocol")
             public boolean entityProtocol = true;
 
+            @GlobalConfig("tweaks-data-protocol")
+            public boolean tweaksDataProtocol = true;
+
+            @GlobalConfig(value = "tweaks-permission-level", validator = TweaksPermissionValidator.class)
+            public int tweaksPermissionLevel = 0;
+
+            private static class TweaksPermissionValidator extends IntConfigValidator {
+                @Override
+                public void verify(Integer old, Integer value) {
+                    if (value < 0 || value > 4) throw new IllegalArgumentException("tweaks-permission-level must be between 0 and 4");
+                }
+
+                @Override
+                public List<String> valueSuggest() {
+                    return List.of("0", "1", "2", "3", "4");
+                }
+            }
+
             @GlobalConfig("hud-metadata-protocol")
             public boolean hudMetadataProtocol = true;
 

@@ -166,6 +166,8 @@ public final class LeavesConfigComments {
         put("settings.protocol.appleskin.sync-tick-interval", "指定 AppleSkin 同步频率（单位：游戏刻）。");
         put("settings.protocol.servux.structure-protocol", "是否开启 Servux 的结构探测协议支持。");
         put("settings.protocol.servux.entity-protocol", "是否开启 Servux 的生物数据协议支持。");
+        put("settings.protocol.servux.tweaks-data-protocol", "是否开启 Tweakeroo 容器预览。客户端需启用 entityDataSync 和 tweakInventoryPreview。");
+        put("settings.protocol.servux.tweaks-permission-level", "Tweakeroo 预览所需的最低权限等级（0 到 4）。普通玩家无法查看其他玩家的背包和末影箱。");
         put("settings.protocol.servux.hud-metadata-protocol", "是否开启 Servux 的世界元数据协议支持。");
         put("settings.protocol.servux.hud-logger-protocol", "是否开启 Servux 的服务器记录器数据协议支持。");
         put("settings.protocol.servux.hud-enabled-loggers", "指定启用哪些记录器 'TPS' 记录服务器TPS和MSPT 'MOB_CAPS' 记录服务器生物上限和当前数量");

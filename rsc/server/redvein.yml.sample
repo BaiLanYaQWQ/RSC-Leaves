@@ -279,6 +279,10 @@ settings:
       # 是否开启 Servux 的结构探测协议支持。
       entity-protocol: true
       # 是否开启 Servux 的生物数据协议支持。
+      tweaks-data-protocol: true
+      # 是否开启 Tweakeroo 容器预览。客户端需启用 entityDataSync 和 tweakInventoryPreview。
+      tweaks-permission-level: 0
+      # Tweakeroo 预览所需的最低权限等级（0 到 4）。普通玩家无法查看其他玩家的背包和末影箱。
       hud-metadata-protocol: true
       # 是否开启 Servux 的世界元数据协议支持。
       hud-logger-protocol: true
