@@ -1,18 +1,20 @@
 # RedVein · RSC 生电服工作区
 
-[GitHub 仓库](https://github.com/BaiLanYaQWQ/RedVein) · [下载 R1](https://github.com/BaiLanYaQWQ/RedVein/releases/tag/v26.3-r1) · [部署与迁移](server/部署说明.md) · [验收记录](logs/redvein-26.3-checks.log) · [交接](交接文档.md)
+[GitHub 仓库](https://github.com/BaiLanYaQWQ/RedVein) · [下载 R2](https://github.com/BaiLanYaQWQ/RedVein/releases/tag/v26.3-r2) · [部署与迁移](server/部署说明.md) · [验收记录](logs/redvein-tweaks-checks.log) · [交接](交接文档.md)
 
 我用 RedVein（红脉）维护自己的 RSC 生电服。Minecraft 26.3、Leaves `61984ac`、Paper #248、JDK 25。Carpet 对照 [Lophine `066b3d2`](https://github.com/LophineLabs/Lophine/tree/066b3d2e7b519005a7b04331ad2cfde545412202)，共 494 项有效配置，默认显示 482 项。见[规则索引](notes/Carpet规则索引.md)。
 
-## 26.3 R1
+## 26.3 R2
 
-分发包 `server/redvein-26.3.jar` 启动时显示 `RedVein 26.3-DEV-main@b2a3c87`。从这个目录运行 `sha256sum -c logs/redvein-26.3-sha256.txt` 核对两个 Jar。正式服未换包。
+分发包 `server/redvein-26.3.jar` 启动时显示 `RedVein 26.3-DEV-main@03f8826`。从这个目录运行 `sha256sum -c logs/redvein-26.3-r2-sha256.txt` 核对两个 Jar。正式服未换包。
 
 首次启动会把同目录的 `leaves.yml` 或 `Leaves.yml` 自动改名为 `redvein.yml`。如果新文件已经存在则优先使用它。两份不同的旧文件同时存在时，按[迁移说明](server/部署说明.md#从-rsc-leaves-升级)指定来源。自定义名称、原权限、`/leaves` 和 `/bot` 保留。升级时先完整备份。
 
+已完成假人分类和 Tweakeroo 容器预览人工测试。两台测试服已正常停机。见[预览设置](server/部署说明.md#tweakeroo-容器预览)和[客户端配置示例](client/config/tweakeroo.json)。
+
 ## 备份位置
 
-`backups/redvein-26.3-r1/` 保存发行附件、分发包、Git 历史和本机验收数据。在备份目录下运行 `sha256sum -c SHA256SUMS` 校验。`backups/carpet-gca-3747f8b/` 保留改名前的本地包、上一版 GitHub 的 `carpet-494` 和仅供复测的客户端模组。
+`backups/redvein-26.3-r2/` 保存本次发行附件、分发包、Git 历史和本机验收数据。在备份目录下运行 `sha256sum -c SHA256SUMS` 校验。`backups/redvein-26.3-r1/` 保留 R1。`backups/carpet-gca-3747f8b/` 保留改名前的本地包、上一版 GitHub 的 `carpet-494` 和仅供复测的客户端模组。
 
 | 位置 | 用途 |
 | --- | --- |

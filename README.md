@@ -6,7 +6,7 @@
 
 RedVein 是我给自己的 **RSC 生电服** 维护的 Minecraft **26.3** 服务端核心，原名 [RSC-Leaves](https://github.com/BaiLanYaQWQ/RSC-Leaves)。Red 来自红石，Vein 指叶脉。这个名字也留住了项目与 Leaves 的渊源。
 
-[下载 RedVein 26.3 R1](https://github.com/BaiLanYaQWQ/RedVein/releases/tag/v26.3-r1) · [安装与升级](rsc/server/部署说明.md) · [规则索引](rsc/notes/Carpet规则索引.md) · [测试工具](rsc/README.md) · [反馈问题](https://github.com/BaiLanYaQWQ/RedVein/issues)
+[下载 RedVein 26.3 R2](https://github.com/BaiLanYaQWQ/RedVein/releases/tag/v26.3-r2) · [安装与升级](rsc/server/部署说明.md) · [规则索引](rsc/notes/Carpet规则索引.md) · [测试工具](rsc/README.md) · [反馈问题](https://github.com/BaiLanYaQWQ/RedVein/issues)
 
 基于 [Leaves 26.3](https://github.com/HyacinthHaru/Leaves/tree/dev/26.3) 和 Paper 26.3 #248，集成来自 [Lophine 26.3](https://github.com/LophineLabs/Lophine/tree/066b3d2e7b519005a7b04331ad2cfde545412202) 的 Carpet 兼容层。保留 Leaves 的插件接口、权限节点、`/bot`、`/leaves` 和已有存档格式，运行时无需安装 Lophine。
 
@@ -19,7 +19,7 @@ RedVein 是我给自己的 **RSC 生电服** 维护的 Minecraft **26.3** 服务
    MEMORY=4G bash start.sh
    ```
 3. 阅读 [Minecraft EULA](https://aka.ms/MinecraftEULA)，同意后在 `eula.txt` 设置 `eula=true`，再运行启动脚本。Windows 可用 `java -Xms4G -Xmx4G -jar redvein-26.3.jar nogui`。
-4. 在控制台运行 `version`。本次发行包显示 `RedVein 26.3-DEV-main@b2a3c87`，其中 `DEV` 表示没有使用 Leaves 官方构建编号。
+4. 在控制台运行 `version`。本次发行包显示 `RedVein 26.3-DEV-main@03f8826`，其中 `DEV` 表示没有使用 Leaves 官方构建编号。
 
 ## 从 RSC-Leaves 升级
 
@@ -34,13 +34,15 @@ RedVein 是我给自己的 **RSC 生电服** 维护的 Minecraft **26.3** 服务
 
 原版默认的 `server-mod-name: Leaves` 在升级时更新为 `RedVein`。自定义名字保留。`/redvein` 和 `/leaves` 共用权限，`/redvein update` 指向本项目发布页。原 Leaves 自动下载设置不会用上游核心替换 RedVein。
 
-## 26.3 R1 的生电功能
+## 26.3 R2 的生电功能
 
-本版在临时世界完成 15 组验收，服务端共启动 50 次。JUnit 通过 10,745 项，跳过 24 项。客户端测试使用本机回环连接，覆盖数据包和世界变化，未接入正式服。
+R2 在 R1 的 494 项规则基础上补齐假人和 GCA 分类，新增 Tweakeroo 容器预览。已通过本服人工测试，另用独立世界验证六语言菜单、协议、权限和分发包重启。R1 的 15 组整包测试与 JUnit 结果保留在[原验收记录](rsc/logs/redvein-26.3-checks.log)。
 
 | 本服关心的功能 | 已验证的结果 |
 | --- | --- |
-| Carpet 配置 | 494 项均从回环客户端改值、同步并还原，487 项独立存储，7 项沿用 Leaves 配置。默认隐藏 12 项 Org 规则，`/carpet list implemented` 显示 482 项 |
+| Carpet 分类 | 点击 `/carpet` 的「假人」和「GCA」，或输入 `/carpet list BOT` 和 `/carpet list GCA`。默认分别显示 42 和 9 条，原规则值与权限保持不变 |
+| [Tweakeroo 容器预览](rsc/server/部署说明.md#tweakeroo-容器预览) | 服务器默认开启。客户端打开 `entityDataSync` 和 `tweakInventoryPreview` 后重连，准星对准容器，默认按住左 Alt 预览。见[客户端配置示例](rsc/client/config/tweakeroo.json) |
+| Carpet 配置 | R1 已通过回环客户端逐项改值、同步并还原 494 项，487 项独立存储，7 项沿用 Leaves 配置。默认隐藏 12 项 Org 规则，`/carpet list implemented` 显示 482 项 |
 | 刷线机 | 单独开启 `/carpet setDefault stringDupeReintroduced true` 即可。双含水活板门结构面向北或西，剪左侧线，等钩子复位后放水。[装置和测试条件](rsc/server/部署说明.md#双线刷线机) |
 | [Servux 与投影粘贴](rsc/server/部署说明.md#servux-与投影粘贴) | 新配置开启结构、实体、HUD 和粘贴，种子共享默认关。测过 MaLiLib、Litematica、MiniHUD 发布包编解码，跨区块粘贴、渲染层筛选、取消与容器数据 |
 | [GCA 背包](rsc/server/部署说明.md#gca-假人背包) | `/player DemoBot spawn` 后实测第 7 格持续攻击或挖掘，第 9 格使用。按钮和末影箱标题按查看者语言显示 |
@@ -50,7 +52,11 @@ RedVein 是我给自己的 **RSC 生电服** 维护的 Minecraft **26.3** 服务
 
 玩家直接运行 `/carpet <规则名> <值>` 默认临时生效。确认机器工作正常后，在聊天中点击「永久更改」，也可用 `/carpet setDefault <规则名> <值>`。菜单点选直接保存。
 
-[部署说明](rsc/server/部署说明.md) · [规则索引](rsc/notes/Carpet规则索引.md) · [本版逐项改值记录](rsc/logs/redvein-26.3-rules.tsv) · [本版验收](rsc/logs/redvein-26.3-checks.log) · [分发包 SHA-256](rsc/logs/redvein-26.3-sha256.txt) · [交接文档](rsc/交接文档.md)
+[部署说明](rsc/server/部署说明.md) · [规则索引](rsc/notes/Carpet规则索引.md) · [R1 逐项改值记录](rsc/logs/redvein-26.3-rules.tsv) · [本版验收](rsc/logs/redvein-tweaks-checks.log) · [分发包 SHA-256](rsc/logs/redvein-26.3-r2-sha256.txt) · [交接文档](rsc/交接文档.md)
+
+### 容器预览权限
+
+`settings.protocol.servux.tweaks-data-protocol` 控制 Tweakeroo 的预览通道。`tweaks-permission-level` 默认值为 `0`，普通玩家能查询附近已加载的容器和自己的末影箱。设为 `2` 可限制到权限等级 2 及以上。公开服请同时检查 MiniHUD、投影权限和 PCA 的独立数据通道。
 
 ## 用 Servux 粘贴投影
 

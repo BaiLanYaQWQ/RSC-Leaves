@@ -1,12 +1,12 @@
 # RedVein 工程文件
 
-仓库根目录对应开发机工作区的 `source/`，保留 Leaves 的 Git 历史和 Gradle 目录结构。`rsc/` 保存配套说明、测试源码、示例配置、启动脚本和验收摘要。每次记录新版本时，同步源码和配套文件。
+仓库根目录对应开发机工作区的 `source/`，沿用 Leaves 的 Gradle 目录结构。`rsc/` 保存配套说明、测试源码、示例配置、启动脚本和验收摘要。每次记录新版本时，同步源码和配套文件。
 
-## RedVein 26.3 R1
+## RedVein 26.3 R2
 
-运行核心 `b2a3c87`。仓库的 `main` 保留从 Leaves 到 RSC-Leaves 的提交历史。见[发行页](https://github.com/BaiLanYaQWQ/RedVein/releases/tag/v26.3-r1)、[交接文档](交接文档.md)、[本版验收记录](logs/redvein-26.3-checks.log)和[原 RSC-Leaves 记录](logs/carpet-gca-checks.log)。
+运行核心 `03f8826`。RedVein 的 `main` 从 `4604b69` 开始。原 Leaves 历史见 [RedVein 旧主线](https://github.com/BaiLanYaQWQ/RedVein/tree/archive/redvein-main-20261230)，迁移前的 RSC-Leaves 见[旧仓库快照](https://github.com/BaiLanYaQWQ/RedVein/tree/archive/rsc-leaves-main-20261231)。见[发行页](https://github.com/BaiLanYaQWQ/RedVein/releases/tag/v26.3-r2)、[交接文档](交接文档.md)、[本版验收记录](logs/redvein-tweaks-checks.log)和[原 RSC-Leaves 记录](logs/carpet-gca-checks.log)。
 
-在开发机工作区执行 `sha256sum -c logs/redvein-26.3-sha256.txt`。如直接下载 GitHub 附件，请在下载目录执行 `sha256sum -c SHA256SUMS.txt`。
+在开发机工作区执行 `sha256sum -c logs/redvein-26.3-r2-sha256.txt`。如直接下载 GitHub 附件，请在下载目录执行 `sha256sum -c SHA256SUMS.txt`。
 
 ## 从源码构建
 
