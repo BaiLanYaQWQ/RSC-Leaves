@@ -239,6 +239,8 @@ if sys.argv[3] in ('protocol','languagewire','commands','gate','scriptwire','rul
 import time
 while True:
  i,b=recv()
+ if i==ids['CLIENTBOUND_LOGIN']:
+  player_entity_id=struct.unpack('>i',b.read(4))[0]
  if i==ids['CLIENTBOUND_PLAYER_POSITION']:
   tid=read(b); xyz=b.read(24);b.read(24); rot=b.read(8);time.sleep(.12);send(ids['SERVERBOUND_ACCEPT_TELEPORTATION'],vi(tid)+xyz+rot);send(ids['SERVERBOUND_PLAYER_LOADED']);break
  if i==ids['CLIENTBOUND_DISCONNECT']:raise ValueError(b.read(250))

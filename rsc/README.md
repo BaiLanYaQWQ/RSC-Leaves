@@ -41,7 +41,7 @@ python3 -B rsc/verify.py --mode all --eula-file ../rsc-test/eula.txt --keep
 | `bots` | 命令别名、选择器、定时重登时新旧旁观者的 TAB 与队伍数据包、插件取消、附身与真人影子交还 |
 | `gca` | 实际创建 `/player` 假人，空手打开、点击菜单、切换语言、验证攻击、破坏、使用和末影箱控制页。`full` 另测插件取消和物品转移 |
 | `suppression` | 真实传送门拆框对照、TIS 和 AMS 两条抑制路径、双人六语告警与静默、封装异常恢复和 Bukkit 回调 |
-| `servux` | 关闭 Carpet 的新服默认值、禁用重启、种子显式共享、村庄结构、HUD、实体 NBT、两版粘贴、图层、授权和中断。可附加下方模组编解码检查 |
+| `servux` | 关闭 Carpet 的新服默认值、禁用重启、Tweakeroo 预览与权限、种子显式共享、村庄结构、HUD、实体 NBT、两版粘贴、图层、授权和中断。可附加下方模组编解码检查 |
 | `rules` | 启用隐藏项，以 3 次进程启动检查 494 项写入、同步、两套配置、矿车、潜影盒、脚本自动加载和恢复默认值 |
 | `clock` | 空服暂停、恢复和计时、无活动票据时的世界更新、异步任务与 Moonrise 的额外区块任务 |
 | `gameplay` | 方块与生物、实际收包、假人模式与连续挖掘、服务列表、指令权限、AMS 欢迎消息、二次确认停服 |
@@ -62,11 +62,13 @@ python3 -B rsc/verify.py --mode all --eula-file ../rsc-test/eula.txt --keep
 - [Litematica 0.29.3](https://modrinth.com/mod/litematica/version/1x4fInAx)
 - [MiniHUD 0.41.4](https://modrinth.com/mod/minihud/version/Z6YJFFsj)
 
+同一目录可额外放入 [Tweakeroo 0.30.3](https://modrinth.com/mod/tweakeroo/version/yfmmWpne)。有此文件时，[Tweakeroo 编解码检查](notes/testplugin/servux/PublishedTweaksCodec.java)会调用模组的 `ServuxTweaksPacket` 生成握手及木桶请求，并核对回包位置和物品。未提供该文件时，仍执行独立协议客户端的容器与权限测试。
+
 ```bash
 python3 -B rsc/verify.py --mode servux --eula-file ../rsc-test/eula.txt --servux-mods ../client-mods --keep
 ```
 
-前三次启动使用独立协议客户端。带 `--servux-mods` 会恢复默认配置并再启动一次，用[模组报文测试](notes/testplugin/servux/PublishedServuxCodec.java)生成请求和解码回复。核对层选区、跨区块的容器朝向、物品、进度与完成、村庄结构和 HUD。此测试不启动图形客户端。另在 `servux/codec/` 保存输入输出帧及日志。
+前四次启动使用独立协议客户端。带 `--servux-mods` 会恢复默认配置并再启动一次，用[模组报文测试](notes/testplugin/servux/PublishedServuxCodec.java)生成请求和解码回复。核对层选区、跨区块的容器朝向、物品、进度与完成、村庄结构和 HUD。此测试不启动图形客户端。另在 `servux/codec/` 保存输入输出帧及日志。
 
 ### 对照 Lophine
 

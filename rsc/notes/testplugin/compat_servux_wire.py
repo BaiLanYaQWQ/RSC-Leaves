@@ -2,7 +2,7 @@
 
 Use server.client('compat_servux_wire') with the default settings. The two
 clients send native payloads and verify the resulting blocks with vanilla commands.
-Use server.client('compat_servux_wire', 'disabled') after disabling all five switches.
+Use server.client('compat_servux_wire', 'disabled') after disabling all Servux switches.
 """
 import gzip
 import io
@@ -23,7 +23,7 @@ def fixture():
     ops = {p['name']: p['level'] for p in json.loads((world / 'ops.json').read_text())}
     guests = {p['name'] for p in json.loads((world / 'whitelist.json').read_text())}
     port = int(sys.argv[1])
-    if (sys.argv[2:] not in ([], ['disabled'], ['village'], ['published']) or not __debug__ or not 1024 < port < 65536 or port in (25565, 25566)
+    if (sys.argv[2:] not in ([], ['disabled'], ['village'], ['published'], ['restricted']) or not __debug__ or not 1024 < port < 65536 or port in (25565, 25566)
             or (world / 'servux-test-only').read_text().strip() != 'disposable'
             or not {'server-ip=127.0.0.1', f'server-port={port}', 'online-mode=false', 'white-list=true'} <= set(props)
             or ops.get('CarpetTester') != 4 or ops.get('UpdateTester') != 4
@@ -263,8 +263,104 @@ def queries(op, version):
     print(f'PASS entity_data and litematics v{version} simple + bulk NBT, 7 gold ingots in barrel')
 
 
+def previews(op, guest, restricted=False):
+    channel = 'tweaks_data'
+    key = 'servux:' + channel
+
+    def pos(x):
+        return struct.pack('>Q', (x << 38) | (10 << 12) | (4096 - 59))
+
+    def check_item(client, x, block, slot, item, count):
+        client.send(channel, 3, pos(x))
+        reply = client.wait(lambda k, raw: k == (key, 5), block)
+        assert reply[:8] == pos(x)
+        tag = decompress(reply[8:])
+        # The dye color is part of the block state, all shulker boxes share a block entity type.
+        tile = 'shulker_box' if block.endswith('_shulker_box') else block
+        assert tag['id'] == 'minecraft:' + tile and (tag['x'], tag['y'], tag['z']) == (x, -59, 10), tag
+        stack, = tag['Items']
+        assert (stack['Slot'], stack['id'], stack['count']) == (slot, 'minecraft:' + item, count), stack
+
+    def no_guest_reply(label):
+        # A trigger from the same connection is a barrier for all preceding guest requests.
+        op.command('scoreboard players enable CarpetGuest preview_test')
+        send_command(guest.mc, 'trigger preview_test add 1')
+        op.require(f'score CarpetGuest preview_test matches {label}', timeout=4)
+        marker = 'preview-end-' + str(label)
+        op.command(f'tellraw CarpetGuest "{marker}"')
+        guest.wait(lambda k, raw: k == guest.ids['CLIENTBOUND_SYSTEM_CHAT'] and marker.encode() in raw, marker)
+        assert key not in guest.channels, guest.channels
+
+    op.command('tp @a 8 -60 8')
+    op.command('gamemode creative @a')
+    op.command('scoreboard objectives add preview_test trigger')
+    op.command('scoreboard players set CarpetGuest preview_test 0')
+    op.command('fill 8 -59 10 14 -59 10 air')
+    blocks = [
+        (8, 'chest', '', 0, 'diamond', 3),
+        (10, 'chest', '[facing=north,type=left]', 1, 'apple', 4),
+        (11, 'chest', '[facing=north,type=right]', 26, 'emerald', 5),
+        (12, 'red_shulker_box', '', 18, 'string', 6),
+        (13, 'hopper', '', 4, 'redstone', 7),
+    ]
+    for x, block, state, slot, item, count in blocks:
+        op.command(f'setblock {x} -59 10 {block}{state}')
+        op.command(f'item replace block {x} -59 10 container.{slot} with {item} {count}')
+    op.require('block 10 -59 10 chest[type=left]')
+    op.require('block 11 -59 10 chest[type=right]')
+    op.channels.discard(key)
+    op.send(channel, 3, pos(8))
+    op.send(channel, 2, compound(version=1))
+    op.send(channel, 3, pos(8))
+    op.require('block 12 -59 10 red_shulker_box')
+    assert key not in op.channels, 'preview before a valid v2 handshake'
+    op.metadata(channel, 2, channel)
+    for x, block, state, slot, item, count in blocks:
+        check_item(op, x, block, slot, item, count)
+    op.command('item replace block 8 -59 10 container.0 with iron_ingot 11')
+    check_item(op, 8, 'chest', 0, 'iron_ingot', 11)
+    print('PASS Tweakeroo v2 single and both double chest halves, shulker, hopper and live changes')
+    guest.channels.discard(key)
+    if restricted:
+        guest.send(channel, 2, compound(version=2))
+        guest.send(channel, 3, pos(8))
+        no_guest_reply(1)
+        print('PASS standalone Tweakeroo with level 2, OP allowed and guest denied')
+        return
+
+    guest.metadata(channel, 2, channel)
+    check_item(guest, 8, 'chest', 0, 'iron_ingot', 11)
+    op.command('setblock 14 -59 10 ender_chest')
+    op.command('item replace entity CarpetGuest enderchest.0 with lapis_lazuli 3')
+    guest.send(channel, 3, pos(14))
+    reply = guest.wait(lambda k, raw: k == (key, 5), 'ender chest')
+    assert reply[:8] == pos(14) and decompress(reply[8:])['id'] == 'minecraft:ender_chest'
+    own_id = guest.mc['vi'](guest.mc['player_entity_id'])
+    guest.send(channel, 4, own_id)
+    reply = guest.wait(lambda k, raw: k == (key, 6), 'own EnderItems')
+    assert reply.startswith(own_id)
+    tag = decompress(reply[len(own_id):])
+    stack, = tag['EnderItems']
+    assert tag['id'] == 'minecraft:player' and stack['id'] == 'minecraft:lapis_lazuli' and stack['count'] == 3, tag
+    guest.channels.discard(key)
+    guest.send(channel, 4, op.mc['vi'](op.mc['player_entity_id']))
+    op.command('forceload add 80 10')
+    op.require('loaded 80 -59 10', timeout=5)
+    op.command('setblock 80 -59 10 barrel')
+    guest.send(channel, 3, pos(80))
+    no_guest_reply(1)
+    op.command('forceload remove 80 10')
+    guest.send(channel, 7, compressed(compound()))
+    guest.send(channel, 3, pos(8))
+    no_guest_reply(2)
+    guest.metadata(channel, 2, channel)
+    check_item(guest, 8, 'chest', 0, 'iron_ingot', 11)
+    print('PASS guest own ender chest, other player and distant container denied, unsubscribe and re-register')
+
+
 def disabled(op):
-    for channel, kind, version in [('structures', 3, 3), ('entity_data', 2, 2), ('hud_metadata', 2, 3), ('litematics', 2, 2)]:
+    for channel, kind, version in [('structures', 3, 3), ('entity_data', 2, 2), ('tweaks_data', 2, 2),
+                                   ('hud_metadata', 2, 3), ('litematics', 2, 2)]:
         op.send(channel, kind, compound(version=version))
     op.paste(8, 2)
     op.send('litematics', 2, compound(version=1))
@@ -475,6 +571,11 @@ def published(op):
     for key, ch in (('be', 'litematics'), ('hud_be', 'entity_data')):
         send(key, ch)
         receive(key, ch, 5)
+    if (root / 'c-tweaks_data').is_file():
+        send('tweaks_data')
+        receive('tweaks_data', 'tweaks_data', 1)
+        send('tweaks_be', 'tweaks_data')
+        receive('tweaks_be', 'tweaks_data', 5)
     send('bulk', 'litematics')
     receive('bulk', 'litematics', 11)
     # Replay the same placement with MaLiLib's actual single-layer codec and a different inventory outside it.
@@ -533,8 +634,7 @@ def exercise(op, guest):
         op.require('block 11 100 8 air')
         print(f'PASS two-fragment LitematicaPaste v{version}, OP placed oak_log[axis=x] at {x} 100 8, creative guest and survival OP blocked')
 
-    placements(op)
-    layer_checks(op)
+    previews(op, guest)
 
 
 if __name__ == '__main__':
@@ -545,6 +645,9 @@ if __name__ == '__main__':
             village(op)
         elif mode == ['published']:
             published(op)
+        elif mode == ['restricted']:
+            with closing(Client('CarpetGuest')) as guest:
+                previews(op, guest, restricted=True)
         elif mode == ['disabled']:
             op.command('fill 8 100 8 11 100 8 air')
             op.command('tp @s 8 -60 8')
@@ -556,3 +659,6 @@ if __name__ == '__main__':
         else:
             with closing(Client('CarpetGuest')) as guest:
                 exercise(op, guest)
+            # The long placement checks only service the operator's connection.
+            placements(op)
+            layer_checks(op)

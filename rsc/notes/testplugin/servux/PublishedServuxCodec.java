@@ -20,13 +20,13 @@ import java.nio.file.Path;
 /** Optional offline check of published client codecs. No mod is loaded into the server JVM. */
 public final class PublishedServuxCodec {
     private static final Path ROOT = Path.of("codec");
-    private static final BlockPos BARREL = new BlockPos(16, 100, 8);
+    static final BlockPos BARREL = new BlockPos(16, 100, 8);
 
     private static void check(boolean ok, String label) {
         if (!ok) throw new AssertionError(label);
     }
 
-    private static CompoundData version(int value) {
+    static CompoundData version(int value) {
         var tag = new CompoundData();
         tag.putInt("version", value);
         return tag;
@@ -97,7 +97,7 @@ public final class PublishedServuxCodec {
         return data;
     }
 
-    private static void write(String name, IClientPayloadData packet) throws IOException {
+    static void write(String name, IClientPayloadData packet) throws IOException {
         var buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
             packet.toPacket(buf);
@@ -169,17 +169,17 @@ public final class PublishedServuxCodec {
         }
     }
 
-    private static FriendlyByteBuf read(String name) throws IOException {
+    static FriendlyByteBuf read(String name) throws IOException {
         return new FriendlyByteBuf(Unpooled.wrappedBuffer(Files.readAllBytes(ROOT.resolve("s-" + name))));
     }
 
-    private static void metadata(String channel, CompoundData data, int version) {
+    static void metadata(String channel, CompoundData data, int version) {
         check(data.getString("id").equals("servux:" + channel) && data.getInt("version") == version
             && data.getString("servux").startsWith("servux-fabric-26.3-"), channel);
         System.out.println("PASS " + channel + " v" + version + " " + data.getString("servux"));
     }
 
-    private static void barrel(CompoundData tag) {
+    static void barrel(CompoundData tag) {
         check("minecraft:barrel".equals(tag.getString("id")), "missing barrel");
         var item = tag.getList("Items").getCompoundAt(0);
         check("minecraft:gold_ingot".equals(item.getString("id")) && item.getInt("count") == 7, "7 ingots");

@@ -374,7 +374,8 @@ anticheat:
             sample = (RSC / 'server/redvein.yml.sample').read_text(encoding='utf8')
             require(options(original) == options(sample), 'Servux defaults and sample differ')
             require(dict(options(original)) == {
-                'structure-protocol': 'true', 'entity-protocol': 'true', 'hud-metadata-protocol': 'true',
+                'structure-protocol': 'true', 'entity-protocol': 'true', 'tweaks-data-protocol': 'true',
+                'tweaks-permission-level': '0', 'hud-metadata-protocol': 'true',
                 'hud-logger-protocol': 'true', 'hud-update-interval': '1', 'hud-metadata-protocol-share-seed': 'false',
                 'enable': 'true', 'max-nbt-size': '2097152',
             }, 'Unexpected Servux defaults')
@@ -384,6 +385,13 @@ anticheat:
         with self.boot('disabled'):
             require(options(config()) == options(off), 'Servux switches changed on restart')
             self.client('compat_servux_wire', 'disabled')
+
+        restricted = off.replace('tweaks-data-protocol: false', 'tweaks-data-protocol: true').replace(
+            'tweaks-permission-level: 0', 'tweaks-permission-level: 2')
+        self.write('redvein.yml', restricted)
+        with self.boot('tweaks-only'):
+            require(options(config()) == options(restricted), 'Tweakeroo permission level changed on restart')
+            self.client('compat_servux_wire', 'restricted')
 
         # A new superflat world has a village at chunk 0,0 with this seed. Make sharing explicit.
         props = (self.directory / 'server.properties').read_text()
@@ -411,24 +419,33 @@ anticheat:
         classes.mkdir(parents=True)
         source = TEST / 'servux'
         paths = []
+        sources = [source / 'PublishedServuxCodec.java']
+        codecs = ['PublishedServuxCodec']
         for row in (source / 'SHA512SUMS').read_text().splitlines():
             digest, name = row.split()
+            if name.startswith('tweakeroo-'):
+                if not (self.servux_mods / name).is_file():
+                    print('SKIP optional Tweakeroo client codec (jar absent)', flush=True)
+                    continue
+                sources.append(source / 'PublishedTweaksCodec.java')
+                codecs.append('PublishedTweaksCodec')
             target = codec / name
             shutil.copyfile(self.servux_mods / name, target)
             require(hashlib.sha512(target.read_bytes()).hexdigest() == digest, f'Wrong SHA-512 for {name}')
             paths.append(str(target))
         paths.extend(extract_libraries(codec / 'lib', self.jar))
         run_logged([jdk('javac'), '-J-Xmx512M', '-J-XX:ActiveProcessorCount=2', '-proc:none', '-encoding', 'UTF-8',
-                    '-d', classes, '-cp', os.pathsep.join(paths), source / 'PublishedServuxCodec.java'],
+                    '-d', classes, '-cp', os.pathsep.join(paths), *sources],
                    codec / 'javac.log', cwd=self.work)
         command = [jdk('java'), '-Xmx768M', '-XX:ActiveProcessorCount=2', '-cp',
-                   os.pathsep.join([str(classes), *paths]), 'PublishedServuxCodec']
+                   os.pathsep.join([str(classes), *paths])]
 
         def run_codec(action):
-            output = run_logged([*command, action], codec / (action + '.log'), cwd=self.work)
-            for line in output.splitlines():
-                if line.startswith('PASS '):
-                    print(line, flush=True)
+            for main in codecs:
+                output = run_logged([*command, main, action], codec / (main + '-' + action + '.log'), cwd=self.work)
+                for line in output.splitlines():
+                    if line.startswith('PASS '):
+                        print(line, flush=True)
 
         run_codec('encode')
         with self.boot('published'):
