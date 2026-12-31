@@ -1,10 +1,17 @@
-# RSC-Leaves Carpet 规则索引
+# RedVein Carpet 规则索引
 
-对照 [Lophine 26.3 `066b3d2`](https://github.com/LophineLabs/Lophine/tree/066b3d2e7b519005a7b04331ad2cfde545412202)。表中默认值是 Java 声明值。7 项共享规则启动时以 `leaves.yml` 为准，路径以 `settings.` 开头。其他配置位于 `carpet/general.yml`。
+对照 [Lophine 26.3 `066b3d2`](https://github.com/LophineLabs/Lophine/tree/066b3d2e7b519005a7b04331ad2cfde545412202)。表中默认值是 Java 声明值。7 项共享规则启动时以 `redvein.yml` 为准，路径以 `settings.` 开头。其他配置位于 `carpet/general.yml`。
 
 **494 项有效配置中，492 项可热改，2 项重启生效。** `carpetCommandPermissionLevel` 只允许 4 级玩家本人或本机控制台通过命令修改。另有 1 个只读的 `removed` 占位，不参加同步。
 
 `/carpet list implemented` 按上游实际用途列出已覆盖的规则。默认隐藏 12 项 Org 规则，可见 482 项。开启隐藏功能后有 494 项。
+
+在 `/carpet` 首页点击「假人」或「GCA」也能按用途查找。两个分类可以重叠，修改同一条规则会写回原配置项。
+
+| 分类 | 命令 | 范围 |
+| --- | --- | --- |
+| 假人 | `/carpet list BOT` | 汇总基础、AMS、Org、TIS 中的假人生成、操作、管理和背包规则。默认 42 条，开启 Org 隐藏功能后可见第 43 条 `fakePlayerAutoRestock` |
+| GCA | `/carpet list GCA` | 已接入的背包与按钮样式、驻留、恢复动作、钓鱼、换工具、两种补货和游戏内计算器，共 9 条 |
 
 | 用途 | 数量 | 如何核对 |
 | --- | ---: | --- |
@@ -12,7 +19,7 @@
 | 26.3 内置 | 3 | `ctrlQCraftingFix`、`cauldronBlockItemInteractFix`、`minecartFullDropBackport` 两种取值下都保留原版修复 |
 | AMS 测试 | 1 | `testRule` 可临时更改、设为默认值、同步及重置，不改变游戏行为 |
 
-本次配置读写见[逐项测试记录](../logs/carpet-494-rules.tsv)，游戏行为及测试范围见[验证清单](carpet-验证清单.md)。两套假人各自保存背包开关。
+RedVein `b2a3c87` 的[逐项测试记录](../logs/redvein-26.3-rules.tsv)列出 494 项配置的改值及还原，游戏行为见[验证清单](carpet-验证清单.md)。`/player` 的 [GCA 背包](../server/部署说明.md#gca-假人背包)与 `/bot` 各自保存开关。语言规则也控制[更新抑制告警](../server/部署说明.md#更新抑制与切门)。[Servux](../server/部署说明.md#servux-与投影粘贴)由 `redvein.yml` 中的 `settings.protocol.servux` 单独控制，不计入 Carpet 规则数。
 
 ## 特殊项（4）
 

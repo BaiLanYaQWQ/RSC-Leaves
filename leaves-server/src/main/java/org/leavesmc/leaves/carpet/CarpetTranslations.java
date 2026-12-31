@@ -57,6 +57,10 @@ public final class CarpetTranslations {
             String server = LeavesConfig.mics.serverLang;
             return LANGUAGES.containsKey(server) ? server : ENGLISH;
         }
+        return clientLanguage(player);
+    }
+
+    private static String clientLanguage(Player player) {
         Locale locale = player.locale();
         // Minecraft also offers regional variants without a dedicated Carpet pack.
         return switch (locale.getLanguage()) {
@@ -69,6 +73,12 @@ public final class CarpetTranslations {
             case "pt" -> "pt_br";
             default -> ENGLISH;
         };
+    }
+
+    /** Servux is independent of Carpet. With Carpet disabled, use the Minecraft client locale. */
+    public static String servux(Player player, String key, Object... args) {
+        var dictionary = LeavesConfig.protocol.leavesCarpetSupport ? forSender(player) : LANGUAGES.get(clientLanguage(player));
+        return dictionary.tr("servux.paste." + key, args);
     }
 
     public static String respawnExplosionDisabled(CommandSender sender) {
@@ -98,7 +108,11 @@ public final class CarpetTranslations {
     }
 
     String description(String name) {
-        return lookup("rule." + name + ".desc", CarpetRuleMetadata.get(name).description());
+        return configName(lookup("rule." + name + ".desc", CarpetRuleMetadata.get(name).description()));
+    }
+
+    private static String configName(String text) {
+        return text.contains("leaves.yml") ? text.replace("leaves.yml", LeavesConfig.configFileName()) : text;
     }
 
     void extra(String name, Consumer<String> output) {
@@ -107,10 +121,10 @@ public final class CarpetTranslations {
         String description = "rule." + name + ".desc";
         var source = strings.containsKey(description) || strings.containsKey(prefix + 0) ? strings : LANGUAGES.get(ENGLISH).strings;
         if (!source.containsKey(prefix + 0) && !source.containsKey(description)) {
-            CarpetRuleMetadata.get(name).extra().forEach(output);
+            CarpetRuleMetadata.get(name).extra().forEach(line -> output.accept(configName(line)));
             return;
         }
-        for (int i = 0; source.containsKey(prefix + i); i++) output.accept(source.get(prefix + i));
+        for (int i = 0; source.containsKey(prefix + i); i++) output.accept(configName(source.get(prefix + i)));
     }
 
     String category(String tag) {

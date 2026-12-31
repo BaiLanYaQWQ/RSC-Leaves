@@ -166,13 +166,15 @@ public final class LeavesConfigComments {
         put("settings.protocol.appleskin.sync-tick-interval", "指定 AppleSkin 同步频率（单位：游戏刻）。");
         put("settings.protocol.servux.structure-protocol", "是否开启 Servux 的结构探测协议支持。");
         put("settings.protocol.servux.entity-protocol", "是否开启 Servux 的生物数据协议支持。");
+        put("settings.protocol.servux.tweaks-data-protocol", "是否开启 Tweakeroo 容器预览。客户端需启用 entityDataSync 和 tweakInventoryPreview。");
+        put("settings.protocol.servux.tweaks-permission-level", "Tweakeroo 预览所需的最低权限等级（0 到 4）。普通玩家无法查看其他玩家的背包和末影箱。");
         put("settings.protocol.servux.hud-metadata-protocol", "是否开启 Servux 的世界元数据协议支持。");
         put("settings.protocol.servux.hud-logger-protocol", "是否开启 Servux 的服务器记录器数据协议支持。");
         put("settings.protocol.servux.hud-enabled-loggers", "指定启用哪些记录器 'TPS' 记录服务器TPS和MSPT 'MOB_CAPS' 记录服务器生物上限和当前数量");
         put("settings.protocol.servux.hud-update-interval", "指定 Servux 记录器同步频率（单位：游戏刻）。");
-        put("settings.protocol.servux.hud-metadata-protocol-share-seed", "是否在发送世界元数据时包含世界种子。");
-        put("settings.protocol.servux.litematics.enable", "是否开启 Servux 的投影协议支持。");
-        put("settings.protocol.servux.litematics.max-nbt-size", "投影文件体积上限（单位：字节）。");
+        put("settings.protocol.servux.hud-metadata-protocol-share-seed", "是否通过 Servux 分享世界种子。新配置默认关闭。");
+        put("settings.protocol.servux.litematics.enable", "启用 Servux 投影粘贴。需要创造模式和 leaves.protocol.litematics 权限，默认仅 OP。客户端需开启 entityDataSync 和 pasteUsingServux。");
+        put("settings.protocol.servux.litematics.max-nbt-size", "Servux 粘贴解压后的 NBT 读取预算（字节），默认 2097152。");
         put("settings.protocol.bbor-protocol", "是否开启 BBOR 协议支持。");
         put("settings.protocol.jade-protocol", "是否开启 Jade 协议支持。");
         put("settings.protocol.alternative-block-placement", "指定精确放置协议类型。 'NONE' 关闭精确放置协议。");
@@ -196,18 +198,18 @@ public final class LeavesConfigComments {
         put("settings.misc.no-chat-sign", "是否禁用聊天举报。");
         put("settings.misc.dont-respond-ping-before-start-fully", "在服务器完全启动前是否不响应客户端请求。");
         put("settings.misc.server-lang", "指定服务端的语言。 'en_us' 英语（美国） 'zh_cn' 简体中文（中国）");
-        put("settings.misc.server-mod-name", "指定服务端名称。");
-        put("settings.misc.bstats-privacy-mode", "是否开启 bStats 隐私模式。开启后，Leaves 将停止收集服务端版本、游玩人数、Java 版本等用户信息。");
+        put("settings.misc.server-mod-name", "客户端显示的服务端名称，默认 RedVein。");
+        put("settings.misc.bstats-privacy-mode", "是否开启 bStats 隐私模式。开启后，RedVein 将停止收集服务端版本、游玩人数、Java 版本等用户信息。");
         put("settings.misc.force-minecraft-command", "是否令插件命令不覆盖原版指令。");
         put("settings.misc.leaves-packet-event", "是否启用 Leaves 提供的发包事件系统。这可能影响到服务器性能。");
         put("settings.region.format", "指定区域文件格式。 'ANVIL' 为 Anvil 文件格式（.mca） 'BLINEAR' 为 BLinear 文件格式（.b_linear），可大幅压缩存档占用，但属于实验性功能，存在数据风险。");
         put("settings.region.blinear.compression-level", "区域文件的压缩等级。应填写 '1' - '22' 之间的数字。");
         put("settings.region.blinear.io-flush-delay-ms", "指定每个区域后保存的等待时间，单位为毫秒。");
         put("settings.region.blinear.io-thread-count", "指定保存区域时使用的最大线程数。");
-        put("settings.misc.auto-update.enable", "是否开启服务端自动更新。开启后在设定的时间自动检查并下载新版本，此项需要重启服务器后生效。自动更新并非完全安全，请自行承担数据风险。");
-        put("settings.misc.auto-update.download-source", "指定自动更新的下载源。 'application' 从 Leaves 官方接口获取， 'cloud' 从云端镜像获取。");
-        put("settings.misc.auto-update.allow-experimental", "是否允许自动更新到实验性版本。");
-        put("settings.misc.auto-update.time", "自动检查更新的时间点，格式为 'HH:mm'，可填写多个。");
+        put("settings.misc.auto-update.enable", "保留旧配置。RedVein 不从 Leaves 自动替换核心，用 /redvein update 查看发布页。");
+        put("settings.misc.auto-update.download-source", "旧版 Leaves 下载源，仅保留配置。");
+        put("settings.misc.auto-update.allow-experimental", "旧版实验性更新选项，仅保留配置。");
+        put("settings.misc.auto-update.time", "旧版自动更新时间，仅保留配置。");
     }
 
     private LeavesConfigComments() {
@@ -219,7 +221,7 @@ public final class LeavesConfigComments {
     }
 
     /**
-     * 把注释写入已保存的 leaves.yml：先移除同款旧注释，再按路径写一份到配置行下面。
+     * 把注释写入已保存的主配置文件：先移除同款旧注释，再按路径写一份到配置行下面。
      */
     public static void inject(final @NotNull File file) {
         if (!file.exists()) {

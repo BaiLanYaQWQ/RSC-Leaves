@@ -1,0 +1,98 @@
+RedVein 26.3 development build 03f8826 | 2026-12-31 | JDK 25
+Lophine 26.3 reference 066b3d2
+BUILD SUCCESSFUL in 1m 31s
+bbae5bbd2d2c1f9909799886b024eee36f362c9311d5bfd366af29e80492122b  redvein-bundler-26.3-R0.1-SNAPSHOT.jar
+1cc71e2787e2132b51b570ce3a60f9d755dc9e6719d76a8f5f8c4c20569bb939  redvein-leavesclip-26.3-R0.1-SNAPSHOT.jar
+
+Reference and translations
+PASS config paths, modules, types, defaults and restart flags: 495 entries
+PASS upstream manager/rule pairs and config bindings: 533 entries
+PASS 370 additional Leaves identities, 497 distinct names including PCA
+PASS ordered rule metadata: 482 entries
+PASS Scarpet apps and libraries (line margins ignored): 11 entries
+PASS AMS and TIS language files: 6 entries
+PASS Org action text in Leaves: 306 entries
+PASS plugin API source without comments: 8 entries
+PASS bundled Carpet resources: 34 entries
+PASS all 16 Lophine class references resolve to bundled API classes
+PASS en_us 1418 strings, 142 UI keys, 494 covered rules
+PASS es_ar 1218 strings, 142 UI keys, 494 covered rules
+PASS fr_fr 1218 strings, 142 UI keys, 494 covered rules
+PASS pt_br 1218 strings, 142 UI keys, 494 covered rules
+PASS zh_cn 1481 strings, 142 UI keys, 494 covered rules
+PASS zh_tw 1542 strings, 142 UI keys, 494 covered rules
+PASS en_us 102 Org action messages
+PASS zh_cn 102 Org action messages
+PASS zh_tw 102 Org action messages
+
+Default Carpet browser and GCA
+PASS category BOT 42 rules via clickable tags, pages and aliases
+PASS category GCA 9 rules via clickable tags, pages and aliases
+PASS fixed en_us
+PASS fixed zh_tw
+PASS fixed fr_fr
+PASS fixed es_ar
+PASS fixed pt_br
+PASS fixed zh_cn
+PASS six fixed locales, live auto mode, two simultaneous clients, validation, reset and persistence
+PASS GCA models, colors, lore and tags, all six locales, two simultaneous viewers
+PASS live /player command indicators for continuous, interval 1, interval 12 and stop
+PASS interval attack kills the target, then second click toggles attack off
+PASS hotbar, one-shot and continuous attack break blocks and stop protects the replacement
+PASS /player inventory, one-shot and continuous use change note block pitch
+PASS sneak interaction, ender panel, sneak and jump buttons, actual jump and quit
+PASS batch2wire-CarpetTester-menu
+PASS batch2wire-CarpetTester-languages
+PASS compat_gca_wire
+PASS default categories, six locales and GCA controls
+
+Hidden Org rules enabled
+PASS category BOT 43 rules via clickable tags, pages and aliases
+PASS category GCA 9 rules via clickable tags, pages and aliases
+PASS bundled plugin API references and language files
+PASS compiled probes against the bundler
+PASS Paper startup, config, API, rule inventory, fake players and in-world probes
+PASS batch2wire-CarpetTester-protocol
+PASS batch2wire-CarpetTester-commands
+PASS batch2wire-CarpetGuest-protocol
+PASS batch2wire-CarpetGuest-commands
+PASS compat_log-CarpetTester-path
+PASS compat_fake_bedrock
+PASS batch2wire-CarpetTester-menu
+PASS batch2wire-CarpetTester-languages
+PASS hidden
+
+Servux, Tweakeroo 0.30.3 and MaLiLib 0.30.4
+PASS Tweakeroo v2 single and both double chest halves, shulker, hopper and live changes
+PASS guest own ender chest, other player and distant container denied, unsubscribe and re-register
+PASS disabled Servux, no channel replies and neither OP upload placed blocks
+PASS Tweakeroo v2 single and both double chest halves, shulker, hopper and live changes
+PASS standalone Tweakeroo with level 2, OP allowed and guest denied
+PASS bundled plugin API references and language files
+PASS compat_servux_wire
+PASS compat_servux_wire-disabled
+PASS compat_servux_wire-restricted
+PASS compat_servux_wire-village
+PASS requests and layer selection encoded by published client jars
+PASS Tweakeroo handshake and block query encoded
+PASS compat_servux_wire-published
+PASS litematics v2 servux-fabric-26.3-redvein-26.3-DEV-03f8826
+PASS entity_data v2 servux-fabric-26.3-redvein-26.3-DEV-03f8826
+PASS hud_metadata v3 servux-fabric-26.3-redvein-26.3-DEV-03f8826
+PASS structures v3 servux-fabric-26.3-redvein-26.3-DEV-03f8826
+PASS MiniHUD village pieces 106
+PASS MiniHUD spawn, seed withheld, mob caps and TPS
+PASS Litematica remaining chunks, Chinese name, selected layer and completion
+PASS Litematica simple and bulk plus MiniHUD entity data, each with seven gold ingots
+PASS tweaks_data v2 servux-fabric-26.3-redvein-26.3-DEV-03f8826
+PASS Tweakeroo decoded the barrel position and seven gold ingots
+PASS servux
+
+Leavesclip
+PASS bundled plugin API references and language files
+PASS empty world, all 487 independent defaults, clean shutdown
+PASS batch2wire-CarpetGuest-protocol
+PASS start.sh initial defaults and opt-in restart, Scarpet, fake player and guest protocol
+PASS batch2wire-CarpetGuest-protocol
+PASS matching Leavesclip, installed server, settings, Scarpet, fake player and guest protocol
+PASS clip

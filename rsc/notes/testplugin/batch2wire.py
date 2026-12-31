@@ -31,8 +31,10 @@ while True:
  if i==3:threshold=read(b);compress=True
  elif i==2:send(3);break
  else:raise ValueError((i,b.read(130)))
+brand=None
 while True:
  i,b=recv()
+ if i==1 and b.read(read(b))==b'minecraft:brand':brand=b.read(read(b)).decode()
  if i==15:send(7,b'\0')
  if i==4:send(4,b.read())
  if i==2:raise ValueError(b.read(200))
@@ -56,6 +58,9 @@ if sys.argv[3] in ('protocol','languagewire','commands','gate','scriptwire','rul
     c=b.read(read(b))
     if c==b'carpet:hello':return b.read()
  hi=packet();assert b'69' in hi,hi[:100];print('HI',hi)
+ if sys.argv[3]=='protocol':
+  assert brand=='RedVein' and b'carpet-redvein-26.3-' in hi,(brand,hi[:100])
+  print('PASS minecraft:brand and carpet:hello',brand)
  from carpet_wire import read_tag,check_rules
  if sys.argv[3]=='languagewire':send(ids['SERVERBOUND_CLIENT_INFORMATION'],client_info('pt_br'))
  # A request without a completed handshake must never execute.
@@ -78,9 +83,9 @@ if sys.argv[3] in ('protocol','languagewire','commands','gate','scriptwire','rul
    send(ids['SERVERBOUND_CHAT_COMMAND'],string(setting+value))
    target='leaves-carpet-support: '+value
    end=time.time()+4
-   while time.time()<end and target not in Path('.verify/leaves.yml').read_text():
+   while time.time()<end and target not in Path('.verify/redvein.yml').read_text():
     time.sleep(0.05)
-   assert target in Path('.verify/leaves.yml').read_text(),target
+   assert target in Path('.verify/redvein.yml').read_text(),target
   toggle('false')
   payload('hello',{'420':'disabled'})
   payload('rule',{'Rule':'fakePlayerAutoFish','Value':'true'})
@@ -234,6 +239,8 @@ if sys.argv[3] in ('protocol','languagewire','commands','gate','scriptwire','rul
 import time
 while True:
  i,b=recv()
+ if i==ids['CLIENTBOUND_LOGIN']:
+  player_entity_id=struct.unpack('>i',b.read(4))[0]
  if i==ids['CLIENTBOUND_PLAYER_POSITION']:
   tid=read(b); xyz=b.read(24);b.read(24); rot=b.read(8);time.sleep(.12);send(ids['SERVERBOUND_ACCEPT_TELEPORTATION'],vi(tid)+xyz+rot);send(ids['SERVERBOUND_PLAYER_LOADED']);break
  if i==ids['CLIENTBOUND_DISCONNECT']:raise ValueError(b.read(250))
@@ -271,7 +278,7 @@ def button(component, label):
 def change_offer(key, value, code='en_us', pending=False, expected=None):
  t=translations(code); parts=[]
  command='/carpet setDefault '+key+' '+(expected or value)
- file='leaves.yml' if key in ('hopperCounters','movableAmethyst') else 'carpet/general.yml'
+ file='redvein.yml' if key in ('hopperCounters','movableAmethyst') else 'carpet/general.yml'
  response=chat('carpet '+key+' '+value, t['settings.command.change_permanently'],command,file,
                t['menu.pending' if pending else 'menu.temporary'],components=parts)
  target=button(parts[0],t['settings.command.change_permanently'])
@@ -293,12 +300,42 @@ def message(msg, expected):
  raise AssertionError(msg)
 mode=sys.argv[3]
 if mode=='menu':
- chat('carpet', '/carpet list creative', '[已接入]', '/carpet list implemented', '语言 (language)')
+ home=[]
+ chat('carpet', '/carpet list creative', '[已接入]', '/carpet list implemented', '语言 (language)',components=home)
  chat('carpet list', '/carpet list 2', str(495-len(OMITTED)))
  names=sorted(re.findall(r'^\| `(\w+)` .*?\| (?:已接入|Leaves 共享|原版内置|测试专用) \|$', Path('notes/Carpet规则索引.md').read_text(),re.M))
  assert len(names)==494
  names=[n for n in names if n not in OMITTED]
  assert len(names)==494-len(OMITTED)
+ bot={n for n in names if 'fakeplayer' in n.lower()} | set('''
+  allowSpawningOfflinePlayers commandPlayer commandPlayerAction commandPlayerActionPerTick
+  commandPlayerManager commandPossession displayPlayerSummoner onlyOpCanSpawnRealPlayerInWhitelist
+  openPlayerInventory playerCommandCloseScreen playerCommandOpenPlayerInventory
+  playerCommandOpenPlayerInventoryGcaStyle playerCommandOpenPlayerInventoryOption playerManagerForceComment
+ '''.split())
+ gca=set('''
+  openFakePlayerInventory playerCommandOpenPlayerInventoryGcaStyle fakePlayerResident fakePlayerReloadAction
+  fakePlayerAutoFish fakePlayerAutoReplaceTool fakePlayerAutoReplenishment fakePlayerAutoReplenishmentFormShulkerBox
+  simpleInGameCalculator
+ '''.split())
+ assert len(bot)==(42 if OMITTED else 43) and gca-bot=={'simpleInGameCalculator'}
+ for label,tag,group in [('假人','BOT',bot),('GCA','GCA',gca)]:
+  command=button(home[0],label)
+  assert command=='/carpet list '+tag,command
+  heading=f'{label} ({len(group)})'
+  for start in range(0,len(group),8):
+   nav=[]
+   chat(command[1:],'返回分类',heading,*sorted(group)[start:start+8],components=nav)
+   if start+8<len(group):
+    command=button(nav[0],translations('zh_cn')['menu.next']+' →')
+    assert command==f'/carpet list {tag} {start//8+2}',command
+  for alias in {label,tag.lower()}:
+   chat('carpet list '+alias,'返回分类',heading,'/carpet list '+tag+' 2')
+  print('PASS category',tag,len(group),'rules via clickable tags, pages and aliases')
+ chat('carpet openFakePlayerInventory','/carpet removeDefault openFakePlayerInventory','/carpet list BOT','/carpet list GCA','/carpet list carpet')
+ chat('carpet playerCommandOpenPlayerInventoryGcaStyle','/carpet removeDefault playerCommandOpenPlayerInventoryGcaStyle','/carpet list BOT','/carpet list GCA','/carpet list Org')
+ chat('carpet fakePlayerRemoteSpawning','/carpet removeDefault fakePlayerRemoteSpawning','/carpet list BOT','/carpet list TIS')
+ chat('carpet fakePlayerInteractLikeClient','/carpet removeDefault fakePlayerInteractLikeClient','/carpet list BOT','/carpet list AMS')
  pages=(len(names)+7)//8
  for p in range(1,pages+1):
   r=chat('carpet list implemented '+str(p),'返回分类',f'{p}/{pages}',f'已接入 ({len(names)})',*names[(p-1)*8:p*8])
@@ -550,9 +587,13 @@ if mode=='languages':
  assert op and port!=25565
  packs={'en_us':'Modified rules','zh_tw':'已修改的規則','fr_fr':'Règles modifiées','es_ar':'Reglas modificadas','pt_br':'Regras alteradas','zh_cn':'已修改的规则'}
  complete('/carpet language ',[*packs,'auto'])
+ complete('/carpet list ',['BOT','GCA','AMS','TIS','Org'])
  def check_home(code,auto=False):
   t=translations(code);label=t['menu.language']+': '+('auto → ' if auto else '')+code
-  r=chat('carpet','/carpet list creative',label,packs[code],t['category.implemented'],t['settings.command.browse_categories'],'/carpet language')
+  home=[]
+  r=chat('carpet','/carpet list creative',label,packs[code],t['category.implemented'],t['settings.command.browse_categories'],'/carpet language',components=home)
+  for tag in ('BOT','GCA'):
+   assert button(home[0],t['category.'+tag])=='/carpet list '+tag,code
   if not code.startswith('zh'):assert not any(s.encode() in r for s in ('已修改','已接入','语言 (language)','語言 (language)'))
   chat('player','/player list',t['player.spawnHint'],'/player Steve spawn')
  def check_setting(command,mode,code):
@@ -589,7 +630,10 @@ if mode=='languages':
    assert ('  language: '+code+'\n') in Path('.verify/carpet/general.yml').read_text()
    chat('carpet NotARule','NotARule',t['error.unknownRule']%'NotARule')
    ams_desc=t.get('rule.amsNetworkProtocol.desc',translations('en_us')['rule.amsNetworkProtocol.desc'])
+   # Upstream translations mention leaves.yml. The menu substitutes the active config file.
+   ams_desc=ams_desc.replace('leaves.yml','redvein.yml')
    ams=chat('carpet amsNetworkProtocol','/carpet removeDefault amsNetworkProtocol',ams_desc)
+   assert b'leaves.yml' not in ams,code
    assert t['menu.storage'].encode() not in ams,code
    chat('player NoSuchBot stop','NoSuchBot',t['player.noAccess']%'NoSuchBot')
    print('PASS fixed',code)
@@ -621,12 +665,12 @@ if mode=='saveclick':
   finally:
    chat('carpet removeDefault '+key,key)
   assert ('\n  '+key+': '+default+'\n') in rules.read_text(),key
- before=Path('.verify/leaves.yml').read_text()
+ before=Path('.verify/redvein.yml').read_text()
  try:
   target=change_offer('hopperCounters','true')
-  assert Path('.verify/leaves.yml').read_text()==before
+  assert Path('.verify/redvein.yml').read_text()==before
   chat(target,'hopperCounters')
-  assert Path('.verify/leaves.yml').read_text()!=before
+  assert Path('.verify/redvein.yml').read_text()!=before
  finally:chat('carpet removeDefault hopperCounters','hopperCounters')
  parts=[]
  chat('carpet stringDupeReintroduced','/carpet setDefault stringDupeReintroduced true',components=parts)

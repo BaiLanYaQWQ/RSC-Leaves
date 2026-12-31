@@ -1,0 +1,10 @@
+{
+  "Generic": {
+    "entityDataSync": {
+      "enabled": true
+    }
+  },
+  "TweakToggles": {
+    "tweakInventoryPreview": true
+  }
+}

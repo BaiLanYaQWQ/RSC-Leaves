@@ -61,11 +61,15 @@ import java.util.function.Predicate;
 @SuppressWarnings({"FieldMayBeFinal", "FieldCanBeLocal"})
 public final class LeavesConfig {
 
-    public static final String CONFIG_HEADER = "Configuration file for Leaves.";
-    public static final int CURRENT_CONFIG_VERSION = 6;
+    public static final String CONFIG_HEADER = "Configuration file for RedVein.";
+    public static final int CURRENT_CONFIG_VERSION = 7;
 
     private static File configFile;
     public static YamlConfiguration config;
+
+    public static String configFileName() {
+        return configFile == null ? RedVein.CONFIG : configFile.getName();
+    }
 
     public static void init(final @NotNull File file) {
         LeavesConfig.configFile = file;
@@ -82,32 +86,38 @@ public final class LeavesConfig {
                     throw new IOException("Can't create file");
                 }
             } catch (final Exception ex) {
-                LeavesLogger.LOGGER.error("Failure to create leaves config", ex);
+                LeavesLogger.LOGGER.error("Failure to create RedVein config", ex);
             }
         } else {
             try {
                 AtomicConfigFile.load(file.toPath(), config);
             } catch (final Exception ex) {
-                LeavesLogger.LOGGER.error("Failure to load leaves config {}", file, ex);
+                LeavesLogger.LOGGER.error("Failure to load RedVein config {}", file, ex);
                 throw new RuntimeException(ex);
             }
         }
 
         // Leaves - load() 会按读到的内容覆盖 header，关掉注释解析后 header 会变空，这里补回来
         config.options().setHeader(Collections.singletonList(CONFIG_HEADER));
+        // Upgrade the previous generated default once. Preserve custom brands and later overrides.
+        int version = config.getInt("config-version");
+        if (version > 0 && version < 7 && "Leaves".equals(config.getString("settings.misc.server-mod-name"))) {
+            config.set("settings.misc.server-mod-name", RedVein.NAME);
+        }
         LeavesConfig.config.set("config-version", CURRENT_CONFIG_VERSION);
 
         GlobalConfigManager.init();
         CarpetConfigLifecycle.init(file.toPath());
-        // Only normalize leaves.yml after both configuration files have been read successfully.
+        // Only normalize the main file after both configuration files have been read successfully.
         LeavesConfig.save();
 
         LeavesCommand.INSTANCE.register();
+        LeavesCommand.REDVEIN.register();
     }
 
     public static void reload() {
         if (!LeavesConfig.configFile.exists()) {
-            throw new IllegalArgumentException("Leaves config file not found, please restart the server");
+            throw new IllegalArgumentException("RedVein config file not found, please restart the server");
         }
 
         // Parse into a separate tree before normalizing either file. A failed reload must leave
@@ -132,7 +142,7 @@ public final class LeavesConfig {
         try {
             saveChecked();
         } catch (final Exception ex) {
-            LeavesLogger.LOGGER.error("Unable to save leaves config", ex);
+            LeavesLogger.LOGGER.error("Unable to save RedVein config", ex);
         }
     }
 
@@ -961,16 +971,34 @@ public final class LeavesConfig {
         public static class ServuxConfig {
             @TransferConfig("protocol.servux-protocol")
             @GlobalConfig("structure-protocol")
-            public boolean structureProtocol = false;
+            public boolean structureProtocol = true;
 
             @GlobalConfig("entity-protocol")
-            public boolean entityProtocol = false;
+            public boolean entityProtocol = true;
+
+            @GlobalConfig("tweaks-data-protocol")
+            public boolean tweaksDataProtocol = true;
+
+            @GlobalConfig(value = "tweaks-permission-level", validator = TweaksPermissionValidator.class)
+            public int tweaksPermissionLevel = 0;
+
+            private static class TweaksPermissionValidator extends IntConfigValidator {
+                @Override
+                public void verify(Integer old, Integer value) {
+                    if (value < 0 || value > 4) throw new IllegalArgumentException("tweaks-permission-level must be between 0 and 4");
+                }
+
+                @Override
+                public List<String> valueSuggest() {
+                    return List.of("0", "1", "2", "3", "4");
+                }
+            }
 
             @GlobalConfig("hud-metadata-protocol")
-            public boolean hudMetadataProtocol = false;
+            public boolean hudMetadataProtocol = true;
 
             @GlobalConfig("hud-logger-protocol")
-            public boolean hudLoggerProtocol = false;
+            public boolean hudLoggerProtocol = true;
 
             @GlobalConfig("hud-enabled-loggers")
             public List<DataLogger.Type> hudEnabledLoggers = List.of(DataLogger.Type.TPS, DataLogger.Type.MOB_CAPS);
@@ -979,7 +1007,7 @@ public final class LeavesConfig {
             public int hudUpdateInterval = 1;
 
             @GlobalConfig("hud-metadata-protocol-share-seed")
-            public boolean hudMetadataShareSeed = true;
+            public boolean hudMetadataShareSeed = false;
 
             public LitematicsConfig litematics = new LitematicsConfig();
 
@@ -988,7 +1016,7 @@ public final class LeavesConfig {
 
                 @TransferConfig("protocol.servux.litematics-protocol")
                 @GlobalConfig(value = "enable", validator = LitematicsProtocolValidator.class)
-                public boolean enable = false;
+                public boolean enable = true;
 
                 @GlobalConfig(value = "max-nbt-size", validator = MaxNbtSizeValidator.class)
                 public long maxNbtSize = 2097152;
@@ -1116,11 +1144,8 @@ public final class LeavesConfig {
             private static class AutoUpdateValidator extends BooleanConfigValidator {
                 @Override
                 public void runAfterLoader(Boolean value, boolean reload) {
-                    if (!reload) {
+                    if (!reload && value) {
                         LeavesUpdateHelper.init();
-                        if (value) {
-                            LeavesLogger.LOGGER.warn("Auto-Update is not completely safe. Enabling it may cause data security problems!");
-                        }
                     }
                 }
             }
@@ -1210,7 +1235,7 @@ public final class LeavesConfig {
         }
 
         @GlobalConfig(value = "server-mod-name")
-        public String serverModName = "Leaves";
+        public String serverModName = RedVein.NAME;
 
         @GlobalConfig("bstats-privacy-mode")
         public boolean bstatsPrivacyMode = false;

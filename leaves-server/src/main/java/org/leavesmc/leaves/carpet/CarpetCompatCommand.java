@@ -11,6 +11,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.jspecify.annotations.Nullable;
+import org.leavesmc.leaves.LeavesConfig;
 import org.leavesmc.leaves.carpet.config.modules.GeneralCompatConfig;
 import org.leavesmc.leaves.command.CommandUtils;
 import org.leavesmc.leaves.command.RootNode;
@@ -139,7 +140,7 @@ public final class CarpetCompatCommand extends RootNode {
             boolean home = name.isEmpty() || filter.equals("modified");
             boolean defaults = filter.equals("defaults");
             String section = filter.toLowerCase(Locale.ROOT);
-            boolean category = CarpetRuleMetadata.categories().contains(filter);
+            String category = CarpetRuleMetadata.resolveCategory(filter, lang);
             var matches = new ArrayList<String>();
             for (String key : CarpetRuleRegistry.availableNames()) {
                 var binding = get(key);
@@ -151,14 +152,14 @@ public final class CarpetCompatCommand extends RootNode {
                 } else if (!filter.isEmpty()) {
                     var metadata = CarpetRuleMetadata.get(key);
                     boolean match = SECTIONS.contains(section) ? binding.section().equals(section)
-                        : category ? metadata.categories().contains(filter) : metadata.matches(filter, lang);
+                        : category != null ? metadata.categories().contains(category) : metadata.matches(filter, lang);
                     if (!match) continue;
                 }
                 matches.add(key);
                 if (viewer == null) output.accept(key + " = " + format(value) + (CarpetRuleChanges.readOnly(key, source) ? " [" + lang.tr("menu.readOnly") + "]" : ""));
             }
-            if (viewer != null) new CarpetMenu(viewer, lang, source).list(matches, filter, page, home);
-            else output.accept("RSC-Leaves Carpet: " + lang.tr("menu.summary", matches.size()));
+            if (viewer != null) new CarpetMenu(viewer, lang, source).list(matches, category != null ? category : filter, page, home);
+            else output.accept("RedVein Carpet: " + lang.tr("menu.summary", matches.size()));
             return matches.size();
         }
         if (name.equals("setDefault")) {
@@ -184,7 +185,7 @@ public final class CarpetCompatCommand extends RootNode {
             lang.extra(name, output);
             var options = CarpetRuleMetadata.options(name);
             if (!options.isEmpty()) output.accept(lang.tr("menu.options") + ": " + String.join(", ", options));
-            output.accept(CarpetConfigHooks.SHARED.containsKey(name) ? "leaves.yml: settings." + CarpetConfigHooks.SHARED.get(name)
+            output.accept(CarpetConfigHooks.SHARED.containsKey(name) ? LeavesConfig.configFileName() + ": settings." + CarpetConfigHooks.SHARED.get(name)
                 : CarpetRuleChanges.readOnly(name, source) ? lang.tr("menu.readOnly") : "carpet/general.yml: " + binding.path()
                 + (binding.restart() ? " (" + lang.tr("menu.restart") + ")" : "")
                 + " [" + lang.tr(CarpetRuleRegistry.support(name).message) + "]");
